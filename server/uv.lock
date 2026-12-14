@@ -28,7 +28,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "3d-chess-backend", extras = ["deploy"], marker = "extra == 'test'" },
-    { name = "datamodel-code-generator", marker = "extra == 'test'", specifier = "==0.83.0" },
+    { name = "datamodel-code-generator", marker = "extra == 'test'", specifier = "==0.111.0" },
     { name = "fastapi", specifier = ">=0.143.0" },
     { name = "httpx2", marker = "extra == 'test'" },
     { name = "modal", marker = "extra == 'deploy'", specifier = ">=1.5,<2" },
@@ -218,7 +218,7 @@ wheels = [
 
 [[package]]
 name = "datamodel-code-generator"
-version = "0.83.0"
+version = "0.111.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "argcomplete" },
@@ -231,9 +231,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cf/ad/bd0c954c4c4671e586b340059139ead38570ba916a237086e245982ab14d/datamodel_code_generator-0.83.0.tar.gz", hash = "sha256:30d841e31b82095c4ef11f3dbfc99525f559a146250b9e685e2a2e4a196ca0a1", size = 3074761, upload-time = "2026-09-24T08:56:40.622Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/41/78/42de8df239620b40005bc69c95ef7f723a641ffd932b22e99e4430fbb889/datamodel_code_generator-0.111.0.tar.gz", hash = "sha256:8c9f65b72fadd1fa5485bb4ef566be9649958ab5fe4b453ad330be34ec1d1e1a", size = 15582083, upload-time = "2026-12-10T01:54:14.284Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3a/4e/4a0231a7d3d4043cd27a746a50be87bc7637463023d7db9991610cd5fe56/datamodel_code_generator-0.83.0-py3-none-any.whl", hash = "sha256:371d80be360b2a57bc48462169553af57fa30225c0264ad85ae5f0d59b9d143a", size = 751087, upload-time = "2026-09-24T08:56:38.791Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/de/0bcb3da0f9d885d0852fdc99ba763a5f82adcf353f16eebf670d1ce14795/datamodel_code_generator-0.111.0-py3-none-any.whl", hash = "sha256:657a7670805d60ef8c0bc1cf3cce7a8634ef017c6e59398283e1ef685e63ed3b", size = 2782298, upload-time = "2026-12-10T01:54:11.195Z" },
 ]
 
 [[package]]
