@@ -191,7 +191,13 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
   const up = down.map((own, i) => (i === BLOOM_LEVELS - 1 ? own : copyTarget(1, 1)));
 
   const texel = () => ({ value: new Vector2() });
-  const bright = pass(BRIGHT_FRAGMENT, { uMap: { value: target.texture }, uTexel: texel() });
+  // (whether what is finished is the average kept by the refining)
+  const packed = { value: 0 };
+  const bright = pass(BRIGHT_FRAGMENT, {
+    uMap: { value: target.texture },
+    uTexel: texel(),
+    uPacked: packed,
+  });
   const halve = pass(DOWN_FRAGMENT, { uMap: { value: null }, uTexel: texel() });
   const widen = pass(UP_FRAGMENT, {
     uMap: { value: null },
@@ -205,6 +211,7 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
     uBloom: { value: BLOOM },
     uVignette: { value: 0 },
     uAspect: { value: 1 },
+    uPacked: packed,
   });
   const quad = new Mesh(screenTriangle(), bright);
   quad.frustumCulled = false;
@@ -257,6 +264,7 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
     gl.info.autoReset = false;
     gl.autoClear = false;
     const reach = reachOf(rect, target, down);
+    packed.value = source === target ? 0 : 1;
     run(bright, source, down[0], reach.down[0]);
     for (let i = 1; i < BLOOM_LEVELS; i++) run(halve, down[i - 1], down[i], reach.down[i]);
     for (let i = BLOOM_LEVELS - 2; i >= 0; i--) {

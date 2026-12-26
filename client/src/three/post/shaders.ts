@@ -14,6 +14,36 @@ export const SCREEN_VERTEX = /* glsl */ `
     gl_Position = vec4(position.xy, 0.0, 1.0);
   }`;
 
+/** Light under this is shown as it is; over it, it rolls off toward white. */
+const SHOULDER = 0.68;
+const ROOM = 1 - SHOULDER;
+
+/**
+ * What a shader cannot work out (a normal of no length at a covered edge) is
+ * no light, and never spreads through the bloom.
+ */
+const SANE = /* glsl */ `
+  vec3 sane(vec3 c) {
+    return c.r + c.g + c.b < 1e4 ? max(c, 0.0) : vec3(0.0);
+  }`;
+
+/**
+ * The average of a board at rest (BLEND_FRAGMENT) is kept as it will be shown:
+ * its light already rolled off by the shoulder, or a hot edge would outweigh
+ * the dark beside it in every pixel they share, and step like a stair. Read
+ * back (uPacked), the shoulder is undone.
+ */
+const UNPACK = /* glsl */ `
+  uniform float uPacked;
+  vec3 unpack(vec3 c) {
+    c *= c;
+    if (uPacked < 0.5) return c;
+    float shown = max(c.r, max(c.g, c.b));
+    if (shown <= ${SHOULDER.toFixed(2)}) return c;
+    float peak = ${(ROOM * ROOM).toFixed(4)} / (1.0 - min(shown, 0.97)) - ${(ROOM - SHOULDER).toFixed(2)};
+    return c * (peak / shown);
+  }`;
+
 /** Light from here up blooms, easing in over the knee either side. */
 const BLOOM_THRESHOLD = 0.92;
 const BLOOM_KNEE = 0.3;
@@ -31,9 +61,10 @@ export const BRIGHT_FRAGMENT = /* glsl */ `
   uniform sampler2D uMap;
   uniform vec2 uTexel;
   varying vec2 vUv;
+  ${SANE}
+  ${UNPACK}
   vec4 tap(vec2 o) {
-    vec3 c = clamp(texture2D(uMap, vUv + o * uTexel).rgb, 0.0, 3.0);
-    c *= c;
+    vec3 c = unpack(min(sane(texture2D(uMap, vUv + o * uTexel).rgb), 3.0));
     float peak = max(c.r, max(c.g, c.b));
     float over = clamp(peak - ${(BLOOM_THRESHOLD - BLOOM_KNEE).toFixed(3)}, 0.0, ${(2 * BLOOM_KNEE).toFixed(3)});
     over = max(over * over / ${(4 * BLOOM_KNEE).toFixed(3)}, peak - ${BLOOM_THRESHOLD.toFixed(3)});
@@ -80,9 +111,6 @@ export const UP_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(texelFetch(uOver, ivec2(gl_FragCoord.xy), 0).rgb + c / 12.0 * uGain, 1.0);
   }`;
 
-/** Light under this is shown as it is; over it, it rolls off toward white. */
-const SHOULDER = 0.68;
-
 /**
  * The picture for the display: the scene and its bloom, the lens's vignette,
  * the tone curve, the grade (a gentle contrast curve, its shadows cool and
@@ -105,16 +133,17 @@ export const FINISH_FRAGMENT = /* glsl */ `
   uniform float uVignette;
   uniform float uAspect;
   varying vec2 vUv;
+  ${SANE}
+  ${UNPACK}
   void main() {
     vec4 seen = texelFetch(uMap, ivec2(gl_FragCoord.xy), 0);
-    vec3 c = max(seen.rgb, 0.0);
-    c = c * c + texture2D(uBloomMap, vUv).rgb * uBloom;
+    vec3 c = unpack(sane(seen.rgb)) + texture2D(uBloomMap, vUv).rgb * uBloom;
     vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0) / length(vec2(uAspect, 1.0)) * 2.0;
     float away = dot(q, q);
     c *= 1.0 - uVignette * away * away * (1.6 - 0.6 * away);
     // The shoulder
     float peak = max(max(c.r, max(c.g, c.b)), 1e-5);
-    float room = ${(1 - SHOULDER).toFixed(2)};
+    float room = ${ROOM.toFixed(2)};
     float to = peak < ${SHOULDER.toFixed(2)} ? peak : 1.0 - room * room / (peak + room - ${SHOULDER.toFixed(2)});
     c = mix(c * (to / peak), vec3(to), 1.0 - 1.0 / (0.16 * (peak - to) + 1.0));
     vec3 d = sqrt(c);
@@ -133,6 +162,12 @@ export const BLEND_FRAGMENT = /* glsl */ `
   uniform sampler2D uMap;
   uniform vec2 uTexel;
   uniform float uShare;
+  ${SANE}
   void main() {
-    gl_FragColor = vec4(texelFetch(uMap, ivec2(gl_FragCoord.xy), 0).rgb, uShare);
+    vec3 c = sane(texelFetch(uMap, ivec2(gl_FragCoord.xy), 0).rgb);
+    c *= c;
+    float peak = max(c.r, max(c.g, c.b));
+    if (peak > ${SHOULDER.toFixed(2)})
+      c *= (1.0 - ${(ROOM * ROOM).toFixed(4)} / (peak + ${(ROOM - SHOULDER).toFixed(2)})) / peak;
+    gl_FragColor = vec4(sqrt(c), uShare);
   }`;

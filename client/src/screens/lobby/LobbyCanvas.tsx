@@ -28,7 +28,7 @@ const LobbyCanvas = ({ view, anchors, canvasHost }: LobbyCanvasProps) => (
     style={{ touchAction: 'manipulation' }}
   >
     <LobbyScene view={view} anchors={anchors} canvasHost={canvasHost} />
-    <PaceOnGpu />
+    <PaceOnGpu refine />
   </Canvas>
 );
 
