@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BufferGeometry, Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { PieceType } from '../../engine/pieces';
-import { COARSE, glassUnder, mirroredPiece, mirrorIn } from './grounding';
+import { COARSE, glassUnder, MIRRORED, mirroredPiece, mirrorIn } from './grounding';
 import { wholePiece } from './occlusion';
 import { FRAME } from './palette';
 
@@ -53,14 +53,21 @@ describe('mirrorIn', () => {
 });
 
 describe('the image of a piece', () => {
-  it.each(Object.values(PieceType))('is the whole %s, drawn with less', (type) => {
+  it.each(Object.values(PieceType))('is the lower part of the %s, drawn with less', (type) => {
     const whole = wholePiece(type);
     const image = mirroredPiece(type);
     expect(mirroredPiece(type)).toBe(image);
     const drawn = whole.index?.count ?? whole.getAttribute('position').count;
     expect(image.index!.count).toBeGreaterThan(0);
     expect(image.index!.count).toBeLessThan(0.9 * drawn);
-    expect(topOf(image)).toBeCloseTo(topOf(whole), 1);
+    expect(image.userData.top).toBeCloseTo(topOf(whole));
+    // No triangle starts above where the image has faded out
+    const p = image.getAttribute('position');
+    const { index } = image;
+    for (let t = 0; t < index!.count; t += 3) {
+      const low = Math.min(...[0, 1, 2].map((k) => p.getY(index!.getX(t + k))));
+      expect(low).toBeLessThanOrEqual(topOf(whole) * MIRRORED);
+    }
   });
 
   it('opens no seam: every corner of a cell stands in one place', () => {

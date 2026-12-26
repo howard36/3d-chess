@@ -59,49 +59,56 @@ export const SHEETS_GLSL = /* glsl */ `
 /** The image's detail (piece units): its vertices are gathered into cells this wide, finer than the lobby shows (wider ones break into facets there). */
 export const COARSE = 0.014;
 
+/** The share of a piece's height its image shows, fading to nothing by there: its head and cross never do. */
+export const MIRRORED = 0.58;
+
 /**
- * A geometry coarsened for its reflection: every vertex moved to one place
- * for each small cell of them, whatever its normal, so no seam can open
- * between faces, and the triangles that collapse left out. Vertices facing
- * different ways, or of different parts, stay apart, so hard edges and the
- * foot's band stay crisp. The image is dim and seen from above, and a
- * piece's vertices are what it costs to draw.
+ * The lower `share` of a geometry, coarsened for its reflection: every vertex
+ * moved to one place for each small cell of them, whatever its normal, so no
+ * seam can open between faces, and the triangles that collapse left out.
+ * Vertices facing different ways, or of different parts, stay apart, so hard
+ * edges and the foot's band stay crisp. The image is dim and seen from above,
+ * and a piece's vertices are what it costs to draw.
  */
-export const coarse = (g: BufferGeometry, cell = COARSE): BufferGeometry => {
+export const coarse = (g: BufferGeometry, share = 1, cell = COARSE): BufferGeometry => {
   const p = g.getAttribute('position');
   const n = g.getAttribute('normal');
   const uv = g.getAttribute('uv');
   const { index } = g;
   /** Each cell's place: its first vertex's. */
   const places = new Map<string, number>();
+  const place = new Int32Array(p.count);
+  let top = 0;
+  for (let i = 0; i < p.count; i++) {
+    top = Math.max(top, p.getY(i));
+    const at = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v / cell)).join();
+    const first = places.get(at) ?? i;
+    places.set(at, first);
+    place[i] = first;
+  }
   const kept = new Map<string, number>();
   const position: number[] = [];
   const normal: number[] = [];
   const uvs: number[] = [];
-  const place = new Int32Array(p.count);
-  const vertex = new Int32Array(p.count);
-  for (let i = 0; i < p.count; i++) {
-    const at = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v / cell)).join();
-    let first = places.get(at);
-    if (first === undefined) places.set(at, (first = i));
-    place[i] = first;
+  const vertex = (i: number) => {
     const facing = [n.getX(i), n.getY(i), n.getZ(i)].map((v) => Math.round(v * 1.5)).join();
-    const key = `${first}:${facing}:${Math.round(uv.getY(i))}`;
+    const key = `${place[i]}:${facing}:${Math.round(uv.getY(i))}`;
     let k = kept.get(key);
     if (k === undefined) {
       kept.set(key, (k = position.length / 3));
-      position.push(p.getX(first), p.getY(first), p.getZ(first));
+      position.push(p.getX(place[i]), p.getY(place[i]), p.getZ(place[i]));
       normal.push(n.getX(i), n.getY(i), n.getZ(i));
       uvs.push(uv.getX(i), uv.getY(i));
     }
-    vertex[i] = k;
-  }
+    return k;
+  };
   const out: number[] = [];
   const count = index ? index.count : p.count;
   for (let t = 0; t + 2 < count; t += 3) {
     const [a, b, c] = [t, t + 1, t + 2].map((k) => (index ? index.getX(k) : k));
-    if (place[a] !== place[b] && place[b] !== place[c] && place[c] !== place[a])
-      out.push(vertex[a], vertex[b], vertex[c]);
+    if (place[a] === place[b] || place[b] === place[c] || place[c] === place[a]) continue;
+    if (Math.min(p.getY(place[a]), p.getY(place[b]), p.getY(place[c])) > top * share) continue;
+    out.push(vertex(a), vertex(b), vertex(c));
   }
   const image = new BufferGeometry();
   image.setAttribute('position', new Float32BufferAttribute(position, 3));
@@ -109,6 +116,8 @@ export const coarse = (g: BufferGeometry, cell = COARSE): BufferGeometry => {
   image.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
   image.setIndex(out);
   image.computeBoundingBox();
+  // How tall the whole piece stands (its shadow's length, and where its image ends)
+  image.userData.top = top;
   return image;
 };
 
@@ -116,7 +125,7 @@ const mirrored: Partial<Record<PieceType, BufferGeometry>> = {};
 
 /** What the glass shows of a piece: built the first time it is drawn, shared by every one. */
 export const mirroredPiece = (type: PieceType): BufferGeometry =>
-  (mirrored[type] ??= coarse(wholePiece(type)));
+  (mirrored[type] ??= coarse(wholePiece(type), MIRRORED));
 
 /** The radius of a piece's foot (piece units): the widest it stands, near the glass. */
 export const footOf = (g: BufferGeometry): number => {

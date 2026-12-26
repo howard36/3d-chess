@@ -206,20 +206,26 @@ const fragmentShader = /* glsl */ `
     // bevel, seen through its face
     float rim = min(min(uv.x, uv.y), min(uCells - uv.x, uCells - uv.y)) + uFill;
     float bevelW = max(0.006, fwidth(rim) * 0.7);
-    float bevel = exp(-pow((rim - 0.052) / bevelW, 2.0)) * 0.006 / bevelW;
-    float scatter = 0.22 * exp(-rim / 0.045) + 0.3 * bevel + (0.075 + 0.04 * light) * exp(-rim / 0.24);
+    // (brightest along the near edges, where the eye looks down through the
+    // face to the slab's lower arris)
+    vec2 mid = uv - uCells * 0.5;
+    vec2 outward = abs(mid.x) > abs(mid.y) ? vec2(sign(mid.x), 0.0) : vec2(0.0, -sign(mid.y));
+    float nearEdge = smoothstep(-0.1, 0.5, dot(outward, vEye.xz / max(length(vEye.xz), 1e-3)));
+    float bevel = exp(-pow((rim - 0.05 - 0.012 * nearEdge) / bevelW, 2.0)) * 0.007 / bevelW;
+    float scatter = 0.22 * exp(-rim / 0.045) + (0.25 + 0.6 * nearEdge) * bevel + (0.075 + 0.04 * light) * exp(-rim / 0.24);
     scatter *= (1.0 - 0.55 * above) * attended * (1.0 + 0.4 * uFocus) * mix(0.5, 1.0, seen);
     c = over(c, uColor, scatter * inside * flood);
     // Polished: the moon behind the key's shoulder lies across each sheet as
     // a broad soft streak and a thin one beside it, riding the view and
     // sliding along the sheet as the camera climbs; toward grazing the sheet
-    // gives back the night's horizon by Fresnel (Schlick). Even over the
-    // frost and the smoke, so the checker keeps its contrast
-    float fresnel = 0.04 + 0.96 * pow(1.0 - abs(v.y), 5.0);
+    // gives back the night's horizon along a Fresnel ramp. The light squares
+    // take more of both, so the checker keeps its contrast at any angle
+    float ramp = clamp(1.0 - abs(v.y), 0.0, 1.0);
+    ramp *= ramp * ramp;
     float band = vAcross.x + 0.55 * vAcross.y + 0.95 - 0.9 * abs(v.y);
-    float moon = exp(-pow(band / 0.42, 2.0)) + 0.55 * exp(-pow((band - 0.72) / 0.09, 2.0));
-    moon *= 0.06 * (1.0 - 0.6 * above) * (1.0 - 0.25 * smoothstep(0.5, 1.3, abs(vAcross.y)));
-    float horizon = min(fresnel * 0.36 * mix(1.0, 0.35, clamp(vAcross.x * 0.5 + 0.5, 0.0, 1.0)), 0.1);
+    float moon = exp(-pow(band / 0.34, 2.0)) + 0.6 * exp(-pow((band - 0.62) / 0.08, 2.0));
+    moon *= mix(0.085, 0.15, light) * (1.0 - 0.7 * above) * (1.0 - 0.25 * smoothstep(0.5, 1.3, abs(vAcross.y)));
+    float horizon = ramp * mix(0.12, 0.3, light) * mix(1.0, 0.5, clamp(vAcross.x * 0.5 + 0.5, 0.0, 1.0));
     float sheen = (moon + horizon) * (1.0 + 0.75 * tooth * light);
     c = over(c, uSheen, sheen * inside * attended * flood * seen);
     c = over(c, mix(frost, vec3(1.0), 0.4), 0.09 * floodFront * inside);
@@ -271,7 +277,7 @@ const WHITE = new Color('#ffffff');
 const FROST = 0.165;
 const SMOKE = 0.1;
 const LINE = 0.46;
-const EDGE = 0.8;
+const EDGE = 0.72;
 /** The edge's brightness: the level attended to reaches past full opacity. */
 const EDGE_BRIGHT = 1.1;
 /** How bright the edge's top arris is (linear light, over 1: the bloom gathers round it). */

@@ -14,7 +14,15 @@ import type { BufferGeometry, IUniform } from 'three';
 import type { PieceType } from '../../engine/pieces';
 import type { PieceColor } from '../types';
 import { noRaycast } from '../noRaycast';
-import { footOf, GLASS_HALF, glassUnder, IDENTITY, mirroredPiece, mirrorIn } from './grounding';
+import {
+  footOf,
+  GLASS_HALF,
+  glassUnder,
+  IDENTITY,
+  MIRRORED,
+  mirroredPiece,
+  mirrorIn,
+} from './grounding';
 import { LAYER } from './layers';
 import { FRAME, PALETTE, PIECE_SCALE } from './palette';
 import { useRetireOnUnmount } from './programs';
@@ -26,7 +34,7 @@ import { useRetireOnUnmount } from './programs';
 // matrices are worked out, never by a frame callback:
 //
 // - The shade (one small quad): a soft dark contact where the foot meets
-//   the glass, under the glow of its band, and the piece's shadow, lying one way
+//   the glass, with a thin dark line at the foot itself, under the glow of its band, and the piece's shadow, lying one way
 //   across the sheet from the key light, which rides with the camera
 //   (pieces.tsx): as long as the piece is tall, sharp at the foot and softer
 //   and fainter toward its end. Round the foot, the level's light spills from
@@ -34,9 +42,10 @@ import { useRetireOnUnmount } from './programs';
 // - The image: the whole piece mirrored in the sheet, as glass gives it back:
 //   by Fresnel, faint from above and stronger the lower the view (Schlick,
 //   both faces of the sheet), clearer in the polished dark squares than in the
-//   frosted light ones, and fading evenly all the way up the piece, as a sheet
-//   that is not quite flat blurs what stands off it. It is a coarse copy of
-//   the piece (grounding.ts) shaded per vertex. Its depth is the glass's own,
+//   frosted light ones, and fading evenly to nothing a little over half way
+//   up the piece (MIRRORED), as a sheet that is not quite flat blurs what
+//   stands off it, so no head or cross is left on the glass by itself. It is a
+//   coarse copy of that much of the piece (grounding.ts) shaded per vertex. Its depth is the glass's own,
 //   where the eye's ray meets the sheet, so whatever stands in front of that
 //   point hides it, and it writes none; joined by the brighter (never summed),
 //   so no fold of it doubles.
@@ -119,9 +128,12 @@ const shadeFragment = /* glsl */ `
     float soft = 0.06 + 0.11 * k + 0.2 * uLift;
     float fall = 1.0 - smoothstep(width - soft, width + soft, length(from - along * k));
     fall *= mix(0.62, 0.45, k) * far;
-    float shade = 1.0 - (1.0 - ring) * (1.0 - fall);
-    // The band's light on the sheet, just outside its foot
-    float spill = (0.26 * exp(-off / 0.06) + 0.08 * exp(-off / 0.16)) * smoothstep(-0.01, 0.02, off);
+    // Where the foot meets the glass: a thin dark line, soft on its outside
+    // (about 65% dark with the penumbra it lies in)
+    float contact = 0.42 * (1.0 - smoothstep(0.004, 0.03, off)) * near;
+    float shade = 1.0 - (1.0 - ring) * (1.0 - fall) * (1.0 - contact);
+    // The band's light on the sheet, from just outside that line
+    float spill = (0.26 * exp(-off / 0.06) + 0.08 * exp(-off / 0.16)) * smoothstep(0.008, 0.035, off);
     spill *= mix(near, 1.0, 0.35) * far * (1.0 - 0.45 * fall);
     spill *= (1.0 + 0.7 * uHover + 0.7 * uHold) * (1.0 - 0.5 * uHaze);
     // Out to nothing by the quad's edge
@@ -164,7 +176,6 @@ export const shadeMaterial = (body: BodyUniforms, tall: number, foot: number) =>
 const imageVertex = /* glsl */ `
   uniform float uPlane;
   uniform vec3 uColor;
-  uniform vec3 uAccent;
   uniform vec3 uBand;
   uniform vec3 uCheckColor;
   uniform float uCheck;
@@ -185,15 +196,15 @@ const imageVertex = /* glsl */ `
     vec3 key = normalize((vec4(-0.62, 0.6, 0.5, 0.0) * viewMatrix).xyz);
     float lit = max((dot(n, key) + 0.18) / 1.18, 0.0) * uKey;
     float light = (lit + (0.27 + 0.17 * n.y) * uAmbient) * mix(1.0, uv.x, 0.6);
-    vec3 albedo = abs(uv.y - 2.0) < 0.5 ? uAccent : uColor;
-    vImage = albedo * light;
+    // (its metal parts as the body: nothing in the image outshines it)
+    vImage = uColor * light;
     vImage = mix(vImage, uCheckColor * (dot(vImage, vec3(0.3, 0.6, 0.1)) * 1.45 + 0.03), 0.7 * uCheck);
     // The foot's band gives its own light
     if (uv.y > 3.5) vImage = uBand * 0.95;
     // The outline of both armies catches the night, so the dark one shows too
     float turn = 1.0 - abs(dot(n, normalize(cameraPosition - w.xyz) * vec3(1.0, -1.0, 1.0)));
     vImage += uRim * turn * turn * uv.x;
-    // Less and less of it with height, gone by its top
+    // Less and less of it with height, gone well under its head
     vShown = position.y;
     // Under the sheet: nothing to see in it
     if (cameraPosition.y <= uPlane + 0.02) {
@@ -238,7 +249,7 @@ const imageFragment = /* glsl */ `
     float polish = mix(1.0, 0.6, mod(cell.x + cell.y + uLevel, 2.0));
     float height = clamp(vShown / uEnd, 0.0, 1.0);
     float off = max(uPlane - vWorld.y - vShown * ${f(PIECE_SCALE)}, 0.0);
-    float shown = exp(-off / 0.3) * (1.0 - height) * (1.0 - 0.45 * height) * 1.35;
+    float shown = exp(-off / 0.3) * (1.0 - smoothstep(0.0, 1.0, height));
     vec3 col = vImage * back * polish * shown * smoothstep(0.55, 1.0, uForm) * (1.0 - 0.4 * uHaze) * uFade * (1.0 - uGone);
     if (max(col.r, max(col.g, col.b)) < 0.0005) discard;
     gl_FragColor = vec4(col, 1.0);
@@ -249,14 +260,12 @@ const imageFragment = /* glsl */ `
 const IMAGE = {
   white: {
     color: PALETTE.porcelain,
-    accent: PALETTE.porcelainAccent,
     key: 0.8,
     ambient: 1,
     rim: 0.05,
   },
   black: {
     color: PALETTE.charcoal,
-    accent: PALETTE.charcoalAccent,
     key: 5,
     ambient: 3.2,
     rim: 0.3,
@@ -275,7 +284,6 @@ export const imageMaterial = (body: BodyUniforms, color: PieceColor, end: number
     blendDst: OneFactor,
     uniforms: {
       uColor: { value: new Color(look.color) },
-      uAccent: { value: new Color(look.accent) },
       uKey: { value: look.key },
       uAmbient: { value: look.ambient },
       uRim: { value: new Color(PALETTE.charcoalRim).multiplyScalar(look.rim) },
@@ -374,11 +382,10 @@ export const OnGlass = ({
 }) => {
   const standing = useMemo(() => {
     const geometry = mirroredPiece(type);
-    if (!geometry.boundingBox) geometry.computeBoundingBox();
-    const end = geometry.boundingBox!.max.y;
+    const top = geometry.userData.top as number;
     return new Standing(
-      shadeMaterial(body.uniforms, end * PIECE_SCALE, footOf(geometry) * PIECE_SCALE),
-      imageMaterial(body.uniforms, color, end),
+      shadeMaterial(body.uniforms, top * PIECE_SCALE, footOf(geometry) * PIECE_SCALE),
+      imageMaterial(body.uniforms, color, top * MIRRORED),
       geometry,
     );
   }, [type, color, body]);
