@@ -4,6 +4,9 @@ import type { WebGLRenderer } from 'three';
 import type { RootState } from '@react-three/fiber';
 import { linkBeforeFirstFrame, setUpRenderer } from './rendererSetup';
 import { GPU_WAIT_MAX } from './scene/programs';
+import { installPipeline } from './post/pipeline';
+
+vi.mock('./post/pipeline', () => ({ installPipeline: vi.fn() }));
 
 const renderer = () =>
   ({
@@ -32,6 +35,12 @@ describe('setUpRenderer', () => {
     const gl = renderer();
     setUpRenderer({ gl });
     expect(gl.capabilities.getMaxAnisotropy).toHaveBeenCalledOnce();
+  });
+
+  it('puts the post pipeline inside the renderer', () => {
+    const gl = renderer();
+    setUpRenderer({ gl });
+    expect(installPipeline).toHaveBeenLastCalledWith(gl);
   });
 });
 
