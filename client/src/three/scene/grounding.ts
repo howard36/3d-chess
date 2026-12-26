@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Matrix4 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Matrix4 } from 'three';
 import type { Matrix4 as Matrix4Type } from 'three';
 import { PieceType } from '../../engine/pieces';
 import { FRAME, MARGIN } from './palette';
@@ -6,7 +6,7 @@ import { wholePiece } from './occlusion';
 
 // The plain numbers behind a piece's standing on its glass (standing.tsx):
 // which sheet it stands over, its mirror image in that sheet, and the coarse
-// lower part of a piece that the glass shows.
+// copy of a piece that the glass shows.
 
 /** The glass's half-side: past it there is nothing to throw a shadow on or to mirror in. */
 export const GLASS_HALF = FRAME.half + MARGIN;
@@ -39,67 +39,93 @@ export const mirrorIn = (plane: number, body: Matrix4Type, out: Matrix4Type): Ma
   return out;
 };
 
-/** The share of a piece's height its image shows: it has faded out by there (standing.tsx). */
-export const MIRRORED_SHARE = 0.62;
+/**
+ * GLSL: `sheetBefore(eye, at, k)`, whether level `k`'s glass lies between the
+ * eye and a point (both in the tower's frame, at world height): 1 or 0, eased
+ * over a pixel at the sheet's edge.
+ */
+export const SHEETS_GLSL = /* glsl */ `
+  float sheetBefore(vec3 eye, vec3 at, int k) {
+    float h = ${FRAME.levelY[0].toFixed(4)} + ${(FRAME.levelY[1] - FRAME.levelY[0]).toFixed(4)} * float(k);
+    // (clear of the sheet the point itself lies on)
+    float t = (h - eye.y) / (abs(at.y - eye.y) < 1e-4 ? 1e-4 : at.y - eye.y);
+    vec2 q = abs(eye.xz + (at.xz - eye.xz) * t);
+    float d = max(q.x, q.y) - ${GLASS_HALF.toFixed(4)};
+    float w = max(fwidth(d), 1e-4);
+    bool between = t > 0.0 && abs(h - at.y) > 0.1 && t < 1.0;
+    return between ? 1.0 - smoothstep(-w, w, d) : 0.0;
+  }`;
+
 /** The image's detail (piece units): its vertices are gathered into cells this wide. */
-const COARSE = 0.032;
+const COARSE = 0.04;
 
 /**
- * The lower `share` of a geometry, coarsened for its reflection: the same
- * vertices (its attributes are shared, never copied), indexed by one vertex
- * for each small cell of them, the triangles that collapse left out. Vertices
- * of different parts, or whose normals face different ways, never share a
- * cell, so hard edges and the foot's band stay crisp. The image is dim and
- * seen from above, and a piece's vertices are what it costs to draw.
+ * A geometry coarsened for its reflection: every vertex moved to one place
+ * for each small cell of them, whatever its normal, so no seam can open
+ * between faces, and the triangles that collapse left out. Vertices facing
+ * different ways, or of different parts, stay apart, so hard edges and the
+ * foot's band stay crisp. The image is dim and seen from above, and a
+ * piece's vertices are what it costs to draw.
  */
-export const coarseLower = (g: BufferGeometry, share: number, cell = COARSE): BufferGeometry => {
+export const coarse = (g: BufferGeometry, cell = COARSE): BufferGeometry => {
   const p = g.getAttribute('position');
   const n = g.getAttribute('normal');
   const uv = g.getAttribute('uv');
-  const index = g.index;
-  let top = 0;
-  for (let i = 0; i < p.count; i++) top = Math.max(top, p.getY(i));
-  const cut = top * share;
-  const cells = new Map<string, number>();
-  const stand = new Int32Array(p.count).fill(-1);
-  const standIn = (i: number) => {
-    if (stand[i] >= 0) return stand[i];
-    const key = [
-      Math.round(p.getX(i) / cell),
-      Math.round(p.getY(i) / cell),
-      Math.round(p.getZ(i) / cell),
-      Math.round(n.getX(i)),
-      Math.round(n.getY(i)),
-      Math.round(n.getZ(i)),
-      uv ? Math.round(uv.getY(i)) : 0,
-    ].join();
-    const first = cells.get(key) ?? i;
-    cells.set(key, first);
-    return (stand[i] = first);
-  };
-  const at = (k: number) => (index ? index.getX(k) : k);
+  const { index } = g;
+  /** Each cell's place: its first vertex's. */
+  const places = new Map<string, number>();
+  const kept = new Map<string, number>();
+  const position: number[] = [];
+  const normal: number[] = [];
+  const uvs: number[] = [];
+  const place = new Int32Array(p.count);
+  const vertex = new Int32Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    const at = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v / cell)).join();
+    let first = places.get(at);
+    if (first === undefined) places.set(at, (first = i));
+    place[i] = first;
+    const facing = [n.getX(i), n.getY(i), n.getZ(i)].map((v) => Math.round(v * 1.5)).join();
+    const key = `${first}:${facing}:${Math.round(uv.getY(i))}`;
+    let k = kept.get(key);
+    if (k === undefined) {
+      kept.set(key, (k = position.length / 3));
+      position.push(p.getX(first), p.getY(first), p.getZ(first));
+      normal.push(n.getX(i), n.getY(i), n.getZ(i));
+      uvs.push(uv.getX(i), uv.getY(i));
+    }
+    vertex[i] = k;
+  }
   const out: number[] = [];
   const count = index ? index.count : p.count;
   for (let t = 0; t + 2 < count; t += 3) {
-    const [a, b, c] = [at(t), at(t + 1), at(t + 2)];
-    if (Math.min(p.getY(a), p.getY(b), p.getY(c)) > cut) continue;
-    const [x, y, z] = [standIn(a), standIn(b), standIn(c)];
-    if (x !== y && y !== z && z !== x) out.push(x, y, z);
+    const [a, b, c] = [t, t + 1, t + 2].map((k) => (index ? index.getX(k) : k));
+    if (place[a] !== place[b] && place[b] !== place[c] && place[c] !== place[a])
+      out.push(vertex[a], vertex[b], vertex[c]);
   }
-  const coarse = new BufferGeometry();
-  for (const name of ['position', 'normal', 'uv']) {
-    const a = g.getAttribute(name);
-    if (a) coarse.setAttribute(name, a);
-  }
-  coarse.setIndex(new BufferAttribute(new Uint32Array(out), 1));
-  return coarse;
+  const image = new BufferGeometry();
+  image.setAttribute('position', new Float32BufferAttribute(position, 3));
+  image.setAttribute('normal', new Float32BufferAttribute(normal, 3));
+  image.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  image.setIndex(out);
+  image.computeBoundingBox();
+  return image;
 };
 
 const mirrored: Partial<Record<PieceType, BufferGeometry>> = {};
 
 /** What the glass shows of a piece: built the first time it is drawn, shared by every one. */
 export const mirroredPiece = (type: PieceType): BufferGeometry =>
-  (mirrored[type] ??= coarseLower(wholePiece(type), MIRRORED_SHARE));
+  (mirrored[type] ??= coarse(wholePiece(type)));
+
+/** The radius of a piece's foot (piece units): the widest it stands, near the glass. */
+export const footOf = (g: BufferGeometry): number => {
+  const p = g.getAttribute('position');
+  let foot = 0;
+  for (let i = 0; i < p.count; i++)
+    if (p.getY(i) < 0.06) foot = Math.max(foot, Math.hypot(p.getX(i), p.getZ(i)));
+  return foot;
+};
 
 /** The identity, for a body with no parent (a test's). */
 export const IDENTITY = new Matrix4();

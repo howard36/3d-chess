@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BufferGeometry, Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { PieceType } from '../../engine/pieces';
-import { coarseLower, glassUnder, MIRRORED_SHARE, mirroredPiece, mirrorIn } from './grounding';
+import { glassUnder, mirroredPiece, mirrorIn } from './grounding';
 import { wholePiece } from './occlusion';
 import { FRAME } from './palette';
 
@@ -53,27 +53,34 @@ describe('mirrorIn', () => {
 });
 
 describe('the image of a piece', () => {
-  it.each(Object.values(PieceType))('shares the %s and draws far less of it', (type) => {
+  it.each(Object.values(PieceType))('is the whole %s, drawn with far less', (type) => {
     const whole = wholePiece(type);
     const image = mirroredPiece(type);
     expect(mirroredPiece(type)).toBe(image);
-    for (const name of ['position', 'normal', 'uv'])
-      expect(image.getAttribute(name)).toBe(whole.getAttribute(name));
     const drawn = whole.index?.count ?? whole.getAttribute('position').count;
     expect(image.index!.count).toBeGreaterThan(0);
-    expect(image.index!.count).toBeLessThan(0.65 * drawn);
+    expect(image.index!.count).toBeLessThan(0.75 * drawn);
+    expect(topOf(image)).toBeCloseTo(topOf(whole), 1);
   });
 
-  it('holds only triangles that reach into the lower part, none of them collapsed', () => {
-    const whole = wholePiece(PieceType.Rook);
-    const cut = topOf(whole) * MIRRORED_SHARE;
-    const { index } = coarseLower(whole, MIRRORED_SHARE);
-    const p = whole.getAttribute('position');
+  it('opens no seam: every corner of a cell stands in one place', () => {
+    const image = mirroredPiece(PieceType.King);
+    const p = image.getAttribute('position');
+    const cells = new Map<string, string>();
+    for (let i = 0; i < p.count; i++) {
+      const at = [p.getX(i), p.getY(i), p.getZ(i)];
+      const cell = at.map((v) => Math.round(v / 0.04)).join();
+      expect(cells.get(cell) ?? at.join()).toBe(at.join());
+      cells.set(cell, at.join());
+    }
+    // ...and no triangle has collapsed to a line
+    const { index } = image;
     for (let t = 0; t < index!.count; t += 3) {
-      const [a, b, c] = [index!.getX(t), index!.getX(t + 1), index!.getX(t + 2)];
-      expect(new Set([a, b, c]).size).toBe(3);
-      // (a cell's width to spare: its vertices are gathered into one)
-      expect(Math.min(p.getY(a), p.getY(b), p.getY(c))).toBeLessThan(cut + 0.04);
+      const at = [0, 1, 2].map((k) => {
+        const i = index!.getX(t + k);
+        return [p.getX(i), p.getY(i), p.getZ(i)].join();
+      });
+      expect(new Set(at).size).toBe(3);
     }
   });
 });
