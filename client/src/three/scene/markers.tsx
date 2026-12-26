@@ -30,13 +30,13 @@ import { useRetireOnUnmount } from './programs';
 
 // The marks of play, one family of thin circles of light lying on the glass:
 //
-// - where a piece may go: a thin circle of soft gold (a colour no level
-//   uses, so it never reads as a level ring) round a disc of its level's
-//   colour, with a halo of it on the glass outside, so circles of two levels
-//   that cross on screen are told apart; the gold is a step quieter through
-//   each nearer level's glass. Under the pointer the fill deepens (fuller, a deeper
-//   colour at its heart) and the circle grows a little, eased over 200 ms;
-//   the outline itself does not brighten. It looks the same from every
+// - where a piece may go: a thin circle of its level's light, lifted toward
+//   white, round a disc of the level's colour, with a halo of it on the glass
+//   outside, so circles of two levels that cross on screen are told apart; a
+//   step quieter through each nearer level's glass. Under the pointer the
+//   circle turns a soft gold (a colour no level uses), the fill deepens
+//   (fuller, a deeper colour at its heart) and the circle grows a little,
+//   eased over 200 ms. It looks the same from every
 //   angle; while the pointer is on another level it steps back with its own
 //   level's glass (STEP_BACK).
 // - a capture: the same circle in red, drawn in place of the victim's own
@@ -85,6 +85,10 @@ const vertexShader = /* glsl */ `
   }`;
 
 const fragmentShader = /* glsl */ `
+  #define HOVER_GOLD vec3(${new Color(PALETTE.move)
+    .toArray()
+    .map((v) => v.toFixed(4))
+    .join(', ')})
   #define MARK_HOVER_GROW ${MARK_HOVER_GROW.toFixed(3)}
   uniform int uKind;
   uniform vec3 uColor;
@@ -154,9 +158,10 @@ const fragmentShader = /* glsl */ `
       vec3 fc = mix(uFill, uDeep, uHover * (1.0 - k * k));
       c = over(c, fc, inside * (rest + held));
       // A move: a faint wash of its own colour just inside the rim, so it
-      // reads as a gold circle from afar, whatever the tint of its fill
+      // reads as a circle of light from afar
       c = over(c, uColor, exp(-max(R - r, 0.0) / (0.2 * R)) * fillOf(r - R) * uWashA);
       float line;
+      vec3 lineColor = uColor;
       if (capture) {
         // Turning arcs: four arcs of one radius and one length, turning
         // round the victim at one slow, even speed
@@ -166,14 +171,16 @@ const fragmentShader = /* glsl */ `
       }
       if (!capture) {
         // Tied to its level: a halo of its colour on the glass round the
-        // circle, and the gold a step quieter through each nearer sheet, so
-        // circles of two levels that cross on screen never read as one chain
+        // circle, a step quieter through each nearer sheet, so circles of two
+        // levels that cross on screen never read as one chain. Under the
+        // pointer the circle itself turns gold
+        lineColor = mix(uColor, HOVER_GOLD, uHover);
         c = over(c, uFill, exp(-max(r - R, 0.0) / (0.15 * R)) * (1.0 - inside) * uFillA * 0.9
           * (1.0 - smoothstep(R * 1.35, R * 1.6, r)));
         for (int k = 0; k < ${FRAME.levelY.length}; k++)
           line *= 1.0 - 0.12 * sheetBefore(cameraPosition, vAt, k);
       }
-      c = over(c, uColor, line * uOpacity);
+      c = over(c, lineColor, line * uOpacity);
     } else if (uKind == 2) {
       // The last move: a thin circle with a faint fill, drawn in round from
       // its far side
@@ -471,6 +478,11 @@ const isStacked = (a: Vec3, b: Vec3) =>
 
 const levelDeep = LEVEL_COLORS.map((c) => `#${new Color(c).multiplyScalar(0.62).getHexString()}`);
 
+/** A destination's circle: its level's colour, lifted toward white into a live light. */
+const levelLive = LEVEL_COLORS.map(
+  (c) => `#${new Color(c).lerp(new Color('#ffffff'), 0.38).getHexString()}`,
+);
+
 export const Quiet = ({ floor, hovered, dim }: MarkerProps) => {
   // The small circle where the last move started steps aside for it
   useClaim('quiet', floor);
@@ -479,14 +491,14 @@ export const Quiet = ({ floor, hovered, dim }: MarkerProps) => {
     <Mark
       floor={floor}
       kind="quiet"
-      color={PALETTE.move}
+      color={levelLive[level]}
       fill={LEVEL_COLORS[level]}
       deep={levelDeep[level]}
       fillA={0.26}
       washA={0.05}
       radius={QUIET_RADIUS}
-      width={0.0095}
-      opacity={0.85}
+      width={0.0115}
+      opacity={0.95}
       hovered={hovered}
       dim={dim}
     />
