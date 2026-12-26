@@ -184,6 +184,9 @@ export const layout = { ...tower, frameRings: towerFrameRings(tower) };
 export const CAMERA_FOV = 36;
 export const FRAME = towerFrame(layout);
 
+/** The night's horizon as the polished glass gives it back toward grazing (plates.tsx): a cool grey-blue. */
+export const GLASS_SHEEN = '#a4b4d6';
+
 /** How far each level's glass reaches past its outer squares. */
 export const MARGIN = 0.05;
 

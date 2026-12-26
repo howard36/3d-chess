@@ -4,9 +4,13 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  DataTexture,
   DoubleSide,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   MeshBasicMaterial,
   PlaneGeometry,
+  RepeatWrapping,
   ShaderMaterial,
 } from 'three';
 import { GRID_SIZE } from '../layout';
@@ -14,10 +18,11 @@ import { LEVEL_FOCUS_MS, STEP_BACK, useLevelFocus } from './focus';
 import { LAYER } from './layers';
 import { noRaycast } from '../noRaycast';
 import { GRID_LINES } from './gridLines';
-import { FRAME, LEVEL_COLORS, LEVEL_EDGE_COLORS, MARGIN } from './palette';
+import { FRAME, GLASS_SHEEN, LEVEL_COLORS, LEVEL_EDGE_COLORS, MARGIN } from './palette';
 import { useIntro } from '../intro/clock';
 import { levelBuild } from '../intro/timeline';
 import { retireMaterial } from './programs';
+import { rng } from './textures';
 
 // The levels: five sheets of clear glass, each edged by one thin square of
 // light in its level's colour. On the glass, the 3D chess checker (dark
@@ -56,14 +61,68 @@ const BUILD_GLSL = /* glsl */ `
     return clamp((b - from) / (to - from), 0.0, 1.0);
   }`;
 
+// --- The frost's grain ------------------------------------------------------------------
+
+const GRAIN_SIZE = 128;
+/** Copies of the grain to a square: about 100 texels across one, fine from the opening view. */
+const GRAIN_REPEAT = 0.8;
+
+/**
+ * The frost's grain, a small tiling texture (r the fine tooth, g a broad
+ * unevenness, both about 0.5), made once and shared by every level. Its mips
+ * average to 0.5, so from afar or at grazing it fades to the plain frost.
+ */
+let grain: DataTexture | null = null;
+const grainTexture = () => {
+  if (grain) return grain;
+  const n = GRAIN_SIZE;
+  const random = rng(11);
+  // Tiling value noise, `cells` of it across the texture, eased between
+  const octave = (cells: number) => {
+    const at = Float32Array.from({ length: cells * cells }, random);
+    return (x: number, y: number) => {
+      const u = (x / n) * cells;
+      const v = (y / n) * cells;
+      const [i, j] = [Math.floor(u), Math.floor(v)];
+      const ease = (t: number) => t * t * (3 - 2 * t);
+      const [a, b] = [ease(u - i), ease(v - j)];
+      const p = (k: number, l: number) => at[((l + cells) % cells) * cells + ((k + cells) % cells)];
+      return (
+        (p(i, j) * (1 - a) + p(i + 1, j) * a) * (1 - b) +
+        (p(i, j + 1) * (1 - a) + p(i + 1, j + 1) * a) * b
+      );
+    };
+  };
+  const [fine, tooth, broad, wide] = [128, 64, 10, 5].map(octave);
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const k = (y * n + x) * 4;
+      data[k] = 255 * (0.5 * fine(x, y) + 0.5 * tooth(x, y));
+      data[k + 1] = 255 * (0.5 * broad(x, y) + 0.5 * wide(x, y));
+      data[k + 3] = 255;
+    }
+  grain = new DataTexture(data, n, n);
+  grain.wrapS = grain.wrapT = RepeatWrapping;
+  grain.magFilter = LinearFilter;
+  grain.minFilter = LinearMipmapLinearFilter;
+  grain.generateMipmaps = true;
+  grain.needsUpdate = true;
+  return grain;
+};
+
 const vertexShader = /* glsl */ `
   uniform float uHalf;
   uniform float uPitch;
   varying vec2 vCell;
   varying vec3 vWorld;
+  varying float vKeySide;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
     vWorld = w.xyz;
+    // Across the view, 1 at the key light's side (the left: pieces.tsx) to 0
+    vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vKeySide = 0.5 - 0.5 * dot(w.xyz, right) / (uHalf * 1.42);
     // Squares from the board's corner: lines fall on whole numbers, 0 to 5
     // (in the glass's own frame, so they turn with it: the lobby's leaving)
     vCell = (position.xz * vec2(1.0, -1.0) + uHalf) / uPitch;
@@ -86,8 +145,11 @@ const fragmentShader = /* glsl */ `
   uniform float uDim;
   uniform float uLead;
   uniform float uBuild;
+  uniform vec3 uSheen;
+  uniform sampler2D uGrain;
   varying vec2 vCell;
   varying vec3 vWorld;
+  varying float vKeySide;
   #define STEP_BACK ${STEP_BACK.toFixed(3)}
   ${GRID_LINES}
   ${BUILD_GLSL}
@@ -133,8 +195,26 @@ const fragmentShader = /* glsl */ `
       floodFront = exp(-pow((k - 0.06) / 0.05, 2.0)) * (1.0 - buildPhase(uBuild, 0.85, 1.0));
     }
     vec4 c = vec4(0.0);
+    // The frost's grain, etched into the light squares: a fine even tooth
+    // (its texture's mips smooth it away before it could shimmer), and
+    // broad faint unevenness in how the light catches it
+    vec4 grain = texture2D(uGrain, uv * ${GRAIN_REPEAT.toFixed(2)});
+    float tooth = 1.0 + 0.45 * (grain.r - 0.5) + 0.12 * (grain.g - 0.5);
     c = over(c, uSmoke, (1.0 - light) * uSmokeA * inside * keep * attended * flood);
-    c = over(c, frost, light * uFrostA * inside * keep * focus * flood);
+    c = over(c, frost, light * uFrostA * tooth * inside * keep * focus * flood);
+    // Edge-lit: the border's light runs in through the sheet, bright at the
+    // very edge and scattered away within a fraction of a square, further
+    // where the frost holds it
+    float rim = min(min(uv.x, uv.y), min(uCells - uv.x, uCells - uv.y)) + uFill;
+    float scatter = 0.2 * exp(-rim / 0.05) + (0.075 + 0.05 * light * tooth) * exp(-rim / 0.24);
+    scatter *= (1.0 - 0.55 * above) * attended * (1.0 + 0.4 * uFocus);
+    c = over(c, uColor, scatter * inside * flood);
+    // Polished: toward grazing the sheet gives back the night's horizon, by
+    // Fresnel (Schlick), brighter toward the key light's side of the view,
+    // less where the frost breaks it up
+    float fresnel = 0.04 + 0.96 * pow(1.0 - abs(v.y), 5.0);
+    float sheen = fresnel * mix(0.3, 1.0, vKeySide) * mix(1.0, 0.6 * tooth, light);
+    c = over(c, uSheen, min(sheen * 0.42, 0.12) * inside * attended * flood);
     c = over(c, mix(frost, vec3(1.0), 0.4), 0.09 * floodFront * inside);
 
     // Hairlines between the squares, running out to the edge of the light
@@ -185,14 +265,16 @@ const LINE = 0.5;
 const EDGE = 0.8;
 /** The edge's brightness: the level attended to reaches past full opacity. */
 const EDGE_BRIGHT = 1.1;
+/** How bright the edge's top arris is (linear light, over 1: the bloom gathers round it). */
+const EDGE_HDR = 1.4;
 /**
  * The square of light widens outward from the glass's edge, never into the
  * squares, and deepens downward from it into a rim, never rising in front of
  * the pieces standing on the edge squares.
  */
 const EDGE_WIDTH = 0.0286;
-/** The edge's depth below the glass. */
-const EDGE_HEIGHT = 0.021;
+/** The edge's depth below the glass (labelAnchors.ts's RIM_DEPTH at most). */
+const EDGE_HEIGHT = 0.03;
 /** How far the glass runs in under the edge's light: half its width. */
 const FILL = EDGE_WIDTH / 2;
 /** The glass's half-side out to its edge's light. */
@@ -380,6 +462,16 @@ const rimShader = (m: MeshBasicMaterial, top: number, inner: boolean, build: { v
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        {
+          // The slab's edge in section: its top arris takes the light, the
+          // body under it holds less and lets the dark through, and the lower
+          // arris catches a line of it again. (The top face is all arris.)
+          float t = clamp((uRimTop - vRim.y) / (uRimTop - uRimBottom), 0.0, 1.0);
+          float arris = exp(-t / 0.16);
+          float lower = exp(-(1.0 - t) / 0.12);
+          diffuseColor.rgb *= 0.55 + ${(EDGE_HDR - 0.55).toFixed(2)} * arris + 0.4 * lower;
+          diffuseColor.a *= 0.72 + 0.28 * max(arris, lower);
+        }
         if (uBuild < 1.0) {
           float k = buildPhase(uBuild, 0.0, EDGE_TO);
           k = 1.0 - (1.0 - k) * (1.0 - k);
@@ -456,6 +548,8 @@ export const Levels = ({
               uHalf: { value: FRAME.half },
               uPitch: { value: FRAME.pitch },
               uBuild: build,
+              uSheen: { value: new Color(GLASS_SHEEN) },
+              uGrain: { value: grainTexture() },
             },
             vertexShader,
             fragmentShader,
