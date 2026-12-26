@@ -83,7 +83,11 @@ export const refineAtRest = (gl: WebGLRenderer, scene: Scene, camera: Perspectiv
         pipeline.refine.add(scene, camera, 1 / (n + 1)),
       );
     else pipeline.refine.end(scene, camera);
-    if (n === REFINE_STEPS) return;
+    if (n === REFINE_STEPS) {
+      // (for a recording that waits for it)
+      gl.domElement.dataset.refined = 'done';
+      return;
+    }
     afterGpu(gl, (done) => {
       if (!done || mine !== turn) return;
       slow = performance.now() - began > SLOW_MS && !everyEffect();
@@ -94,6 +98,7 @@ export const refineAtRest = (gl: WebGLRenderer, scene: Scene, camera: Perspectiv
   };
   const drawn = () => {
     const mine = ++turn;
+    if (gl.domElement.dataset.refined) delete gl.domElement.dataset.refined;
     clearTimeout(timer);
     if (slow) return;
     timer = setTimeout(() => step(1, mine), REST_MS);

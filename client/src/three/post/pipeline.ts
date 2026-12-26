@@ -335,6 +335,8 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
     gl.autoClear = false;
     blend.uniforms.uShare.value = amount;
     run(blend, target, average!, all());
+    // (left on the average, the next frame would be drawn into it)
+    gl.setRenderTarget(null);
     gl.autoClear = autoClear;
   };
   const refine: Pipeline['refine'] = {
