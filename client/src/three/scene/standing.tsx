@@ -264,6 +264,8 @@ const OVER = 0.003;
 export class Standing extends Group {
   readonly shade: Mesh<PlaneGeometry, ShaderMaterial>;
   readonly image: Mesh<BufferGeometry, ShaderMaterial>;
+  /** Whether there is glass under the piece. */
+  private over = true;
 
   constructor(shade: ShaderMaterial, image: ShaderMaterial, geometry: BufferGeometry) {
     super();
@@ -296,7 +298,9 @@ export class Standing extends Group {
     const e = body.elements;
     const plane = glassUnder(e[13]);
     const over = plane !== null && Math.max(Math.abs(e[12]), Math.abs(e[14])) < GLASS_HALF;
-    this.shade.visible = this.image.visible = over;
+    // (only as it changes: a frame drawn in part hides what lies outside it
+    // by the same flag, damage.ts)
+    if (over !== this.over) this.shade.visible = this.image.visible = this.over = over;
     if (plane === null || !over) return;
     const level = FRAME.levelY.indexOf(plane);
     mirrorIn(plane, body, this.image.matrixWorld);
@@ -316,7 +320,7 @@ export class Standing extends Group {
     this.place();
   }
 
-  override updateWorldMatrix(updateParents: boolean, _updateChildren: boolean) {
+  override updateWorldMatrix(updateParents: boolean) {
     if (updateParents) this.parent?.updateWorldMatrix(true, false);
     this.place();
   }
