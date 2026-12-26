@@ -732,7 +732,7 @@ glass edged in its own colour (rose, orchid, violet, blue and sky, A to E: the r
 the base, the sky at the top, as every gradient of them in the interface runs sky to rose,
 left to right and top to bottom; one Okhsv saturation, so all five look equally vivid), with the
 3D checker on it (dark where x + y + z is even, so a bishop keeps its colour through the
-levels) divided by hairlines of the level's colour. Porcelain and charcoal Staunton pieces
+levels) divided by hairlines of the level's colour. White and black marble Staunton pieces
 (see Piece set) stand on the glass, each with a thin band of its level's colour round its
 foot. Far out, a colossal chessboard drawn in faint light carries twelve giant pieces
 outlined in white neon, which sink into the tower's shade as they near it on screen, so
@@ -887,6 +887,67 @@ frame every display frame and fell further behind: in the browser bench a move a
 over two seconds after it was made, and the board's start-up during a join waited behind
 the lobby's queued frames. Under a stepped clock (the showcase's `window.__vclock`) every
 frame is drawn.
+
+### The look of it
+
+One art direction holds for every object: polished stone pieces photographed at night over
+edge-lit glass, in a misty moonlit garden of wet black stone. Everything is lit by the same
+few lights: the studio the pieces stand in, the levels' own colours, and the moon.
+
+- **The pieces** (`scene/pieces.tsx`) are physically based: image-based lighting by the
+  split sum from a small HDR studio (`scene/environment.ts`: a 64-pixel octahedral map with
+  five levels of roughness, and nine irradiance colours), a clear coat over stone, metal
+  accents, and one small tile holding the stone's slope, roughness and veins
+  (`scene/glazeDetail.ts`). The studio rides with the camera, so both armies look the same
+  from both seats. It is authored in `scene/environmentBake.ts` and shipped baked
+  (`npm run bake:environment` writes `scene/environment.studio.ts`;
+  `environmentData.test.ts` fails while it is stale).
+- **The glass** (`scene/plates.tsx`, `scene/standing.tsx`): each level is a lit slab with a
+  frosted checker and a sheen that grows toward grazing angles. Under each piece lie its
+  contact shade, the light of its foot's band and its mirror image by Fresnel, all placed
+  from the piece's own matrix, so they follow it lifted, gliding or falling.
+- **The garden** (`scene/towerLight.ts`, `scene/court.tsx`, `scene/skyColor.ts`,
+  `scene/sculptureBodies.tsx`): the wet stone mirrors the five levels, rippled and drawn up
+  toward the tower's foot (a true image would hang below the window at the opening view);
+  haze, thin cloud and the moon's glow give the far ground its depth; and each giant is a
+  body of black glass inside its neon.
+
+### The post pipeline
+
+Every canvas (the start page's preview, the lobby's, the game's, the tutorial's) draws its
+scene into a half-float target with four samples a pixel, where light may go past the
+display's white, and finishes it for the display from there (`client/src/three/post/`):
+
+- **Bloom** (`BRIGHT`, `DOWN` and `UP` in `shaders.ts`): what is brighter than white, and a
+  thin veil of everything, spread over four sizes from a quarter of the canvas down.
+- **A filmic tone curve**: a shoulder that leaves everything below about two thirds of
+  white as it was painted and rolls off the light above it, so the marks' and levels'
+  colours stay the ones chosen for them.
+- **A grade, a vignette and a dither**: cool shadows, a slight fall-off at the corners
+  (none in the start page's preview, whose picture is cropped to any window), and noise of
+  one step, which keeps the night sky free of bands.
+- **Motion blur** (`motionBlur.ts`): while the view turns, the garden is smeared along each
+  pixel's own velocity, worked out from the camera's last two poses, before the tower is
+  drawn over it. The tower never blurs: a player reads it while turning it.
+- **Temporal antialiasing** (`refine.ts`, the game's board and the lobby): the game draws
+  only when something changes, so there is no stream of frames to blend, and nothing to
+  ghost. Instead, once the view has rested for 220 ms, the same picture is drawn nine more
+  times, each a fraction of a pixel aside, one at a time as the GPU finishes them, and their
+  average takes its place. Any frame ends it. A GPU that takes over 45 ms for one stops.
+
+`installPipeline` (`pipeline.ts`, called by `setUpRenderer`) puts all of it inside the
+renderer's own `render()`, so nothing that draws a frame knows of it. The scene's shaders
+still write what the display would show (sRGB-encoded) and blend in those values, as they
+were painted to; the target says it is a WebXR one (`isXRRenderTarget`), which is what makes
+three.js write them so into a target and keep one program per material for both. A frame at
+rest is still drawn in part: the target keeps the scene's last picture, and the post passes
+run once, after the frame's last pass, over what its change can reach through the bloom
+(`reach.ts`). The garden's copy is a blit out of the target in the middle of the draw
+(`copyScene`).
+
+Software rendering (a browser with no GPU, CI) gets the same picture without the motion
+blur and the refining (`quality.ts`); in development `?fx=full` in the address turns them on
+anywhere.
 
 ### The garden
 
@@ -1547,7 +1608,7 @@ publishes `__r3fState`.
 client/          React app (Vite). Engine in src/engine, log-derived game state in src/game,
                  the computer player in src/ai, UI in src/screens + src/three.
 client/e2e/      Playwright tests; boots the real server and Vite (see playwright.config.ts).
-client/scripts/  Showcase recorder, piece gallery, piece bake, browser benchmark, README image.
+client/scripts/  Showcase recorder, piece gallery, piece and environment bakes, browser benchmark, README image.
 client/bench/    Client benchmarks (vitest bench) and their seeded fixtures.
 server/          FastAPI app + Modal deployment (modal_app.py), schema, generated models, pytest suite.
 server/bench/    Server benchmarks: store operations, live WebSocket load, adversarial input.
