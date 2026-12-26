@@ -29,8 +29,10 @@ export const PALETTE = {
   ground: '#030409',
   /** The neon of the sculptures and the colossal board: a cool white. */
   neon: '#e9efff',
+  /** What the neon's faint light is tinted by, in the air round a tube and on the stone. */
+  haze: '#bccaf2',
   /** The mist along the horizon. */
-  mist: '#7d8aa6',
+  mist: '#7388b4',
 
   // The armies (pieces.tsx)
   porcelain: '#f0ede7',
@@ -95,8 +97,8 @@ export const SKY_DETAIL = {
   starOrange: '#ffd9b6',
   /** The Milky Way's glow and its dust of stars: a cool grey, a breath bluer than the mist. */
   milkyWay: '#8c9abb',
-  /** The airglow low in the sky: a teal-grey, quieter than the mist. */
-  airglow: '#6f8c96',
+  /** The airglow over the horizon's haze: a breath of violet, quieter than the mist. */
+  airglow: '#7a78b4',
 } as const;
 
 /** The colossal board's detail (sculptureGlow.tsx). */

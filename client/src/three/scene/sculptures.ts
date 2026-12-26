@@ -16,7 +16,7 @@ import { smoothLoop } from '../pieces/profile';
 // axis, so the flat outline stands on a real footprint. Pure geometry, so it
 // can be tested without WebGL.
 
-type P2 = [number, number];
+export type P2 = [number, number];
 
 interface Outline {
   points: P2[];
