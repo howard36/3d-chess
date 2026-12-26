@@ -592,7 +592,7 @@ const farLights = (): Light[] => {
     {
       at: onPlain(OTHER_TOWER_AT.azimuth, OTHER_TOWER_AT.radius, OTHER_TOWER.side * 0.55),
       size: 64,
-      bright: 0.024,
+      bright: 0.01,
       color: HORIZON.otherTower,
     },
   ];
