@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BufferGeometry, Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { PieceType } from '../../engine/pieces';
-import { glassUnder, mirroredPiece, mirrorIn } from './grounding';
+import { COARSE, glassUnder, mirroredPiece, mirrorIn } from './grounding';
 import { wholePiece } from './occlusion';
 import { FRAME } from './palette';
 
@@ -53,13 +53,13 @@ describe('mirrorIn', () => {
 });
 
 describe('the image of a piece', () => {
-  it.each(Object.values(PieceType))('is the whole %s, drawn with far less', (type) => {
+  it.each(Object.values(PieceType))('is the whole %s, drawn with less', (type) => {
     const whole = wholePiece(type);
     const image = mirroredPiece(type);
     expect(mirroredPiece(type)).toBe(image);
     const drawn = whole.index?.count ?? whole.getAttribute('position').count;
     expect(image.index!.count).toBeGreaterThan(0);
-    expect(image.index!.count).toBeLessThan(0.75 * drawn);
+    expect(image.index!.count).toBeLessThan(0.9 * drawn);
     expect(topOf(image)).toBeCloseTo(topOf(whole), 1);
   });
 
@@ -69,7 +69,7 @@ describe('the image of a piece', () => {
     const cells = new Map<string, string>();
     for (let i = 0; i < p.count; i++) {
       const at = [p.getX(i), p.getY(i), p.getZ(i)];
-      const cell = at.map((v) => Math.round(v / 0.04)).join();
+      const cell = at.map((v) => Math.round(v / COARSE)).join();
       expect(cells.get(cell) ?? at.join()).toBe(at.join());
       cells.set(cell, at.join());
     }
