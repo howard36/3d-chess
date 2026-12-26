@@ -201,7 +201,7 @@ const GameCanvas = ({
           {introOver && drawn && <WarmPrograms />}
         </IntroContext.Provider>
         {/* One frame at a time on the GPU: a move or a pick never waits behind queued ones */}
-        <PaceOnGpu />
+        <PaceOnGpu refine={introOver && drawn} />
       </Canvas>
     </>
   );

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import type { PerspectiveCamera } from 'three';
+import { refineAtRest } from './post/refine';
 import { MAX_PASSES } from './scene/damage';
 
 /**
@@ -21,9 +23,23 @@ const stepped = () => typeof (window as { __vclock?: unknown }).__vclock === 'ob
  * display frame, on r3f's clock (it runs before this): only pictures the
  * GPU could not have shown yet are dropped. A GPU that keeps up passes
  * every fence before the next display frame and draws them all as before.
+ *
+ * With `refine`, the picture is refined once the canvas has rested for a
+ * moment (post/refine.ts: temporal antialiasing for a board that stands still).
  */
-export const PaceOnGpu = () => {
+export const PaceOnGpu = ({ refine = false }: { refine?: boolean }) => {
   const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  const refining = useRef<ReturnType<typeof refineAtRest> | null>(null);
+  useEffect(() => {
+    if (!refine || stepped()) return;
+    const r = (refining.current = refineAtRest(gl, scene, camera as PerspectiveCamera));
+    return () => {
+      r.stop();
+      refining.current = null;
+    };
+  }, [refine, gl, scene, camera]);
   const fence = useRef<{ sync: WebGLSync; skipped: number } | null>(null);
   useEffect(() => {
     const context = gl.getContext() as WebGL2RenderingContext;
@@ -64,6 +80,7 @@ export const PaceOnGpu = () => {
     for (let pass = 1; pass < MAX_PASSES && nextPass?.(); pass++) gl.render(scene, camera);
     // (a frame drawn in part, backdropCache.tsx, leaves no scissor behind)
     if (gl.getScissorTest()) gl.setScissorTest(false);
+    refining.current?.drawn();
     if (typeof context.fenceSync !== 'function' || context.isContextLost()) return;
     const sync = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (!sync) return;
