@@ -119,7 +119,7 @@ export const checkLightMaterial = (life: Uniforms) =>
         // its walls would only ring him, it gives way
         vec3 v = normalize(cameraPosition - vW);
         float facing = abs(dot(normalize(vN + vec3(0.0, 1e-5, 0.0)), v));
-        float edge = 0.3 + 0.7 * (1.0 - facing) * smoothstep(0.0, 0.3, facing);
+        float edge = (0.3 + 0.9 * (1.0 - facing)) * smoothstep(0.0, 0.45, facing);
         float side = 1.0 - 0.85 * smoothstep(0.6, 0.9, abs(v.y));
         light *= edge * side * (0.9 + 1.1 * uFlare);
         if (light < 0.003) discard;
