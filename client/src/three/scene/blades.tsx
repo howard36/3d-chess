@@ -204,14 +204,16 @@ export const obsidianMaterial = (life: Uniforms) =>
         float low = pow(1.0 - vUp, 3.0);
         // Faces turned down toward the glass catch a little of the plate's red
         float under = 0.5 + 0.5 * max(-n.y, 0.0);
-        vec3 col = uBody + uSheen * (0.2 * spec + 0.04 * fres) * mix(0.3, 1.0, detail)
-          + uEdge * (0.07 * low * under + 0.1 * fres) * mix(0.25, 1.0, detail);
+        // (lit from its root, as if the glass it broke through still glowed)
+        float ember = pow(1.0 - vUp, 5.0);
+        vec3 col = uBody + uSheen * (0.55 * spec + 0.12 * fres) * mix(0.45, 1.0, detail)
+          + uEdge * (0.16 * low * under + 0.1 * fres + (0.9 + 0.8 * uFlare) * ember);
         // The ridges running up to its point: red hairlines, a slow glint climbing
         float e = min(vBary.x, vBary.y);
         float fw = max(fwidth(e), 1e-4);
         float ridge = 1.0 - smoothstep(0.0, 1.4 * fw, e);
         float g = exp(-pow((vUp - (fract(uTime / 6.0 + vPhase) * 1.4 - 0.2)) / 0.12, 2.0));
-        float keen = mix(0.03 + 0.3 * g, min(0.45 + 0.8 * g, 1.0), detail);
+        float keen = mix(0.03 + 0.3 * g, min(0.35 + 0.8 * g, 1.0), detail);
         col = mix(col, uEdge, ridge * min(keen + 0.8 * uFlare, 1.0) * (0.5 + 0.5 * (1.0 - vUp)));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -236,9 +238,9 @@ const CLUSTERS: Shard[] = Array.from({ length: 12 }, (_, i) => {
   return {
     at: [r * Math.cos(a), r * Math.sin(a)],
     turn: a + Math.PI / 2 + (jitter(i, 22) - 0.5) * 0.6,
-    half: j === 1 ? 0.045 : 0.03,
-    thick: j === 1 ? 0.014 : 0.01,
-    height: j === 1 ? 0.42 + jitter(i, 23) * 0.06 : 0.2 + jitter(i, 24) * 0.08,
+    half: j === 1 ? 0.05 : 0.036,
+    thick: j === 1 ? 0.03 : 0.022,
+    height: j === 1 ? 0.33 + jitter(i, 23) * 0.06 : 0.15 + jitter(i, 24) * 0.08,
     lean: [out * Math.cos(a) - splay * Math.sin(a), out * Math.sin(a) + splay * Math.cos(a)],
     phase: k / 4 + j * 0.08,
   };
