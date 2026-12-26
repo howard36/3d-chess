@@ -300,7 +300,7 @@ const glazeFragment = /* glsl */ `
     float under = 0.5 + 0.5 * clamp(0.35 - upward, 0.0, 1.0);
     light += uSelect * uHold * low * under * 0.4 * ao;
     // The glass it stands on lights its foot with the level's colour
-    float near = exp2(-11.0 * y);
+    float near = exp2(-7.0 * y);
     light += uBand * uGlow * near * (0.55 - 0.45 * upward) * ao;
     light *= relief;
     vec3 col = albedo * (1.0 - metal) * light;
@@ -433,7 +433,7 @@ const GLAZE: Record<PieceColor, Glaze> = {
     coat: 1.5,
     accentRough: 0.34,
     metal: 0.5,
-    glow: 0.5,
+    glow: 0.75,
     occlusion: 0.7,
     focusEdge: 0.55,
     relief: 0.15,
@@ -446,7 +446,7 @@ const GLAZE: Record<PieceColor, Glaze> = {
     vein: PALETTE.charcoalVein,
     veins: 0.55,
     rim: PALETTE.charcoalRim,
-    key: 0.7,
+    key: 1.0,
     ambient: 0.22,
     wrap: [0.1, 0.1, 0.12],
     edge: 1.1,
@@ -454,11 +454,11 @@ const GLAZE: Record<PieceColor, Glaze> = {
     rimMix: 0.2,
     rimPower: 3,
     rough: 0.26,
-    spec: 0.018,
+    spec: 0.03,
     coat: 1.1,
     accentRough: 0.36,
     metal: 0.55,
-    glow: 0.8,
+    glow: 2.2,
     occlusion: 0.85,
     focusEdge: 0.1,
     relief: 0.35,
