@@ -1,11 +1,22 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
-import { BufferAttribute, BufferGeometry, Group, Mesh, ShaderMaterial, Vector2 } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  ShaderMaterial,
+  Vector2,
+} from 'three';
 import type { Camera, Material, Object3D, Scene, WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { Rect } from './damage';
 import { noRaycast } from '../noRaycast';
+import { prefersReducedMotion } from '../motion';
+import { aimMotionBlur, motionBlurMaterial, worldToClip } from '../post/motionBlur';
 import { copyScene, copyTarget, drawingCanvas } from '../post/pipeline';
+import { hasFastGpu } from '../post/quality';
 import {
   cullOutside,
   damage,
@@ -34,7 +45,8 @@ import {
 // garden (a tube, a star) and an edge of the tower share a pixel, the
 // tower's uncovered samples get the garden's resolved colour, not their
 // own, a step of 1 at most. A frame whose camera, buffer or garden differs
-// draws the garden as always.
+// draws the garden as always, and, while the view turns, smears it the way it
+// moved (post/motionBlur.ts), the tower over it as sharp as at rest.
 
 /** The garden draws below this renderOrder, the tower at or above it. */
 export const BACKDROP_END = -850;
@@ -133,6 +145,7 @@ export const BackdropCache = ({
 }) => {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
+  const invalidate = useThree((s) => s.invalidate);
   const garden = useRef<Group>(null);
   const partialRef = useRef(partial);
   partialRef.current = partial;
@@ -152,15 +165,28 @@ export const BackdropCache = ({
     take.frustumCulled = false;
     take.raycast = noRaycast;
     take.visible = false;
-    return { material, copy, take };
+    // Drawn over the garden, and under the tower, while the view turns
+    // (post/motionBlur.ts), from the copy taken just before it
+    const blurMaterial = motionBlurMaterial();
+    const blur = new Mesh(copy.geometry, blurMaterial);
+    blur.name = 'backdrop-blur';
+    blur.renderOrder = BACKDROP_END + 0.5;
+    blur.frustumCulled = false;
+    blur.raycast = noRaycast;
+    blur.visible = false;
+    return { material, copy, take, blur, blurMaterial };
   }, []);
 
   // In the scene as it is created (a layout effect), so the copy's program
   // is linked with the rest before the first frame (linkBeforeFirstFrame),
   // not in the first frame the camera rests, the page waiting on it
   useLayoutEffect(() => {
-    const { material, copy, take } = parts;
+    const { material, copy, take, blur, blurMaterial } = parts;
+    const blurs = hasFastGpu(gl) && !prefersReducedMotion();
     const state = {
+      /** The view of the last frame drawn on the canvas (world to clip), and whether there is one. */
+      view: new Matrix4(),
+      seen: false,
       last: [] as number[],
       next: [] as number[],
       copied: null as WebGLRenderTarget | null,
@@ -172,10 +198,11 @@ export const BackdropCache = ({
       continuing: false,
     };
     const skip = new Set<Object3D>();
-    const show = (mode: Mode) => {
+    const show = (mode: Mode, blurred = false) => {
       if (garden.current) garden.current.visible = mode !== 'cached';
       copy.visible = mode === 'cached';
-      take.visible = mode === 'capture';
+      take.visible = mode === 'capture' || blurred;
+      blur.visible = blurred;
     };
     // Only what changed is drawn when the garden comes from its copy. Any
     // other frame is drawn whole (the capture copies the whole canvas), and
@@ -207,9 +234,12 @@ export const BackdropCache = ({
       }
       const size = renderer.getDrawingBufferSize(drawingBuffer);
       skip.clear();
-      skip.add(garden.current).add(copy).add(take);
+      skip.add(garden.current).add(copy).add(take).add(blur);
       // (dev only: e2e's damage.spec.ts draws a frame whole to compare it with one drawn in part)
-      const whole = import.meta.env.DEV && scene.userData.wholeFrames === true;
+      const whole =
+        (import.meta.env.DEV && scene.userData.wholeFrames === true) ||
+        // (a refining cut short left its own picture in the target: draw this one's whole)
+        scene.userData.stale === true;
       const d = damage(state.damage, scene, skip, camera, size.x, size.y, whole);
       if (d === 'full') {
         renderer.setScissorTest(false);
@@ -237,6 +267,7 @@ export const BackdropCache = ({
       if (!state.copied) {
         state.copied = copyTarget(size.x, size.y);
         material.uniforms.uCache.value = state.copied.texture;
+        blurMaterial.uniforms.uMap.value = state.copied.texture;
       }
       state.copied.setSize(size.x, size.y);
       state.valid = copyScene(renderer, state.copied);
@@ -252,6 +283,14 @@ export const BackdropCache = ({
         drawIn(renderer, state.pending.shift()!);
         return;
       }
+      // The scene drawn again a fraction of a pixel aside (post/refine.ts): whole,
+      // the garden itself, and nothing kept here is touched
+      if (scene.userData.refining) {
+        restoreCulled(state.damage);
+        show('plain');
+        renderer.setScissorTest(false);
+        return;
+      }
       // Rendering somewhere else than the canvas: the garden as always
       if (!g || !drawingCanvas(renderer)) {
         show('plain');
@@ -265,7 +304,18 @@ export const BackdropCache = ({
         state.last = next;
         mode = 'plain';
       } else mode = state.valid ? 'cached' : 'capture';
-      show(mode);
+      // Turning: the garden is smeared the way it moved since the last frame
+      const size = renderer.getDrawingBufferSize(drawingBuffer);
+      const blurred =
+        blurs &&
+        mode === 'plain' &&
+        state.seen &&
+        aimMotionBlur(blurMaterial, camera, state.view, { width: size.x, height: size.y });
+      worldToClip(camera, state.view);
+      state.seen = true;
+      show(mode, blurred);
+      // (the last picture of a turn is never a smeared one)
+      if (blurred) invalidate();
       scissor(renderer, camera, mode);
     };
     // A lost context loses the copy, and the passes a frame had left: three.js
@@ -280,21 +330,22 @@ export const BackdropCache = ({
     };
     canvas.addEventListener('webglcontextlost', lost);
     canvas.addEventListener('webglcontextrestored', lost);
-    scene.add(copy, take);
+    scene.add(copy, take, blur);
     return () => {
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', lost);
       scene.onBeforeRender = before;
       delete scene.userData.nextPass;
       delete scene.userData.morePasses;
-      scene.remove(copy, take);
+      scene.remove(copy, take, blur);
       show('plain');
       state.copied?.dispose();
       copy.geometry.dispose();
       take.geometry.dispose();
       material.dispose();
+      blurMaterial.dispose();
     };
-  }, [gl, scene, parts]);
+  }, [gl, scene, invalidate, parts]);
 
   return (
     <group ref={garden} name="backdrop">
