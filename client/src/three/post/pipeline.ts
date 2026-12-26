@@ -368,11 +368,14 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
   };
 
   const materials = [bright, halve, widen, finish, blend];
-  // Their programs handed to the GPU now, to be linked by the first frame
+  // Their programs handed to the GPU now, to be linked by the first frame: each
+  // for where it draws, as three.js keeps a program apart for the canvas
   for (const m of materials) {
     quad.material = m;
+    gl.setRenderTarget(m === finish ? null : down[0]);
     gl.compile(quad, eye);
   }
+  gl.setRenderTarget(null);
 
   const pipeline: Pipeline = {
     target,
