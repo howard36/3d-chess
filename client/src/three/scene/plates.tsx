@@ -211,9 +211,9 @@ const fragmentShader = /* glsl */ `
     c = over(c, uColor, scatter * inside * flood);
     // Polished: toward grazing the sheet gives back the night's horizon, by
     // Fresnel (Schlick), brighter toward the key light's side of the view,
-    // less where the frost breaks it up
+    // and evenly over the frost and the smoke, so the checker keeps its contrast
     float fresnel = 0.04 + 0.96 * pow(1.0 - abs(v.y), 5.0);
-    float sheen = fresnel * mix(0.3, 1.0, vKeySide) * mix(1.0, 0.6 * tooth, light);
+    float sheen = fresnel * mix(0.3, 1.0, vKeySide) * mix(0.8, 0.95 * tooth, light);
     c = over(c, uSheen, min(sheen * 0.42, 0.12) * inside * attended * flood);
     c = over(c, mix(frost, vec3(1.0), 0.4), 0.09 * floodFront * inside);
 
