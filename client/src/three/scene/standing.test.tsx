@@ -20,7 +20,7 @@ const standOn = () => {
   const uniforms = body();
   const piece = new Group();
   const standing = new Standing(
-    shadeMaterial(uniforms),
+    shadeMaterial(uniforms, 0.5, 0.2),
     imageMaterial(uniforms, 'white', 0.4),
     mirroredPiece(PieceType.Pawn),
   );

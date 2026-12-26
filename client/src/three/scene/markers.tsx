@@ -14,7 +14,9 @@ import type { ClaimKind } from './claims';
 import { clamp01, easeOutCubic, easeOutQuad, smooth, toward } from './ease';
 import { LEVEL_FOCUS_MS, STEP_BACK } from './focus';
 import { overlayMaterial } from './overlay';
+import { SHEETS_GLSL } from './grounding';
 import {
+  FRAME,
   LEVEL_COLORS,
   levelAt,
   MARK_HOVER_GROW,
@@ -29,8 +31,10 @@ import { useRetireOnUnmount } from './programs';
 // The marks of play, one family of thin circles of light lying on the glass:
 //
 // - where a piece may go: a thin circle of soft gold (a colour no level
-//   uses, so it never reads as a level ring) round a slight fill tinted with
-//   its level's colour. Under the pointer the fill deepens (fuller, a deeper
+//   uses, so it never reads as a level ring) round a disc of its level's
+//   colour, with a halo of it on the glass outside, so circles of two levels
+//   that cross on screen are told apart; the gold is a step quieter through
+//   each nearer level's glass. Under the pointer the fill deepens (fuller, a deeper
 //   colour at its heart) and the circle grows a little, eased over 200 ms;
 //   the outline itself does not brighten. It looks the same from every
 //   angle; while the pointer is on another level it steps back with its own
@@ -73,7 +77,9 @@ type Kind = keyof typeof KIND;
 const vertexShader = /* glsl */ `
   uniform float uQuad;
   varying vec2 vP;
+  varying vec3 vAt;
   void main() {
+    vAt = (modelMatrix * vec4(position, 1.0)).xyz;
     vP = (uv - 0.5) * uQuad;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
@@ -98,8 +104,10 @@ const fragmentShader = /* glsl */ `
   uniform float uOpacity;
   uniform float uSettle;
   varying vec2 vP;
+  varying vec3 vAt;
 
   const float TAU = 6.2831853;
+  ${SHEETS_GLSL}
 
   // A line of half-width w at signed distance d: crisp, never thinner than
   // about a pixel (fainter instead)
@@ -155,6 +163,15 @@ const fragmentShader = /* glsl */ `
         line = stroke(arcs(p, R, 0.62, uTime * TAU / 16.0), uWidth * 1.4);
       } else {
         line = stroke(r - R, uWidth);
+      }
+      if (!capture) {
+        // Tied to its level: a halo of its colour on the glass round the
+        // circle, and the gold a step quieter through each nearer sheet, so
+        // circles of two levels that cross on screen never read as one chain
+        c = over(c, uFill, exp(-max(r - R, 0.0) / (0.15 * R)) * (1.0 - inside) * uFillA * 0.9
+          * (1.0 - smoothstep(R * 1.35, R * 1.6, r)));
+        for (int k = 0; k < ${FRAME.levelY.length}; k++)
+          line *= 1.0 - 0.12 * sheetBefore(cameraPosition, vAt, k);
       }
       c = over(c, uColor, line * uOpacity);
     } else if (uKind == 2) {
@@ -296,7 +313,7 @@ const Mark = ({
   // The quad holds what the mark draws (a fragment shaded outside it costs
   // as much as one inside)
   const quad =
-    kind === 'check' ? 2.1 : kind === 'capture' ? radius * 3.3 + 0.08 : (radius * 1.25 + 0.1) * 2;
+    kind === 'check' ? 2.1 : kind === 'capture' ? radius * 3.3 + 0.08 : (radius * 1.4 + 0.1) * 2;
   const material = useMemo(
     () =>
       markMaterial({
@@ -465,8 +482,8 @@ export const Quiet = ({ floor, hovered, dim }: MarkerProps) => {
       color={PALETTE.move}
       fill={LEVEL_COLORS[level]}
       deep={levelDeep[level]}
-      fillA={0.16}
-      washA={0.1}
+      fillA={0.26}
+      washA={0.05}
       radius={QUIET_RADIUS}
       width={0.0095}
       opacity={0.85}

@@ -10,18 +10,11 @@ import {
   PlaneGeometry,
   ShaderMaterial,
 } from 'three';
-import type { Box3, BufferGeometry, IUniform } from 'three';
+import type { BufferGeometry, IUniform } from 'three';
 import type { PieceType } from '../../engine/pieces';
 import type { PieceColor } from '../types';
 import { noRaycast } from '../noRaycast';
-import {
-  GLASS_HALF,
-  glassUnder,
-  IDENTITY,
-  MIRRORED_SHARE,
-  mirroredPiece,
-  mirrorIn,
-} from './grounding';
+import { footOf, GLASS_HALF, glassUnder, IDENTITY, mirroredPiece, mirrorIn } from './grounding';
 import { LAYER } from './layers';
 import { FRAME, PALETTE, PIECE_SCALE } from './palette';
 import { useRetireOnUnmount } from './programs';
@@ -32,20 +25,21 @@ import { useRetireOnUnmount } from './programs';
 // levels, falling), so it is placed from the body's own matrix as the scene's
 // matrices are worked out, never by a frame callback:
 //
-// - The shade (one small quad): a tight dark core where the foot meets the
-//   glass, and a wider, softer one leaning away from the key light, which
-//   rides with the camera (pieces.tsx). Round the foot, the level's light
-//   spills from its band onto the sheet. As the piece rises it all softens
-//   and fades.
-// - The image: the piece mirrored in the sheet, as glass gives it back: by
-//   Fresnel, faint from above and stronger the lower the view (Schlick, both
-//   faces of the sheet), clearer in the polished dark squares than in the
-//   frosted light ones, and fading with height, as a sheet that is not quite
-//   flat blurs what stands off it. It is a coarse copy of the piece's lower
-//   part (grounding.ts) shaded per vertex. Its depth is the glass's own, where
-//   the eye's ray meets the sheet, so whatever stands in front of that point
-//   hides it, and it writes none; joined by the brighter (never summed), so no
-//   fold of it doubles.
+// - The shade (one small quad): a soft dark contact where the foot meets
+//   the glass, under the glow of its band, and the piece's shadow, lying one way
+//   across the sheet from the key light, which rides with the camera
+//   (pieces.tsx): as long as the piece is tall, sharp at the foot and softer
+//   and fainter toward its end. Round the foot, the level's light spills from
+//   its band onto the sheet. As the piece rises it all softens and fades.
+// - The image: the whole piece mirrored in the sheet, as glass gives it back:
+//   by Fresnel, faint from above and stronger the lower the view (Schlick,
+//   both faces of the sheet), clearer in the polished dark squares than in the
+//   frosted light ones, and fading evenly all the way up the piece, as a sheet
+//   that is not quite flat blurs what stands off it. It is a coarse copy of
+//   the piece (grounding.ts) shaded per vertex. Its depth is the glass's own,
+//   where the eye's ray meets the sheet, so whatever stands in front of that
+//   point hides it, and it writes none; joined by the brighter (never summed),
+//   so no fold of it doubles.
 //
 // Neither is drawn from under its sheet, past its edge, for a piece still
 // forming, or for one burning away (fx.tsx draws that one itself).
@@ -66,28 +60,24 @@ const lobby = (body: BodyUniforms) => ({
 
 const f = (n: number) => n.toFixed(4);
 
-/** The radius of a piece's foot, in the world: where its shade starts. */
-const FOOT = 0.27 * PIECE_SCALE;
-
 // --- The shade and the spill -----------------------------------------------------------
 
 /** Half the side of the shade's quad (world units). */
-const SHADE_HALF = 0.56;
+const SHADE_HALF = 0.82;
 const shadeQuad = new PlaneGeometry(SHADE_HALF * 2, SHADE_HALF * 2).rotateX(-Math.PI / 2);
 
 const shadeVertex = /* glsl */ `
-  uniform float uLift;
   varying vec2 vP;
-  varying vec2 vWide;
   varying vec2 vWorld;
+  varying vec2 vAway;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
     vP = position.xz;
     vWorld = w.xz;
-    // The key rides with the camera (pieces.tsx): the soft shade leans away
-    // from it, further the higher the piece
+    // The key rides with the camera (pieces.tsx): the shadow lies away from
+    // it, this far for each unit of height
     vec3 key = normalize((vec4(-0.62, 0.6, 0.5, 0.0) * viewMatrix).xyz);
-    vWide = position.xz + key.xz / max(key.y, 0.55) * (0.09 + 0.5 * uLift);
+    vAway = -key.xz / max(length(key.xz), 1e-3) * min(length(key.xz) / max(key.y, 0.35), 1.1);
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 
@@ -103,22 +93,36 @@ const shadeFragment = /* glsl */ `
   uniform float uGone;
   uniform float uHalf;
   varying vec2 vP;
-  varying vec2 vWide;
   varying vec2 vWorld;
+  varying vec2 vAway;
+  uniform float uTall;
+  uniform float uFoot;
   void main() {
     if (vP.x * uHalf < 0.0) discard;
     vec2 out2 = abs(vWorld);
     if (max(out2.x, out2.y) > ${f(GLASS_HALF)}) discard;
     float r = length(vP);
-    float off = max(r - ${f(FOOT)}, 0.0);
-    // Off the glass, the core goes at once and the soft shade slowly
+    float off = max(r - uFoot, 0.0);
+    // Off the glass, the contact goes at once and the shadow slowly
     float near = exp(-uLift / 0.035);
     float far = exp(-uLift / 0.3);
-    float core = exp(-off / (0.028 + 0.25 * uLift)) * near;
-    float wide = exp(-dot(vWide, vWide) / (0.075 + 0.25 * uLift)) * far;
-    float shade = 1.0 - (1.0 - 0.62 * core) * (1.0 - 0.6 * wide);
-    // The band's light on the sheet round it
-    float spill = (0.2 * exp(-off / 0.05) + 0.075 * exp(-off / 0.15)) * mix(near, 1.0, 0.35) * far;
+    // (leaning a little away from the key, into the shadow, and out to
+    // nothing with no edge of its own)
+    float under = max(length(vP - vAway * 0.03) - uFoot, 0.0) / (0.15 + 0.3 * uLift);
+    float ring = 0.42 * pow(1.0 - smoothstep(0.0, 1.0, under), 1.6) * near;
+    // The shadow: the foot's own width at the piece, narrower and softer
+    // along it, out to where the piece's top falls
+    vec2 along = vAway * min(uTall, ${f(SHADE_HALF * 0.72)});
+    vec2 from = vP - vAway * uLift * 0.5;
+    float k = clamp(dot(from, along) / max(dot(along, along), 1e-4), 0.0, 1.0);
+    float width = uFoot * mix(0.88, 0.5, smoothstep(0.0, 0.7, k));
+    float soft = 0.06 + 0.11 * k + 0.2 * uLift;
+    float fall = 1.0 - smoothstep(width - soft, width + soft, length(from - along * k));
+    fall *= mix(0.62, 0.45, k) * far;
+    float shade = 1.0 - (1.0 - ring) * (1.0 - fall);
+    // The band's light on the sheet, just outside its foot
+    float spill = (0.26 * exp(-off / 0.06) + 0.08 * exp(-off / 0.16)) * smoothstep(-0.01, 0.02, off);
+    spill *= mix(near, 1.0, 0.35) * far * (1.0 - 0.45 * fall);
     spill *= (1.0 + 0.7 * uHover + 0.7 * uHold) * (1.0 - 0.5 * uHaze);
     // Out to nothing by the quad's edge
     float edge = 1.0 - smoothstep(${f(SHADE_HALF * 0.7)}, ${f(SHADE_HALF)}, r);
@@ -128,8 +132,8 @@ const shadeFragment = /* glsl */ `
     if (max(shade, spill) * on < 0.003) discard;
   }`;
 
-/** The shade and the spill under a piece (premultiplied: its light added, what lies under dimmed). */
-export const shadeMaterial = (body: BodyUniforms) =>
+/** The shade and the spill under a piece `tall` and with a `foot` this wide in the world (premultiplied: its light added, what lies under dimmed). */
+export const shadeMaterial = (body: BodyUniforms, tall: number, foot: number) =>
   new ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -147,6 +151,8 @@ export const shadeMaterial = (body: BodyUniforms) =>
       uHold: shared(body, 'uHold', 0),
       ...lobby(body),
       uLift: { value: 0 },
+      uTall: { value: tall },
+      uFoot: { value: foot },
       uUpright: { value: 1 },
     },
     vertexShader: shadeVertex,
@@ -164,6 +170,7 @@ const imageVertex = /* glsl */ `
   uniform float uCheck;
   uniform float uKey;
   uniform float uAmbient;
+  uniform vec3 uRim;
   varying vec3 vImage;
   varying vec3 vWorld;
   varying float vShown;
@@ -183,7 +190,10 @@ const imageVertex = /* glsl */ `
     vImage = mix(vImage, uCheckColor * (dot(vImage, vec3(0.3, 0.6, 0.1)) * 1.45 + 0.03), 0.7 * uCheck);
     // The foot's band gives its own light
     if (uv.y > 3.5) vImage = uBand * 0.95;
-    // Less and less of it with height, gone by where the copy ends
+    // The outline of both armies catches the night, so the dark one shows too
+    float turn = 1.0 - abs(dot(n, normalize(cameraPosition - w.xyz) * vec3(1.0, -1.0, 1.0)));
+    vImage += uRim * turn * turn * uv.x;
+    // Less and less of it with height, gone by its top
     vShown = position.y;
     // Under the sheet: nothing to see in it
     if (cameraPosition.y <= uPlane + 0.02) {
@@ -226,18 +236,31 @@ const imageFragment = /* glsl */ `
     // (vec2: files run along +x, ranks along -z, as plates.tsx's cells)
     vec2 cell = floor(clamp((at * vec2(1.0, -1.0) + ${f(FRAME.half)}) / ${f(FRAME.pitch)}, 0.0, 4.999));
     float polish = mix(1.0, 0.6, mod(cell.x + cell.y + uLevel, 2.0));
-    float off = max(uPlane - vWorld.y, 0.0);
-    float shown = exp(-off / 0.3) * (1.0 - smoothstep(0.45 * uEnd, uEnd, vShown));
+    float height = clamp(vShown / uEnd, 0.0, 1.0);
+    float off = max(uPlane - vWorld.y - vShown * ${f(PIECE_SCALE)}, 0.0);
+    float shown = exp(-off / 0.3) * (1.0 - height) * (1.0 - 0.45 * height) * 1.35;
     vec3 col = vImage * back * polish * shown * smoothstep(0.55, 1.0, uForm) * (1.0 - 0.4 * uHaze) * uFade * (1.0 - uGone);
     if (max(col.r, max(col.g, col.b)) < 0.0005) discard;
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }`;
 
-/** How each army's image is lit: its own colours (PALETTE) and its share of the key and the sky. */
+/** How each army's image is lit: its own colours (PALETTE), its share of the key and the sky (the charcoal's as its polish gives them back), and its rim. */
 const IMAGE = {
-  white: { color: PALETTE.porcelain, accent: PALETTE.porcelainAccent, key: 0.8, ambient: 1 },
-  black: { color: PALETTE.charcoal, accent: PALETTE.charcoalAccent, key: 1.5, ambient: 0.9 },
+  white: {
+    color: PALETTE.porcelain,
+    accent: PALETTE.porcelainAccent,
+    key: 0.8,
+    ambient: 1,
+    rim: 0.05,
+  },
+  black: {
+    color: PALETTE.charcoal,
+    accent: PALETTE.charcoalAccent,
+    key: 5,
+    ambient: 3.2,
+    rim: 0.3,
+  },
 } as const;
 
 /** The image of a piece in its glass; `end` is the height (piece units) it has faded out by. */
@@ -255,6 +278,7 @@ export const imageMaterial = (body: BodyUniforms, color: PieceColor, end: number
       uAccent: { value: new Color(look.accent) },
       uKey: { value: look.key },
       uAmbient: { value: look.ambient },
+      uRim: { value: new Color(PALETTE.charcoalRim).multiplyScalar(look.rim) },
       uBand: body.uBand ?? { value: new Color('#ffffff') },
       uCheckColor: { value: new Color(PALETTE.check) },
       uCheck: shared(body, 'uCheck', 0),
@@ -301,14 +325,6 @@ export class Standing extends Group {
       mesh.matrixAutoUpdate = false;
       this.add(mesh);
     }
-    // It draws only the copy's lower part, not all its (shared) vertices span
-    const end = image.uniforms.uEnd.value as number;
-    this.image.userData.damageBox = (out: Box3) => {
-      if (!geometry.boundingBox) geometry.computeBoundingBox();
-      out.copy(geometry.boundingBox!);
-      out.max.y = Math.min(out.max.y, end * 1.1);
-      return out;
-    };
   }
 
   /** Places both on the glass under the body. */
@@ -359,9 +375,9 @@ export const OnGlass = ({
   const standing = useMemo(() => {
     const geometry = mirroredPiece(type);
     if (!geometry.boundingBox) geometry.computeBoundingBox();
-    const end = geometry.boundingBox!.max.y * MIRRORED_SHARE;
+    const end = geometry.boundingBox!.max.y;
     return new Standing(
-      shadeMaterial(body.uniforms),
+      shadeMaterial(body.uniforms, end * PIECE_SCALE, footOf(geometry) * PIECE_SCALE),
       imageMaterial(body.uniforms, color, end),
       geometry,
     );
