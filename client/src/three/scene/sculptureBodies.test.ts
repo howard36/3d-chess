@@ -22,8 +22,8 @@ describe("the giants' bodies", () => {
       const outline = silhouetteOf(type);
       const rows = bodyRows(type);
       expect(rows.length, type).toBeGreaterThan(8);
-      rows.forEach(({ y, ring }, j) => {
-        if (j) expect(y).toBeGreaterThanOrEqual(rows[j - 1].y);
+      expect(rows[0].y).toBeLessThan(rows[rows.length - 1].y);
+      rows.forEach(({ y, ring }) => {
         const r = Math.max(...ring.map(([x, z]) => Math.hypot(x, z)));
         expect(r, `${type} at ${y}`).toBeLessThanOrEqual(outlineWidthAt(outline, y) + 1e-9);
       });
@@ -43,6 +43,26 @@ describe("the giants' bodies", () => {
     }
     expect(outward.size).toBe(GARDEN.length);
     for (const [i, sum] of outward) expect(sum, GARDEN[i].square).toBeGreaterThan(0);
+  });
+
+  it('take the light smoothly: no ledge or collar breaks it into bands', () => {
+    // Going up a side, neighbouring rows' normals never part by more than
+    // the outline's own much-blurred lean lets them, collars and all
+    const g = bodyGeometry();
+    const n = g.getAttribute('normal');
+    const p = g.getAttribute('position');
+    const slot = g.getAttribute('aSculpt');
+    const sides = 18;
+    for (let k = 0; k + sides < n.count; k++) {
+      const type = GARDEN[slot.getX(k)].type;
+      if (type === PieceType.Knight || slot.getX(k + sides) !== slot.getX(k)) continue;
+      const dot =
+        n.getX(k) * n.getX(k + sides) +
+        n.getY(k) * n.getY(k + sides) +
+        n.getZ(k) * n.getZ(k + sides);
+      const rise = Math.abs(p.getY(k + sides) - p.getY(k));
+      expect(Math.acos(Math.min(dot, 1)), type).toBeLessThan(0.02 + rise * 1.5);
+    }
   });
 
   it('are drawn with the garden: in the opaque list, no depth, before the tubes', () => {

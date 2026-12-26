@@ -23,8 +23,8 @@ import { towerFrame, towerLayout } from '../layout';
 
 export const PALETTE = {
   // The night, blue-black, a breath of mist at the horizon
-  skyTop: '#010205',
-  skyHorizon: '#0a0d15',
+  skyTop: '#03050c',
+  skyHorizon: '#0f1626',
   skyBottom: '#030408',
   ground: '#030409',
   /** The neon of the sculptures and the colossal board: a cool white. */
@@ -132,6 +132,8 @@ export const HORIZON = {
   window: '#ffd8a3',
   /** The far plain's mist banks. */
   mist: '#7d8aa6',
+  /** The other tower's light in the mist: its five levels' colours together. */
+  otherTower: '#8f86f0',
   /** Far lights at the hills' feet: most a cool starlight, a few warmer. */
   lightCool: '#dfe6ff',
   lightWarm: '#ffe6c4',

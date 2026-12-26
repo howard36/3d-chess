@@ -16,35 +16,42 @@ import { knightSlices } from './knightSilhouette';
 import { SHADE_AT_VERTEX, shadeUniforms } from './mask';
 import { GROUND_Y, PALETTE } from './palette';
 import { MOON_GLOW } from './skyColor';
-import { KNIGHT_COLLAR_TOP, knightBaseRight, outlineWidthAt, silhouetteOf } from './sculptures';
+import { knightBaseRight, sculptureOf, simplify } from './sculptures';
 import type { P2 } from './sculptures';
 import { facingOf } from './sculptureStrokes';
 import { GARDEN, gardenDim, gardenTurn, gardenWhole, SCALE, WHOLE_SLOTS } from './stage';
-import { TOWER_SEEN, towerLight } from './towerLight';
+import { TOWER_SHEEN, towerLight } from './towerLight';
 
 // The bodies of the garden's giants: under its neon every sculpture is a
-// solid of black glass, turned (the knight's head: carved) to the very
+// solid of dark glass, turned (the knight's head: carved) to the very
 // outline its tube follows, so it stands on the board as a thing with a
-// front and a back and not a drawing in the air. Black glass has no colour
-// of its own: all there is to see of it is what it covers (the board's lines
-// and the mist behind it) and what it gives back at a glance: the pale night
-// along its edges, the moon, and the tower, whose five levels lie across it
-// as five short bars of coloured light, on the side that faces them.
+// front and a back and not a drawing in the air. It is one smooth body from
+// foot to crown: a rim of the pale night along its edges, a faint moonlit
+// side, and on the side that faces the tower one soft upright sheen of the
+// tower's light, rose at its foot to blue at its crown.
 //
-// The solids are coarse (a few rows of a few sides): their edges are never
-// seen, only the light on them, and the tube is drawn round them. All twelve
-// are one mesh, one draw, laid over the garden behind them (premultiplied:
-// a cover and a light) before any tube is drawn. They write no depth, like
-// all the garden; only their near sides are drawn, so a solid never shows
-// its own far wall. They sink into the tower's shade with their tubes, which
-// is to say they fade: what is behind shows through and nothing is lit.
+// The solids are coarse (a few rows of a few sides) and their edges are
+// never seen: the light on them comes not from their facets but from a
+// normal that is a smooth function of the point (round the axis, leaning
+// with a much blurred outline), so no collar, ledge or jaw ever breaks the
+// sheen into bands. The tube is drawn round them. All twelve are one mesh,
+// one draw, laid over the garden behind them (premultiplied: a cover and a
+// light) before any tube is drawn. They write no depth, like all the garden;
+// only their near sides are drawn, so a solid never shows its own far wall.
+// They sink into the tower's shade with their tubes, which is to say they
+// fade: what is behind shows through and nothing is lit.
 
 /** Sides round a turned body, and round a slice of a knight's head. */
-const SIDES = 22;
+const SIDES = 18;
 /** How far inside its tube a body stands (a share of its width). */
 const INSET = 0.985;
+/** How far a turned body may stray from its outline (piece units), and every how many of a knight's slices is a row. */
+const STRAY = 0.006;
+const SLICES = 4;
+/** How far up and down the outline is blurred for the light's normals (piece units). */
+const BLUR = 0.09;
 /** How much of what lies behind it the glass covers. */
-const COVER = 0.82;
+const COVER = 0.78;
 /** Draw order: over the ground and its reflections, under every tube (-870). */
 export const BODY_ORDER = -875;
 
@@ -54,38 +61,35 @@ interface Row {
   ring: P2[];
 }
 
-const ringOf = (r: number): P2[] =>
-  Array.from({ length: SIDES }, (_, k) => {
-    const a = (k / SIDES) * Math.PI * 2;
-    return [Math.cos(a) * r, Math.sin(a) * r];
-  });
+/** The sides' angles, as points of the unit circle. */
+const ROUND = Array.from({ length: SIDES }, (_, k): P2 => {
+  const a = (k / SIDES) * Math.PI * 2;
+  return [Math.cos(a), Math.sin(a)];
+});
 
-/** Turned rows from an outline: at each height that matters, as wide as the outline there. */
-const turned = (outline: readonly P2[], top: number, step: number): Row[] => {
-  const heights = outline
-    .map(([, y]) => y)
-    .filter((y) => y <= top)
-    .sort((a, b) => a - b);
-  const rows: Row[] = [];
-  let last = { y: -Infinity, r: 0 };
-  for (const y of heights) {
-    if (y - last.y < step / 6 && y !== heights[heights.length - 1]) continue;
-    const r = outlineWidthAt(outline, y);
-    // A row where the outline has moved far enough from the last
-    if (Math.hypot(y - last.y, r - last.r) < step && y !== heights[heights.length - 1]) continue;
-    rows.push({ y, ring: ringOf(r * INSET) });
-    last = { y, r };
-  }
-  return rows;
+/** The right side of a sculpture's outline, from its foot up (piece units). */
+const profileOf = (type: PieceType): P2[] => {
+  if (type === PieceType.Knight) return knightBaseRight();
+  // The queen's sides are drawn apart from her coronet, whose points stay the tube's
+  const { outlines } = sculptureOf(type, true);
+  const side = type === PieceType.Queen ? outlines[2].points : outlines[0].points;
+  const right = side.filter(([x]) => x >= 0);
+  return right[0][1] > right[right.length - 1][1] ? right.slice().reverse() : right;
 };
+
+const turned = (type: PieceType): Row[] =>
+  simplify(profileOf(type), STRAY).map(([r, y]) => ({
+    y,
+    ring: ROUND.map(([c, s]): P2 => [c * r * INSET, s * r * INSET]),
+  }));
 
 /** The knight's head above its collar: every few of its slices, as deep as each is thick. */
 const knightRows = (): Row[] => {
-  const slices = knightSlices();
+  // Its ears stay the tube's: up to the last slice of the head itself
+  const slices = knightSlices().filter(({ parts }) => parts.length > 0);
   const rows: Row[] = [];
-  for (let k = 0; k < slices.length; k += 5) {
-    const { y, parts } = slices[k];
-    if (parts.length === 0) continue;
+  for (let at = 0; at < slices.length + SLICES - 1; at += SLICES) {
+    const { y, parts } = slices[Math.min(at, slices.length - 1)];
     const lo = Math.min(...parts.map((p) => p.x[0]));
     const hi = Math.max(...parts.map((p) => p.x[p.x.length - 1]));
     const depth = (x: number) => {
@@ -103,10 +107,9 @@ const knightRows = (): Row[] => {
     const half = ((hi - lo) / 2) * INSET;
     rows.push({
       y,
-      ring: Array.from({ length: SIDES }, (_, i): P2 => {
-        const a = (i / SIDES) * Math.PI * 2;
-        const x = mid + Math.cos(a) * half;
-        return [x, Math.sign(Math.sin(a)) * depth(x) * INSET];
+      ring: ROUND.map(([c, s]): P2 => {
+        const x = mid + c * half;
+        return [x, Math.sign(s) * depth(x) * INSET];
       }),
     });
   }
@@ -114,57 +117,53 @@ const knightRows = (): Row[] => {
 };
 
 /** A sculpture's solid as rows from its foot up (piece units). */
-export const bodyRows = (type: PieceType): Row[] => {
-  if (type === PieceType.Knight) {
-    const right = knightBaseRight();
-    return [...turned(right, KNIGHT_COLLAR_TOP, 0.012), ...knightRows()];
-  }
-  const outline = silhouetteOf(type);
-  return turned(outline, Math.max(...outline.map(([, y]) => y)), 0.02);
-};
+export const bodyRows = (type: PieceType): Row[] =>
+  type === PieceType.Knight ? [...turned(type), ...knightRows()] : turned(type);
 
-/** A solid about its own axis (piece units): its points and normals, three numbers each, row by row. */
+/** A solid about its own axis (piece units): its points and the light's normals, three numbers each, row by row. */
 interface Solid {
   rows: number;
   points: Float64Array;
   normals: Float64Array;
 }
 
+/** The knight's head as the light sees it: round a spine leaning forward as it rises, deeper than it is thick. */
+const HEAD = { deep: 0.17, thick: 0.1, lean: 0.12, from: 0.17 } as const;
+
 const solidOf = (type: PieceType): Solid => {
   const rows = bodyRows(type);
   const points = new Float64Array(rows.length * SIDES * 3);
-  rows.forEach(({ y, ring }, j) =>
-    ring.forEach(([x, z], i) => points.set([x, y, z], (j * SIDES + i) * 3)),
-  );
   const normals = new Float64Array(points.length);
-  const last = rows.length - 1;
-  for (let j = 0; j <= last; j++)
-    for (let i = 0; i < SIDES; i++) {
-      // The surface's normal from its neighbours round it and up it
-      const a = (j * SIDES + ((i + 1) % SIDES)) * 3;
-      const b = (j * SIDES + ((i + SIDES - 1) % SIDES)) * 3;
-      const c = (Math.min(j + 1, last) * SIDES + i) * 3;
-      const d = (Math.max(j - 1, 0) * SIDES + i) * 3;
-      const ux = points[a] - points[b];
-      const uy = points[a + 1] - points[b + 1];
-      const uz = points[a + 2] - points[b + 2];
-      const vx = points[c] - points[d];
-      const vy = points[c + 1] - points[d + 1];
-      const vz = points[c + 2] - points[d + 2];
-      const x = vy * uz - vz * uy;
-      const y = vz * ux - vx * uz;
-      const z = vx * uy - vy * ux;
-      const l = Math.hypot(x, y, z);
-      const k = (j * SIDES + i) * 3;
-      // A row on the axis has no way round: it faces up (never a zero
-      // normal, which the shader would normalise to nothing at all)
-      if (l < 1e-9) normals[k + 1] = 1;
-      else {
-        normals[k] = x / l;
-        normals[k + 1] = y / l;
-        normals[k + 2] = z / l;
-      }
+  // The outline much blurred: how wide the body is about a height, and so
+  // how its side leans there
+  const wide = rows.map(({ ring }) => Math.hypot(ring[0][0], ring[0][1]));
+  const about = (y: number) => {
+    let sum = 0;
+    let weight = 1e-9;
+    for (let k = 1; k < rows.length; k++) {
+      const d = (y - (rows[k].y + rows[k - 1].y) / 2) / BLUR;
+      const w = Math.exp(-d * d) * (Math.abs(rows[k].y - rows[k - 1].y) + 1e-4);
+      sum += (w * (wide[k] + wide[k - 1])) / 2;
+      weight += w;
     }
+    return sum / weight;
+  };
+  rows.forEach(({ y, ring }, j) => {
+    const lean = (about(y - 0.02) - about(y + 0.02)) / 0.04;
+    // Round its axis; a knight's head, above its collar, round its spine
+    const head = type === PieceType.Knight ? Math.min(Math.max((y - 0.12) / 0.14, 0), 1) : 0;
+    const spine = HEAD.lean * Math.max(y - HEAD.from, 0) * head;
+    ring.forEach(([x, z], i) => {
+      const k = (j * SIDES + i) * 3;
+      points.set([x, y, z], k);
+      const nx = ROUND[i][0] * (1 - head) + ((x - spine) / HEAD.deep) * head;
+      const nz = ROUND[i][1] * (1 - head) + (z / HEAD.thick) * head;
+      const ny = lean * (1 - head) + 0.15 * head;
+      const l = Math.hypot(nx, ny, nz);
+      // Never a zero normal, which the shader would normalise to nothing at all
+      normals.set(l < 1e-6 ? [0, 1, 0] : [nx / l, ny / l, nz / l], k);
+    });
+  });
   return { rows: rows.length, points, normals };
 };
 
@@ -232,7 +231,6 @@ export const bodyMaterial = () =>
     blendSrc: OneFactor,
     blendDst: OneMinusSrcAlphaFactor,
     uniforms: {
-      uHorizon: { value: new Color(PALETTE.skyHorizon) },
       uGround: { value: new Color(PALETTE.ground) },
       uMist: { value: new Color(PALETTE.mist) },
       uLevelLight: towerLight,
@@ -260,34 +258,30 @@ export const bodyMaterial = () =>
         vLit = uWhole[int(aSculpt + 0.5)] * uDim * (1.0 - shadeOfClip(gl_Position));
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uHorizon;
       uniform vec3 uGround;
       uniform vec3 uMist;
       varying vec3 vWorld;
       varying vec3 vNormal;
       varying float vLit;
       ${MOON_GLOW}
-      ${TOWER_SEEN}
+      ${TOWER_SHEEN}
       void main() {
         if (vLit < 0.003) discard;
         vec3 view = normalize(vWorld - cameraPosition);
         vec3 n = normalize(vNormal);
-        float facing = clamp(-dot(view, n), 0.0, 1.0);
-        float edge = 1.0 - facing;
-        float e2 = edge * edge;
-        // Lacquered: brighter face on than glass alone, so its roundness shows
-        float fresnel = 0.13 + 0.87 * e2 * edge;
-        vec3 rd = reflect(view, n);
-        // The night in it: pale along the horizon, the moon's glow, the dark
-        // stone below
-        float low = abs(rd.y);
-        vec3 night = mix(uGround, uHorizon, step(0.0, rd.y))
-          + uMist * (0.26 / (1.0 + low * low * 9.0) + moonGlow(rd) * 0.6) * (rd.y > 0.0 ? 1.0 : 0.45);
-        vec3 col = uGround * 0.8 + night * fresnel
-          + towerSeen(vWorld, rd) * (0.1 + 0.9 * fresnel);
-        // Mist round its foot, lit by its own rings: the glass rises out of it
+        float edge = 1.0 - clamp(-dot(view, n), 0.0, 1.0);
+        float rim = edge * edge * edge;
         float up = vWorld.y - ${f(GROUND_Y)};
-        col += uMist * 0.035 * exp(-up * 0.9);
+        // Dark glass: the haze behind it seen dimly through, more of it in
+        // the thin of its sides, the pale night along its rim
+        vec3 col = uGround + uMist * (0.012 + 0.03 * edge + 0.2 * rim);
+        // The side toward the moon, faintly
+        float moon = max(dot(n.xz, MOON_DIR.xz) * 0.6 + 0.4, 0.0);
+        col += uMist * moon * moon * 0.035;
+        // The tower's light, one sheen up the side that faces it
+        col += towerSheen(vWorld, view, n, up * ${f(1 / (SCALE * 0.8))}) * (1.0 + 2.0 * rim);
+        // Mist round its foot, lit by its own rings: the glass rises out of it
+        col += uMist * 0.05 * exp(-up * 0.8);
         float cover = ${f(COVER)} * vLit * smoothstep(-0.2, 1.4, up);
         vec3 shown = linearToOutputTexel(vec4(col, 1.0)).rgb;
         gl_FragColor = vec4(shown * cover, cover);

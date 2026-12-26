@@ -34,8 +34,10 @@ export const LEVEL_HEIGHTS = FRAME.levelY.map((y) => y - GROUND_Y);
  * it back drawn up toward its foot, where the player sees it.
  */
 const MIRROR = { edge: 0.12, glass: 0.035, sharpest: 0.075, stand: 0.33 } as const;
-/** The pool's strength under the tower (linear light). */
+/** The pool's strength under the tower (linear light), how much further than a bare light's it carries, and where it has gone. */
 const POOL = 0.18;
+const CARRY = 0.045;
+const POOL_GONE = [14, 28] as const;
 
 /**
  * How wide (world units, on the level's plane) a level's edge comes back
@@ -60,7 +62,10 @@ export const mirrorLobe = (k: number) => {
 };
 
 /** The pool's light from a level `h` up, `d` out from under its square (1 right under a level at height 1). */
-export const poolFall = (h: number, d: number) => (h / (h * h + d * d)) ** 2;
+export const poolFall = (h: number, d: number) => {
+  const e = h / (h * h + d * d);
+  return (e * (e + CARRY)) / (1 + CARRY);
+};
 
 const f = (x: number) => (Number.isInteger(x) ? x.toFixed(1) : String(+x.toPrecision(6)));
 
@@ -117,34 +122,31 @@ export const TOWER_POOL = /* glsl */ `
     for (int i = 0; i < 5; i++) {
       float h = ${height(1)};
       float e = h / (h * h + d2);
-      sum += uLevelLight[i] * e * e;
+      sum += uLevelLight[i] * e * (e + ${f(CARRY)});
     }
-    return sum * ${f(POOL)};
+    return sum * ${f(POOL)} * (1.0 - smoothstep(${f(POOL_GONE[0])}, ${f(POOL_GONE[1])}, length(p)));
   }`;
 
-/** How wide a level's bar of light lies across a giant's glass: up the ray's miss of the tower's axis, and round it (world units). */
-const SEEN = { tall: 0.55, wide: 13, light: 0.6 } as const;
+/** The tower's sheen on a giant's glass: how bright, and how tight round the body it lies (a power, by squaring). */
+const SHEEN = 0.24;
 
 /**
- * GLSL: `vec3 towerSeen(vec3 p, vec3 rd)`, the tower as a giant's polished
- * side at p gives it back along the reflected ray rd: where the ray passes
- * nearest the tower's axis, how near it comes and at which level's height.
+ * GLSL: `vec3 towerSheen(vec3 p, vec3 view, vec3 n, float up)`, the tower's
+ * light on a giant's side at p (its smooth normal n, `up` its height as a
+ * share of the giant's): one soft upright highlight where the side turns
+ * between the eye and the tower, its colour running smoothly from the lowest
+ * level's at the foot to the highest's at the crown.
  */
-export const TOWER_SEEN = /* glsl */ `
+export const TOWER_SHEEN = /* glsl */ `
   uniform vec3 uLevelLight[5];
-  vec3 towerSeen(vec3 p, vec3 rd) {
-    float along = max(dot(rd.xz, rd.xz), 0.0001);
-    float t = -dot(p.xz, rd.xz) / along;
-    if (t <= 0.0) return vec3(0.0);
-    vec2 miss = p.xz + rd.xz * t;
-    float beside = dot(miss, miss) / ${f(SEEN.wide ** 2)};
-    float y = (p.y + rd.y * t - ${f(FRAME.levelY[0])}) / ${f(FRAME.levelY[1] - FRAME.levelY[0])};
-    vec3 sum = vec3(0.0);
-    for (int i = 0; i < 5; i++) {
-      float k = (y - float(i)) / ${f(SEEN.tall)};
-      float g = 1.0 / (1.0 + k * k);
-      sum += uLevelLight[i] * g * g;
-    }
-    float side = 1.0 / (1.0 + beside * beside);
-    return sum * side * ${f(SEEN.light)};
+  vec3 towerSheen(vec3 p, vec3 view, vec3 n, float up) {
+    vec2 mid = normalize(normalize(-p.xz) - normalize(view.xz));
+    float s = max(dot(normalize(n.xz + vec2(0.0001)), mid), 0.0);
+    s *= s;
+    s *= s;
+    s *= s;
+    float h = clamp(up, 0.0, 1.0);
+    vec3 c = mix(mix(uLevelLight[0], uLevelLight[2], smoothstep(0.0, 0.55, h)),
+      uLevelLight[4], smoothstep(0.4, 1.0, h));
+    return c * (s * smoothstep(0.06, 0.32, h) * (1.0 - 0.75 * smoothstep(0.45, 1.05, h)) * ${f(SHEEN)});
   }`;
