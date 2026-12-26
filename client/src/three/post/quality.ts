@@ -13,15 +13,18 @@ export const isSoftwareRenderer = (name: string) => SOFTWARE.test(name);
 
 const fast = new WeakMap<object, boolean>();
 
-/** Whether the renderer draws on a real GPU (dev: `?fx=full` says it does, to look at its effects anywhere). */
+/** Dev: `?fx=full` in the address asks for every effect however slow, to look at them anywhere. */
+export const everyEffect = () =>
+  import.meta.env.DEV && new URLSearchParams(location.search).get('fx') === 'full';
+
+/** Whether the renderer draws on a real GPU (or is taken to: everyEffect). */
 export const hasFastGpu = (gl: Pick<WebGLRenderer, 'getContext'>) => {
   const known = fast.get(gl);
   if (known !== undefined) return known;
   const context = gl.getContext();
   const info = context.getExtension?.('WEBGL_debug_renderer_info');
   const name = info ? String(context.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
-  const forced = import.meta.env.DEV && new URLSearchParams(location.search).get('fx') === 'full';
-  const answer = forced || !isSoftwareRenderer(name);
+  const answer = everyEffect() || !isSoftwareRenderer(name);
   fast.set(gl, answer);
   return answer;
 };

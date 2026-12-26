@@ -2,7 +2,7 @@ import { Matrix4 } from 'three';
 import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { afterGpu } from '../scene/programs';
 import { pipelineOf } from './pipeline';
-import { hasFastGpu } from './quality';
+import { everyEffect, hasFastGpu } from './quality';
 
 // Temporal antialiasing for a board that stands still. The game draws a frame
 // only when something changes, so there is no stream of frames to blend as an
@@ -86,7 +86,7 @@ export const refineAtRest = (gl: WebGLRenderer, scene: Scene, camera: Perspectiv
     if (n === REFINE_STEPS) return;
     afterGpu(gl, (done) => {
       if (!done || mine !== turn) return;
-      slow = performance.now() - began > SLOW_MS;
+      slow = performance.now() - began > SLOW_MS && !everyEffect();
       // (too slow to go on: the scene's own picture is put back, the next frame's to change in part)
       if (slow) pipeline.refine.end(scene, camera);
       else step(n + 1, mine);
