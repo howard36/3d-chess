@@ -81,7 +81,7 @@ export const grainTexels = (): Uint8Array => {
       const strength = 0.35 + 0.65 * warp(u + 0.5, v);
       vein[k] =
         Math.min(1, Math.exp(-main / 0.022) + 0.5 * Math.exp(-branch / 0.012)) * strength +
-        0.16 * Math.exp(-main / 0.12);
+        0.3 * Math.exp(-main / 0.1) * strength;
       height[k] = 0.6 * polish(u, v) + 0.12 * grit(u, v);
       rough[k] = 0.65 * polish(v + 0.3, u) + 0.35 * grit(v, u + 0.7);
     }

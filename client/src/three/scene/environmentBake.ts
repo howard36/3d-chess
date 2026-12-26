@@ -65,7 +65,7 @@ const PANELS: Panel[] = [
     half: [0.13, 1.15],
     soft: [0.06, 0.3],
     color: [0.8, 0.9, 1],
-    power: 10,
+    power: 6,
     slope: 0.1,
   },
   // Its fainter twin behind on the left
@@ -74,7 +74,7 @@ const PANELS: Panel[] = [
     half: [0.1, 0.9],
     soft: [0.07, 0.3],
     color: [0.72, 0.84, 1],
-    power: 3.2,
+    power: 2.4,
     slope: 0,
   },
   // Overhead
