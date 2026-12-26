@@ -1,5 +1,15 @@
 import type { RootState } from '@react-three/fiber';
+import { NoToneMapping } from 'three';
+import { installPipeline } from './post/pipeline';
 import { afterGpu, linkAhead } from './scene/programs';
+
+/**
+ * Every canvas's renderer (a Canvas's `gl`): the scene is antialiased in the
+ * post pipeline's own target and tone mapped by it (post/pipeline.ts), so the
+ * canvas, which only ever takes the finished picture, has no samples of its
+ * own, and no shader of the scene's maps its tones.
+ */
+export const RENDERER = { antialias: false, toneMapping: NoToneMapping } as const;
 
 /**
  * What every canvas asks of its renderer as it is created (pass as a
@@ -19,12 +29,18 @@ import { afterGpu, linkAhead } from './scene/programs';
  *   software). Asked here, before anything is queued, they cost next to
  *   nothing, and three.js remembers the answers.
  *
+ * It also puts the post pipeline inside the renderer's render()
+ * (installPipeline): HDR, bloom, the tone curve and the grade, the same for
+ * every canvas, so one hands over to another (the lobby's to the game's, the
+ * start page's picture to its preview) without a change of look.
+ *
  * The game's board and the start page's preview also link their first
  * frame's programs ahead of it (linkBeforeFirstFrame).
  */
 export const setUpRenderer = ({ gl }: Pick<RootState, 'gl'>) => {
   gl.debug.checkShaderErrors = import.meta.env.DEV;
   gl.capabilities.getMaxAnisotropy();
+  installPipeline(gl);
 };
 
 /**
