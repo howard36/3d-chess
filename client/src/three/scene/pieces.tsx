@@ -731,6 +731,8 @@ const FormRing = ({ level, progress }: { level: number; progress: { current: num
 const HOVER_RATE = 1 / 0.18;
 const HOLD_RATE = 1 / 0.28;
 const CHECK_RATE = 1 / 0.25;
+/** How long a piece picked up without motion goes on asking for frames. */
+const STILL_MS = 100;
 
 /**
  * A Staunton piece in porcelain or charcoal, with its level band, its light on
@@ -814,7 +816,9 @@ export const PieceBody = (props: PieceBodyProps) => {
       : level;
     colorAtLevel(l, f.uColor.value);
     colorAtLevel(l, u.uBand.value);
-    if (showing) moving = true;
+    // Held, its motes drift; for a player who asked for less motion it stands
+    // still once it is up (a few frames, for what reads it a frame late)
+    if (showing && !(still && selected && held.current.since > STILL_MS)) moving = true;
     if (moving) invalidate();
     else {
       if (awake && !hovered && !selected && hover === 0 && hold === 0) setAwake(false);
