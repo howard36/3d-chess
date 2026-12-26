@@ -171,6 +171,9 @@ const CLEAR = [17, 27] as const;
 /** The brightness of the colossal board: its lines and its light squares together. */
 const BOARD = 1.1;
 
+/** The light of the mist lying on the plain, where it is thickest (linear). */
+const MIST = 0.024;
+
 /** How far out from the board's edge its frame's band reaches (world units). */
 const FRAME_BAND = 6;
 
@@ -196,6 +199,7 @@ const groundVertex = ({ clear, court }: GroundPart) => /* glsl */ `
   ${clear ? 'varying float vLit;' : ''}
   ${court ? `${TOWER_POOL}\n  varying vec3 vPool;` : ''}
   varying vec3 vSky;
+  varying float vMist;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
     vP = w.xz;
@@ -212,7 +216,12 @@ const groundVertex = ({ clear, court }: GroundPart) => /* glsl */ `
     // to work out here
     vec3 back = normalize(w.xyz - cameraPosition);
     back.y = abs(back.y);
-    vSky = skyColorShaded(back, shadeOfClip(gl_Position));
+    float shade = shadeOfClip(gl_Position);
+    vSky = skyColorShaded(back, shade);
+    // Mist lying on the plain: thicker with distance, in slow drifts
+    vec2 q = w.xz * 0.045;
+    float drift = 1.0 + 0.32 * sin(q.x + 1.7 * sin(q.y * 0.7)) + 0.26 * sin(q.y * 1.6 - q.x * 0.6 + 2.0);
+    vMist = (1.0 - exp(-length(w.xyz - cameraPosition) / 130.0)) * drift * (1.0 - 0.9 * shade);
   }`;
 
 /**
@@ -241,7 +250,7 @@ const groundOutput = (court: boolean, courtLit: string) => /* glsl */ `
       court
         ? `{
       float lit = ${courtLit === 'vLit * uDim' ? 'vLit' : 'hidden'};
-      col += (vPool * mix(0.35, 1.0, lit) + courtWet(vP, r, view, lit)) * uDim;
+      col += (vPool * mix(0.25, 1.0, lit) + courtWet(vP, r, view, lit)) * uDim;
     }`
         : ''
     }
@@ -279,6 +288,8 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
   varying vec3 vWorld;
   varying vec4 vVeil;
   varying vec3 vSky;
+  varying float vMist;
+  uniform vec3 uMist;
   ${court ? `${COURT_GLSL}\n  ${COURT_WET_GLSL}\n  varying vec3 vPool;\n  ${FAINT_TO_DISPLAY}` : ''}`;
   if (clear)
     return /* glsl */ `
@@ -292,7 +303,7 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
     // are nothing here (each fades in with uClear, from 0 at its start),
     // the polish alone is left
     float fresnel = pow(1.0 - abs(view.y), 5.0);
-    vec3 col = uGround + vSky * (0.04 + fresnel * 0.96);
+    vec3 col = uGround + vSky * (0.04 + fresnel * 0.96) + uMist * vMist * ${MIST};
     ${groundOutput(court, 'vLit * uDim')}
   }`;
   return /* glsl */ `
@@ -333,7 +344,7 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
     lit += glow * far * hidden;
     // Polished: toward the horizon it gives back the sky
     float fresnel = pow(1.0 - abs(view.y), 5.0);
-    vec3 col = uGround + uLine * lit + vSky * (0.04 + fresnel * 0.96);
+    vec3 col = uGround + uLine * lit + vSky * (0.04 + fresnel * 0.96) + uMist * vMist * ${MIST};
     ${detail?.polish ?? ''}
     ${groundOutput(court, 'hidden * uDim')}
   }`;
@@ -694,6 +705,7 @@ export const REVEAL_SOFT = 0.12;
 /** The tubes' light (neonStrokes.ts's tube). */
 const neonFragment = /* glsl */ `
   uniform vec3 uColor;
+  uniform vec3 uHaze;
   uniform float uCore;
   uniform float uHalo;
   uniform float uIntensity;
@@ -714,7 +726,8 @@ const neonFragment = /* glsl */ `
     light *= (1.0 - uShaded * towerShade()) * uDim;
     light *= 1.0 - smoothstep(uReveal - ${REVEAL_SOFT.toFixed(2)}, uReveal, depth + uGround);
     if (light < 0.001) discard;
-    gl_FragColor = vec4(uColor * light, 1.0);
+    // The tube burns its own colour; its faint light in the air is cooler
+    gl_FragColor = vec4(uColor * mix(uHaze, vec3(1.0), smoothstep(0.02, 0.22, light)) * light, 1.0);
     #include <colorspace_fragment>
   }`;
 
@@ -747,6 +760,8 @@ export const neonMaterial = (o: {
   shaded?: boolean;
   dim?: { value: number };
   whole?: { value: Float32Array };
+  /** What its faint light is tinted by, its halo and its reflection (none unless given). */
+  haze?: string;
 }) =>
   new ShaderMaterial({
     transparent: true,
@@ -759,6 +774,7 @@ export const neonMaterial = (o: {
     blendDst: OneFactor,
     uniforms: {
       uColor: { value: new Color(PALETTE.neon) },
+      uHaze: { value: new Color(o.haze ?? '#ffffff') },
       ...shadeUniforms(),
       uTurn: o.turn ?? gardenTurn,
       uShaded: { value: o.shaded === false ? 0 : 1 },
@@ -779,15 +795,24 @@ export const neonMaterial = (o: {
   });
 
 /** The sculptures' tubes. */
-const TUBES = { width: 0.3, core: 0.11, halo: 0.09, intensity: 0.2, mirror: false, fade: 0 };
+const TUBES = {
+  width: 0.5,
+  core: 0.066,
+  halo: 0.13,
+  intensity: 0.42,
+  mirror: false,
+  fade: 0,
+  haze: PALETTE.haze,
+};
 /** Their reflections: softer and dimmer in the polished stone, fading with depth. */
 const REFLECTION = {
   width: 0.5,
   core: 0.05,
   halo: 0.14,
-  intensity: 0.07,
+  intensity: 0.1,
   mirror: true,
   fade: 3.4,
+  haze: PALETTE.haze,
 };
 
 /**

@@ -175,7 +175,7 @@ const glowFragment = /* glsl */ `
   }`;
 
 /** How bright it is: the glow's peak (linear) and the dust's count and strength. */
-const LOOK = { gain: 0.02, dust: 1100, dustOpacity: 0.9 };
+const LOOK = { gain: 0.036, dust: 1100, dustOpacity: 1.5 };
 
 export const MilkyWay = () => {
   const dpr = useThree((s) => s.viewport.dpr);

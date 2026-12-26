@@ -119,7 +119,7 @@ export const bodyRows = (type: PieceType): Row[] => {
     return [...turned(right, KNIGHT_COLLAR_TOP, 0.012), ...knightRows()];
   }
   const outline = silhouetteOf(type);
-  return turned(outline, Math.max(...outline.map(([, y]) => y)), 0.012);
+  return turned(outline, Math.max(...outline.map(([, y]) => y)), 0.02);
 };
 
 /**
@@ -236,17 +236,19 @@ export const bodyMaterial = () =>
         float facing = clamp(-dot(view, n), 0.0, 1.0);
         float edge = 1.0 - facing;
         float e2 = edge * edge;
-        float fresnel = 0.05 + 0.95 * e2 * edge;
+        // Lacquered: brighter face on than glass alone, so its roundness shows
+        float fresnel = 0.13 + 0.87 * e2 * edge;
         vec3 rd = reflect(view, n);
         // The night in it: pale along the horizon, the moon's glow, the dark
         // stone below
         float low = abs(rd.y);
         vec3 night = mix(uGround, uHorizon, step(0.0, rd.y))
-          + uMist * (0.16 / (1.0 + low * low * 14.0) + moonGlow(rd) * 0.5) * (rd.y > 0.0 ? 1.0 : 0.45);
+          + uMist * (0.26 / (1.0 + low * low * 9.0) + moonGlow(rd) * 0.6) * (rd.y > 0.0 ? 1.0 : 0.45);
         vec3 col = uGround * 0.8 + night * fresnel
-          + towerSeen(vWorld, rd) * (0.12 + 0.88 * fresnel);
-        // Mist round its foot: the glass rises out of it
+          + towerSeen(vWorld, rd) * (0.1 + 0.9 * fresnel);
+        // Mist round its foot, lit by its own rings: the glass rises out of it
         float up = vWorld.y - ${f(GROUND_Y)};
+        col += uMist * 0.035 * exp(-up * 0.9);
         float cover = ${f(COVER)} * vLit * smoothstep(-0.2, 1.4, up);
         vec3 shown = linearToOutputTexel(vec4(col, 1.0)).rgb;
         gl_FragColor = vec4(shown * cover, cover);

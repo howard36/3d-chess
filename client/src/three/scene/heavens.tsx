@@ -189,10 +189,16 @@ const figureDirections = () =>
     plan.c.stars.map((s) => placeStar(s, plan)),
   );
 
+/** The field's brightness: over 1, so its brightest stars glow (HDR, three/post). */
+const FIELD = 1.6;
+
 /** The field of stars (skyStars.ts). */
 const Field = ({ dpr }: { dpr: number }) => {
   const parts = useMemo(
-    () => ({ geometry: richFieldGeometry(figureDirections()), material: skyPointMaterial({}) }),
+    () => ({
+      geometry: richFieldGeometry(figureDirections()),
+      material: skyPointMaterial({ opacity: FIELD }),
+    }),
     [],
   );
   useDisposeOnUnmount(parts);

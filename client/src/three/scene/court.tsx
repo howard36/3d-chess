@@ -47,7 +47,7 @@ const LIGHT = {
   /** A slab's own polish, from slab to slab. */
   tone: 0.0022,
   /** The horizon's mist caught in a slab toward grazing. */
-  sky: 0.012,
+  sky: 0.008,
   /** The tower's light on the stone round its foot. */
   pool: 0.0065,
   inlay: 0.0105,
@@ -82,7 +82,7 @@ const WET = {
   /** Its reflectance looking straight down (water on polished stone: well over water's 0.02, so the mirror shows from above). */
   f0: 0.085,
   /** How much of the mirror is left where the tower's shade is full. */
-  behind: 0.3,
+  behind: 0.07,
 } as const;
 
 /**
@@ -173,7 +173,7 @@ export const COURT_GLSL = /* glsl */ `
       vec3 rd = reflect(view, n);
       float sky = exp(-pow(rd.y / 0.32, 2.0));
       float tone = hash12(id + 7.31);
-      float sheen = tone * ${f(LIGHT.tone)} + sky * ${f(LIGHT.sky)} * (0.3 + 1.4 * tone);
+      float sheen = tone * ${f(LIGHT.tone)} + sky * ${f(LIGHT.sky)} * (0.5 + tone);
       col += uSheen * sheen * span;
       // The tower's glass lights the stone under it a little, falling off
       // softly outward (seen only past the shade's edge), each slab giving

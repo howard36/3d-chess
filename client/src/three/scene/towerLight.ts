@@ -35,7 +35,7 @@ export const LEVEL_HEIGHTS = FRAME.levelY.map((y) => y - GROUND_Y);
  */
 const MIRROR = { edge: 0.085, glass: 0.035, sharpest: 0.04, stand: 0.33 } as const;
 /** The pool's strength under the tower (linear light). */
-const POOL = 0.17;
+const POOL = 0.145;
 
 /**
  * How wide (world units, on the level's plane) a level's edge comes back
@@ -114,7 +114,7 @@ export const TOWER_POOL = /* glsl */ `
   }`;
 
 /** How wide a level's bar of light lies across a giant's glass: up the ray's miss of the tower's axis, and round it (world units). */
-const SEEN = { tall: 0.42, wide: 8, light: 0.75 } as const;
+const SEEN = { tall: 0.55, wide: 13, light: 0.6 } as const;
 
 /**
  * GLSL: `vec3 towerSeen(vec3 p, vec3 rd)`, the tower as a giant's polished
