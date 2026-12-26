@@ -53,10 +53,10 @@ const PANELS: Panel[] = [
   // The key
   {
     at: [-0.66, 0.62, 0.52],
-    half: [0.34, 0.62],
-    soft: [0.09, 0.14],
+    half: [0.2, 0.66],
+    soft: [0.07, 0.14],
     color: [1, 0.965, 0.9],
-    power: 11,
+    power: 15,
     slope: 0.35,
   },
   // The strip behind on the right
@@ -80,10 +80,10 @@ const PANELS: Panel[] = [
   // Overhead
   {
     at: [0.1, 1, -0.15],
-    half: [0.7, 0.5],
-    soft: [0.35, 0.3],
+    half: [0.5, 0.42],
+    soft: [0.45, 0.36],
     color: [0.95, 0.97, 1],
-    power: 1.5,
+    power: 1.15,
     slope: 0,
   },
   // The fill
@@ -230,7 +230,7 @@ const bakeMap = (): Uint32Array => {
 /**
  * The light a matt surface gathers from the studio, over pi, as spherical
  * harmonics to the second order: nine colours, for 1, y, z, x, xy, yz,
- * 3z² - 1, xz and x² - y² of the normal (STUDIO_IRRADIANCE in environment.ts).
+ * 3z² - 1, xz and x² - y² of the normal (STUDIO_IRRADIANCE in environment.studio.ts).
  */
 const bakeIrradiance = (): V3[] => {
   const basis = ([x, y, z]: V3) => [

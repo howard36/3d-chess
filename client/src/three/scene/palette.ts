@@ -36,12 +36,12 @@ export const PALETTE = {
   porcelain: '#f0ede7',
   porcelainBase: '#d2cdc4',
   /** Porcelain's accent (the parts that name a piece): a warm grey. */
-  porcelainAccent: '#a8a298',
+  porcelainAccent: '#bdb8b0',
   /** Charcoal: a lifted slate, clearly the dark army, light enough to model. */
-  charcoal: '#363a44',
-  charcoalBase: '#22252c',
+  charcoal: '#2b2f38',
+  charcoalBase: '#1c1f26',
   /** Charcoal's accent: a lighter satin pewter that catches the key. */
-  charcoalAccent: '#8b92a1',
+  charcoalAccent: '#7f8696',
   /** The floor of the rook's well, each army's own value (from above it is most of a rook). */
   porcelainWell: '#d6d1c8',
   charcoalWell: '#2c2f36',

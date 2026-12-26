@@ -143,7 +143,7 @@ const glazeStone = /* glsl */ `
   #define GRAIN_SCALE ${(1 / GRAIN_TILE).toFixed(4)}
   #define GRAIN_BUMP 0.05
   #define GRAIN_ROUGH 0.22
-  #define COAT_ROUGH ${(0.15 ** 4).toFixed(6)}
+  #define COAT_ROUGH ${(0.11 ** 4).toFixed(6)}
 `;
 
 const glazeFragment = /* glsl */ `
@@ -270,7 +270,7 @@ const glazeFragment = /* glsl */ `
     float curve = 0.5 * (dot(nx, px) / max(dot(px, px), 1e-12)
       + dot(ny, py) / max(dot(py, py), 1e-12));
     float relief = 1.0 + uRelief * clamp(curve * 0.012, -0.7, 0.7);
-    float spread = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18);
+    float spread = min(0.25 * (dot(nx, nx) + dot(ny, ny)), 0.12);
 
     // The stone under the polish (glazeDetail.ts): a face never quite flat,
     // here a little rougher and there a little smoother, and its veins
@@ -318,7 +318,7 @@ const glazeFragment = /* glsl */ `
     float edgeOn = 1.0 - facing;
     float schlick = edgeOn * edgeOn;
     schlick *= schlick * edgeOn;
-    float fc = uCoat * (0.04 + 0.96 * schlick);
+    float fc = 0.04 * uCoat + (1.0 - 0.04 * uCoat) * schlick;
     float glossy = sqrt(sqrt(COAT_ROUGH + spread));
     vec3 coat = studioLight(reflect(-v, normalize(n + m)), glossy) + floorLight;
     // Seen from above, a piece is almost all edge: the edges give way there
@@ -393,7 +393,7 @@ interface Glaze {
   /** The stone under the polish: how rough, and what it reflects seen square on. */
   rough: number;
   spec: number;
-  /** How much of a clear polish lies over it all (1: a whole coat of glass). */
+  /** How strongly the clear polish over it all reflects seen square on (1: as glass does). */
   coat: number;
   /** The accents: how rough, and how much of a metal. */
   accentRough: number;
@@ -420,18 +420,18 @@ const GLAZE: Record<PieceColor, Glaze> = {
     vein: PALETTE.porcelainVein,
     veins: 0.32,
     rim: PALETTE.porcelainRim,
-    key: 0.68,
-    ambient: 0.22,
-    wrap: [0.34, 0.27, 0.22],
+    key: 0.64,
+    ambient: 0.15,
+    wrap: [0.26, 0.19, 0.15],
     edge: 1,
     kick: 0,
     rimMix: 0.16,
     rimPower: 3,
-    rough: 0.45,
+    rough: 0.38,
     spec: 0.045,
-    coat: 1,
-    accentRough: 0.3,
-    metal: 0.75,
+    coat: 1.5,
+    accentRough: 0.34,
+    metal: 0.5,
     glow: 0.5,
     occlusion: 0.7,
     focusEdge: 0.55,
@@ -445,18 +445,18 @@ const GLAZE: Record<PieceColor, Glaze> = {
     vein: PALETTE.charcoalVein,
     veins: 0.55,
     rim: PALETTE.charcoalRim,
-    key: 0.85,
-    ambient: 0.26,
+    key: 0.7,
+    ambient: 0.22,
     wrap: [0.1, 0.1, 0.12],
     edge: 1.1,
-    kick: 0.6,
-    rimMix: 0.18,
+    kick: 0.8,
+    rimMix: 0.2,
     rimPower: 3,
-    rough: 0.3,
-    spec: 0.03,
-    coat: 1.5,
-    accentRough: 0.3,
-    metal: 1,
+    rough: 0.26,
+    spec: 0.018,
+    coat: 1.1,
+    accentRough: 0.36,
+    metal: 0.55,
     glow: 0.8,
     occlusion: 0.85,
     focusEdge: 0.1,
