@@ -638,11 +638,17 @@ const FarLights = ({ dim }: { dim: { value: number } }) => {
 
 // --- Mist on the far plain ---------------------------------------------------------
 
-/** The banks: distance, the height of their densest layer, their depth and light. */
+/**
+ * The banks: distance, the height of their densest layer, their depth and
+ * light. The nearest pools low between the giants; each farther one is
+ * deeper by more than its distance, so from the opening view they melt into
+ * one haze that thickens toward the hills, never into stripes.
+ */
 const BANKS = [
-  { radius: 105, y: 1.6, depth: 2.2, light: 0.016, seed: 1.3 },
-  { radius: 175, y: 2.6, depth: 3.6, light: 0.02, seed: 4.1 },
-  { radius: 250, y: 4.0, depth: 5.5, light: 0.022, seed: 2.2 },
+  { radius: 37, y: 0.7, depth: 1.5, light: 0.0055, seed: 0.6 },
+  { radius: 74, y: 2.2, depth: 4.4, light: 0.0065, seed: 1.3 },
+  { radius: 150, y: 6.5, depth: 13, light: 0.0075, seed: 4.1 },
+  { radius: 262, y: 14, depth: 27, light: 0.0105, seed: 2.2 },
 ] as const;
 
 /**
@@ -724,7 +730,7 @@ const bankFragment = /* glsl */ `
   void main() {
     // Lying low and thinning upward
     float dy = (vY - vLayer.x) / vLayer.y;
-    float v = exp(-dy * dy) * smoothstep(0.0, vLayer.x * 1.6, vY);
+    float v = exp(-dy * dy) * smoothstep(0.0, vLayer.x * 1.3, vY);
     float a = v * vLight;
     if (a < 0.0008) discard;
     gl_FragColor = vec4(uColor * a, 1.0);

@@ -46,7 +46,7 @@ interface Disc {
   z: number;
   r: number;
 }
-interface Slice {
+export interface Slice {
   y: number;
   parts: Part[];
   ears: Disc | null;
