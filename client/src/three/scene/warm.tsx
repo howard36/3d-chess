@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Color } from 'three';
 import type { Group, Material, Object3D } from 'three';
 import { backdropMaterial } from './backdropCache';
-import { obsidianMaterial } from './blades';
+import { checkLightMaterial } from './checkLight';
 import { outlineMaterial, pulseMaterial } from './fx';
 import { lineMaterial } from './line';
 import { markMaterial, shimmerMaterial } from './markers';
@@ -30,7 +30,7 @@ interface Warming {
 /**
  * Warms up the shader programs of the marks of play that are not on the
  * board yet (a piece picked up and its hover pool, the last move's mark,
- * line and shimmer, check's blades, a capture's outline, mate's pulse):
+ * line and shimmer, check's light, a capture's outline, mate's pulse):
  * draws each once, touching no pixel (warmObjects), then keeps their
  * programs (keepPrograms). A program's first draw compiles and links it and
  * waits on the GPU for it, a long task; this way it comes after the
@@ -104,7 +104,7 @@ export const WarmPrograms = () => {
       outlineMaterial(),
       // A piece at rest (the pieces change to it once it is warm)
       bodyMaterial('white', PieceType.Pawn, 0, 'steady'),
-      obsidianMaterial({}),
+      checkLightMaterial({}),
       pulseMaterial(),
     ];
     const points = [selection.moteMaterial];

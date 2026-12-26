@@ -766,7 +766,7 @@ piece can reach (fuller under the pointer), red round a capture (four arcs turni
 move's source to its destination (in a finished game's review, where the move shown is
 marked, a still amber line beside it, the better move, from a small circle to a circle
 just outside a piece's ring: `Better` in `scene/markers.tsx`, drawn by the last move's own
-programs, so it links none and asks for no frames), and a king in check turns red among four clusters of dark obsidian blades,
+programs, so it links none and asks for no frames), and a king in check is lit red, rays of red light rising round him from the glass,
 with a thin, dim red line running to him from each piece giving check (`Board.checkers()` in
 the engine), drawn in from the checker as the check strikes, a soft glow of bright red
 travelling along it to him, so a check from another level, or one the moving piece uncovered
@@ -811,7 +811,7 @@ piece that mated him, fast at first, then slowing almost to a stop at the edge o
 balance, where he hangs for a moment before gravity takes him over (a rigid body on its
 rim, simulated; the knock gives barely enough to reach his tipping point). He is turned
 aside if straight away would take him off his platform (`three/mate.ts`). As he strikes the floor a pulse of light spreads across his
-level (`scene/fx.tsx`), the obsidian blades round him sink into the glass and are gone, and
+level (`scene/fx.tsx`), the light round him sinks into the glass and is gone, and
 the winning army hops in a wave out from him. The result card follows `onToppled` after a
 hold on the final board (`screens/useEndCard.ts`), in the middle of
 the screen. It can be closed (its close button, Escape, a click outside it) to turn and
@@ -872,7 +872,7 @@ How the code is split:
   the parts named in The garden),
   the levels and labels (`plates.tsx`, `grid.tsx`, `smartLabels.tsx`), the piece bodies
   (`pieces.tsx`), the marks of play (`markers.tsx`, `line.tsx`, `selection.tsx`,
-  `blades.tsx`) and the capture and mate (`fx.tsx`). `three/intro/` times the entrance. `palette.ts` holds the colours, the
+  `checkLight.tsx`) and the capture and mate (`fx.tsx`). `three/intro/` times the entrance. `palette.ts` holds the colours, the
   layout and the sizes they share. Every see-through part writes no depth and draws in a
   fixed order (`layers.ts`), so the glass never hides or tints a marker or a label.
   Board, PieceMesh and GameCanvas import these parts directly; unit tests stand them in

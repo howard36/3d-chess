@@ -85,7 +85,7 @@ export const PALETTE = {
   better: '#ffb547',
   /** A capture: a clear red. */
   capture: '#ff4a3d',
-  /** Check: a deeper red, drawn in shapes of its own (plate, blades). */
+  /** Check: a deeper red, drawn in shapes of its own (plate, light). */
   check: '#ff3338',
 
   /** The coordinate labels' type. */

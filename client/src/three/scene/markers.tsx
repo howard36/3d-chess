@@ -25,7 +25,7 @@ import {
   PIECE_SCALE,
   RING_RADIUS,
 } from './palette';
-import { Blades } from './blades';
+import { CheckLight } from './checkLight';
 import { useRetireOnUnmount } from './programs';
 
 // The marks of play, one family of thin circles of light lying on the glass:
@@ -58,8 +58,8 @@ import { useRetireOnUnmount } from './programs';
 // - check: a crown of red light lying round the king in place of his ring, a
 //   band with eight points. It strikes when check arrives (it lands a little
 //   large, flashes and sends one strong wave out), then breathes slowly,
-//   one faint ripple leaving it with each breath. Round him stand dark, keen
-//   blades with red edges (blades.tsx). From each piece giving check a thin,
+//   one faint ripple leaving it with each breath. Rays of red light
+//   rise round him (checkLight.tsx). From each piece giving check a thin,
 //   dim red line runs to him, drawn in from the checker as the check strikes,
 //   a soft glow of bright red travelling along it towards him, so
 //   a check from another level, or one uncovered by the piece that moved
@@ -270,7 +270,7 @@ interface MarkProps {
 const HOVER_MS = 200;
 /** How long the check's strike takes to fade. */
 const STRIKE_MS = 950;
-/** How strongly the strike lands, and the blades come in with it. */
+/** How strongly the strike lands, and the light round him comes in with it. */
 const CHECK_PULSE = 0.9;
 
 /** A mark's material (Mark), with these uniforms. */
@@ -817,8 +817,8 @@ const CHECK_LINE_DRAW_MS = 320;
 
 /**
  * Check: a crown of red light lying round the king in place of his ring; it
- * strikes when check arrives, then breathes slowly. Dark blades stand round
- * him (blades.tsx), and a dim red line runs to him from each of `checkers`,
+ * strikes when check arrives, then breathes slowly. Red light rises round
+ * him (checkLight.tsx), and a dim red line runs to him from each of `checkers`,
  * the floors of the pieces giving check, drawn in as the check strikes, with
  * a glow of bright red travelling along it to him. At mate it all settles as
  * the king falls; the lines stay, their glow gone.
@@ -871,7 +871,7 @@ export const Check = ({
         settle={mated}
         renderOrder={LAYER.marker + 0.2}
       />
-      <Blades floor={floor} mated={mated} strength={CHECK_PULSE} />
+      <CheckLight floor={floor} mated={mated} strength={CHECK_PULSE} />
     </>
   );
 };
