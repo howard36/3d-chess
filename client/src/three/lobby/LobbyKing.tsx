@@ -11,6 +11,7 @@ import { PIECE_LIFT } from '../pieceMotion';
 import { smooth, toward } from '../scene/ease';
 import { wholePiece } from '../scene/occlusion';
 import { usePieceMaterial } from '../scene/pieces';
+import { OnGlass } from '../scene/standing';
 import { SelectionLight, selectState, stepSelection } from '../scene/selection';
 import { NEON_WHOLE, neonGeometry, neonMaterial, REVEAL_SOFT } from '../scene/stage';
 import {
@@ -349,6 +350,7 @@ export const LobbyKing = ({
       <group scale={KING_SCALE}>
         {showLight && <SelectionLight state={held} top={top} />}
         <group ref={lift}>
+          <OnGlass type={PieceType.King} color={color} body={body} />
           {/* Drawn after the glass, so fading it shows the glass behind */}
           <mesh
             geometry={wholePiece(PieceType.King)}
@@ -560,6 +562,14 @@ export const CoinKing = ({
         <group scale={KING_SCALE}>
           <group ref={lift}>
             <group ref={spin}>
+              {halves.map((m, i) => (
+                <OnGlass
+                  key={`glass-${i}`}
+                  type={PieceType.King}
+                  color={i === 0 ? 'white' : 'black'}
+                  body={m}
+                />
+              ))}
               {halves.map((m, i) => (
                 <mesh
                   key={i}

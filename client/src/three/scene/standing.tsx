@@ -57,6 +57,13 @@ type BodyUniforms = Record<string, IUniform>;
 const shared = (body: BodyUniforms, name: string, value: number): IUniform =>
   body[name] ?? { value };
 
+/** What only the lobby's kings have (LobbyKing.tsx): their fade, their leaving in light, and the half a coin's side draws. */
+const lobby = (body: BodyUniforms) => ({
+  uFade: shared(body, 'uFade', 1),
+  uGone: shared(body, 'uGone', 0),
+  uHalf: shared(body, 'uHalf', 0),
+});
+
 const f = (n: number) => n.toFixed(4);
 
 /** The radius of a piece's foot, in the world: where its shade starts. */
@@ -92,10 +99,14 @@ const shadeFragment = /* glsl */ `
   uniform float uHaze;
   uniform float uHover;
   uniform float uHold;
+  uniform float uFade;
+  uniform float uGone;
+  uniform float uHalf;
   varying vec2 vP;
   varying vec2 vWide;
   varying vec2 vWorld;
   void main() {
+    if (vP.x * uHalf < 0.0) discard;
     vec2 out2 = abs(vWorld);
     if (max(out2.x, out2.y) > ${f(GLASS_HALF)}) discard;
     float r = length(vP);
@@ -111,7 +122,7 @@ const shadeFragment = /* glsl */ `
     spill *= (1.0 + 0.7 * uHover + 0.7 * uHold) * (1.0 - 0.5 * uHaze);
     // Out to nothing by the quad's edge
     float edge = 1.0 - smoothstep(${f(SHADE_HALF * 0.7)}, ${f(SHADE_HALF)}, r);
-    float on = edge * smoothstep(0.55, 1.0, uForm) * uUpright;
+    float on = edge * smoothstep(0.55, 1.0, uForm) * uUpright * uFade * (1.0 - uGone);
     vec3 light = linearToOutputTexel(vec4(uBand, 1.0)).rgb * spill;
     gl_FragColor = vec4(light, shade) * on;
     if (max(shade, spill) * on < 0.003) discard;
@@ -134,6 +145,7 @@ export const shadeMaterial = (body: BodyUniforms) =>
       uHaze: shared(body, 'uHaze', 0),
       uHover: shared(body, 'uHover', 0),
       uHold: shared(body, 'uHold', 0),
+      ...lobby(body),
       uLift: { value: 0 },
       uUpright: { value: 1 },
     },
@@ -155,8 +167,10 @@ const imageVertex = /* glsl */ `
   varying vec3 vImage;
   varying vec3 vWorld;
   varying float vShown;
+  varying float vSide;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
+    vSide = position.x;
     vWorld = w.xyz;
     // Lit as the piece itself is (pieces.tsx's key and sky, wrapped and
     // simple), its normal turned back out of the mirror
@@ -193,8 +207,13 @@ const imageFragment = /* glsl */ `
   uniform float uEnd;
   varying vec3 vImage;
   varying vec3 vWorld;
+  uniform float uFade;
+  uniform float uGone;
+  uniform float uHalf;
   varying float vShown;
+  varying float vSide;
   void main() {
+    if (vSide * uHalf < 0.0) discard;
     vec3 ray = vWorld - cameraPosition;
     vec2 at = (cameraPosition + ray * ((uPlane - cameraPosition.y) / ray.y)).xz;
     vec2 out2 = abs(at);
@@ -209,7 +228,7 @@ const imageFragment = /* glsl */ `
     float polish = mix(1.0, 0.6, mod(cell.x + cell.y + uLevel, 2.0));
     float off = max(uPlane - vWorld.y, 0.0);
     float shown = exp(-off / 0.3) * (1.0 - smoothstep(0.45 * uEnd, uEnd, vShown));
-    vec3 col = vImage * back * polish * shown * smoothstep(0.55, 1.0, uForm) * (1.0 - 0.4 * uHaze);
+    vec3 col = vImage * back * polish * shown * smoothstep(0.55, 1.0, uForm) * (1.0 - 0.4 * uHaze) * uFade * (1.0 - uGone);
     if (max(col.r, max(col.g, col.b)) < 0.0005) discard;
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
@@ -241,6 +260,7 @@ export const imageMaterial = (body: BodyUniforms, color: PieceColor, end: number
       uCheck: shared(body, 'uCheck', 0),
       uForm: shared(body, 'uForm', 1),
       uHaze: shared(body, 'uHaze', 0),
+      ...lobby(body),
       uPlane: { value: 0 },
       uLevel: { value: 0 },
       uEnd: { value: end },
