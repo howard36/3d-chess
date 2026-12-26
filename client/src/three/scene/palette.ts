@@ -14,7 +14,7 @@ import { towerFrame, towerLayout } from '../layout';
 //   night (2–6%) < ground and its colossal board (a murmur of light, none of
 //   it under the tower) < the neon sculptures (a dim white line with a soft
 //   halo, never behind the tower) < the level veils (a frosted checker)
-//   < the charcoal army (a dark matte body, ~12–35%, a dim cool rim)
+//   < the charcoal army (a black polished body, ~8–30%, a cool moonlit edge)
 //   < level hairlines and edges < the porcelain army (~80–92%, satin).
 // Hue plan: the scene is white light on black; the five levels are the only
 // colours, a spectral run from rose at the base to sky at the top. Every marker is white light
@@ -37,21 +37,23 @@ export const PALETTE = {
   // The armies (pieces.tsx)
   porcelain: '#f0ede7',
   porcelainBase: '#d2cdc4',
-  /** Porcelain's accent (the parts that name a piece): a warm grey. */
-  porcelainAccent: '#bdb8b0',
-  /** Charcoal: a lifted slate, clearly the dark army, light enough to model. */
-  charcoal: '#2b2f38',
-  charcoalBase: '#1c1f26',
-  /** Charcoal's accent: a lighter satin pewter that catches the key. */
-  charcoalAccent: '#7f8696',
+  /** Porcelain's metal (its collars, and the parts that name a piece): a pale champagne gold. */
+  porcelainAccent: '#ead3a8',
+  /** Charcoal: black marble, drawn by what its polish reflects. */
+  charcoal: '#20242c',
+  charcoalBase: '#14171c',
+  /** Charcoal's metal, the same parts: a bright cool steel. */
+  charcoalAccent: '#a3aebf',
   /** The floor of the rook's well, each army's own value (from above it is most of a rook). */
   porcelainWell: '#d6d1c8',
   charcoalWell: '#2c2f36',
   /** The marbles' veins: a warm grey in the porcelain, a pale smoke in the charcoal. */
-  porcelainVein: '#a59c90',
-  charcoalVein: '#8b93a3',
-  /** The charcoal army's rim and kicker: dim and cool, so it never reads as white. */
-  charcoalRim: '#7f8ca3',
+  porcelainVein: '#7f776d',
+  charcoalVein: '#aab4c8',
+  /** The charcoal army's rim, all round: dim and cool, so it never reads as white. */
+  charcoalRim: '#8fa3c6',
+  /** The moonlight down both armies' far edges. */
+  moonRim: '#a5c0f0',
   /** The porcelain army's rim: a soft sheen, warmer than the level colours. */
   porcelainRim: '#fffaf2',
   /**

@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { AdditiveBlending, Color, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three';
 import { PieceType } from '../../engine/pieces';
 import { prefersReducedMotion } from '../motion';
-import { pieceTop } from '../pieces';
+import { FOOT_HEIGHT, pieceTop } from '../pieces';
 import { LAYER } from './layers';
 import { ON_FLOOR, useGlide } from '../pieceMotion';
 import { noRaycast } from '../noRaycast';
@@ -43,22 +43,27 @@ import { GRAIN_TILE, grainMap } from './glazeDetail';
 // spreads its highlights, so none sparkles on a small piece.
 //
 // The stone (glazeDetail.ts) is never quite flat nor evenly polished, and
-// faint veins run through it: seen close up, gone at a distance.
+// veins run through it: seen close up, gone at a distance.
 //
-// White is near white with a soft sheen, its veins a breath of warm grey.
-// Black is clearly dark, drawn by what it reflects: the softbox down its lit
-// side and the strips along its edges; the parts that name a piece (its
-// accent: the rook's sills, the bishop's cut, the unicorn's spiral, the
-// queen's pearls, the king's cross, the knight's mane and eye) are metal, a
-// pale steel, so they catch the key where the body stays dark. Its edges are
-// dim and cool, never white.
+// One key makes the form: each army has a lit side and a shaded one, and
+// moonlight from behind draws a cool edge down the far side, so a piece forty
+// pixels tall still has its outline over the night.
+//
+// White is near white, warm in the light, its veins a grey. Black is black
+// between its highlights (the dim parts of what it reflects are taken down,
+// `deepen`): the softbox down its lit side, the moonlight down the other.
+// The collars and the parts that name a piece (its accent: the rook's sills,
+// the bishop's cut, the unicorn's spiral, the queen's pearls, the king's
+// cross, the knight's mane and eye) are metal: a pale champagne gold on
+// white, a cool bright steel on black.
 //
 // Colours leave the shader as light (linear, past 1 in a highlight): the
 // picture is toned once, whole, after the scene is drawn.
 //
-// The level: a thin band of the level's light round the foot (the set's foot
-// part), passing through the colours of the levels crossed while the piece
-// glides. The lit glass throws a little of the same light up on the lower
+// The level: a tube of the level's light round the foot (the set's foot
+// part), hot along its middle, with a dark line where the stone meets it,
+// passing through the colours of the levels crossed while the piece
+// glides. The lit glass throws the same light up on the lower third of the
 // body, and shows in its polish below the horizon.
 //
 // While the pointer is on a level, the pieces on it stand forward a little,
@@ -134,17 +139,18 @@ const unit = (x: number, y: number, z: number) => {
  * to the kicker (view space), the two skew directions the stone's tile is
  * projected along (piece space; its veins are sheets along the third), how
  * deep its slopes are and how far its roughness strays, and the clear
- * polish's roughness (to the fourth).
+ * polish's roughness.
  */
 const glazeStone = /* glsl */ `
-  #define KEY ${unit(-0.62, 0.6, 0.5)}
-  #define KICK ${unit(0.7, 0.4, -0.6)}
+  #define KEY ${unit(-0.76, 0.54, 0.36)}
+  #define KICK ${unit(0.82, 0.42, -0.42)}
   #define GRAIN_U ${unit(-0.8455, 0.3013, 0.4408)}
   #define GRAIN_V ${unit(0.1137, -0.705, 0.7001)}
   #define GRAIN_SCALE ${(1 / GRAIN_TILE).toFixed(4)}
   #define GRAIN_BUMP 0.05
-  #define GRAIN_ROUGH 0.22
-  #define COAT_ROUGH ${(0.11 ** 4).toFixed(6)}
+  #define FOOT ${FOOT_HEIGHT.toFixed(3)}
+  #define GRAIN_ROUGH 0.4
+  #define COAT_ROUGH 0.12
 `;
 
 const glazeFragment = /* glsl */ `
@@ -155,6 +161,7 @@ const glazeFragment = /* glsl */ `
   uniform vec3 uVein;
   uniform vec3 uWrap;
   uniform vec3 uRim;
+  uniform vec3 uMoon;
   uniform vec3 uBand;
   uniform vec3 uSelect;
   uniform vec3 uCheckColor;
@@ -167,10 +174,12 @@ const glazeFragment = /* glsl */ `
   uniform float uRough;
   uniform float uSpec;
   uniform float uCoat;
+  uniform float uDeep;
   uniform float uAccentRough;
   uniform float uMetal;
   uniform float uVeins;
   uniform float uGlow;
+  uniform float uSheen;
   uniform float uOcc;
   uniform float uRelief;
   uniform float uEdge;
@@ -220,6 +229,11 @@ const glazeFragment = /* glsl */ `
     float a = min(r.x * r.x, exp2(-9.28 * facing)) * r.x + r.y;
     return vec2(-1.04, 1.04) * a + r.zw;
   }
+  // A reflection with its dim parts taken down and its lights kept: black
+  // stone stays black between them
+  vec3 deepen(vec3 c, float by) {
+    return c * c / (c + by + 1e-4);
+  }
   void main() {
     float y = vLocal.y;
     float h = y / uTop;
@@ -249,17 +263,20 @@ const glazeFragment = /* glsl */ `
     vec3 n = normalize(vN);
     if (!gl_FrontFacing) n = -n;
     vec3 v = normalize(-vView);
+    // (a pixel at a triangle's edge reads its varyings from a little outside
+    // it: a normal may come out as none at all, a share past 1)
+    if (!(dot(n, n) > 0.5)) n = v;
     // The world's up, in view space
     vec3 up = viewMatrix[1].xyz;
     // The part (occlusion.ts): 0 body, 1 collar, 2 accent, 3 the rook's
     // well, 4 the foot band
-    bool accent = abs(vPart - 2.0) < 0.5;
+    bool accent = vPart > 0.5 && vPart < 2.5;
     bool well = abs(vPart - 3.0) <= 0.5;
     // (its side only: the cap under the foot, seen from below, stays the
     // body's, never a coloured disc under the piece)
     bool band = vPart > 3.5 && vUp > -0.5;
-    float ao = mix(1.0, vAo, uOcc);
-    float facing = abs(dot(n, v));
+    float ao = mix(1.0, clamp(vAo, 0.0, 1.0), uOcc);
+    float facing = min(abs(dot(n, v)), 1.0);
     // How fast the surface turns under each pixel: the carving's own relief
     // (rounded edges catch a little more light, coves a little less, so the
     // collars, the battlements and the coronet read at a glance), and how
@@ -271,7 +288,7 @@ const glazeFragment = /* glsl */ `
     float curve = 0.5 * (dot(nx, px) / max(dot(px, px), 1e-12)
       + dot(ny, py) / max(dot(py, py), 1e-12));
     float relief = 1.0 + uRelief * clamp(curve * 0.012, -0.7, 0.7);
-    float spread = min(0.25 * (dot(nx, nx) + dot(ny, ny)), 0.12);
+    float spread = min(0.25 * (dot(nx, nx) + dot(ny, ny)), 0.04);
 
     // The stone under the polish (glazeDetail.ts): a face never quite flat,
     // here a little rougher and there a little smoother, and its veins
@@ -285,7 +302,8 @@ const glazeFragment = /* glsl */ `
     vec3 albedo = accent ? uAccent : well ? uWell : mix(uBase, uColor, smoothstep(0.02, 0.42, y));
     albedo = mix(albedo, uVein, vein);
     float metal = accent ? uMetal : 0.0;
-    float rough = clamp((accent ? uAccentRough : uRough) + (stone.b - 0.5) * GRAIN_ROUGH, 0.05, 1.0);
+    float worn = stone.b - 0.5;
+    float rough = clamp((accent ? uAccentRough : uRough) + worn * GRAIN_ROUGH, 0.05, 1.0);
 
     // The matt light: the studio's whole, and its key again for form, the
     // light carried a little way round into the shade as stone lets it
@@ -300,10 +318,13 @@ const glazeFragment = /* glsl */ `
     float under = 0.5 + 0.5 * clamp(0.35 - upward, 0.0, 1.0);
     light += uSelect * uHold * low * under * 0.4 * ao;
     // The glass it stands on lights its foot with the level's colour
-    float near = exp2(-7.0 * y);
-    light += uBand * uGlow * near * (0.55 - 0.45 * upward) * ao;
+    // through its lower third, most where it faces down or away from the key
+    float near = 1.0 - smoothstep(0.0, 0.42, h);
+    near *= near;
+    vec3 bounce = uBand * near * (0.6 - 0.4 * upward) * (1.0 - 0.6 * lit.g) * ao;
+    light += bounce * uGlow;
     light *= relief;
-    vec3 col = albedo * (1.0 - metal) * light;
+    vec3 col = albedo * (1.0 - metal) * light + bounce * uSheen;
 
     // What it gives back of the studio: the stone (or an accent's metal)
     // under a clear polish. Corners shut in see less of it
@@ -313,31 +334,44 @@ const glazeFragment = /* glsl */ `
     vec2 ab = envBrdf(wide, facing);
     float open = clamp(ao * ao * 1.15, 0.0, 1.0);
     // Below its horizon a mirror sees the level's glass, not the dark floor
-    float below = clamp(0.15 - dot(r, up), 0.0, 1.0) * exp2(-4.0 * y);
+    float below = clamp(0.15 - dot(r, up), 0.0, 1.0) * near;
     vec3 floorLight = uBand * below * uGlow;
-    vec3 base = (studioLight(r, wide) + floorLight) * (f0 * ab.x + ab.y);
+    // (metal's flat faces see the matt light of the room too, or a face turned
+    // to the viewer would show only the night behind him)
+    vec3 seenWide = deepen(studioLight(r, wide), uDeep * (1.0 - metal))
+      + metal * 0.4 * studioIrradiance(m) + floorLight;
+    vec3 base = seenWide * (f0 * ab.x + ab.y);
     float edgeOn = 1.0 - facing;
     float schlick = edgeOn * edgeOn;
     schlick *= schlick * edgeOn;
     float fc = 0.04 * uCoat + (1.0 - 0.04 * uCoat) * schlick;
-    float glossy = sqrt(sqrt(COAT_ROUGH + spread));
-    vec3 coat = studioLight(reflect(-v, normalize(n + m)), glossy) + floorLight;
+    float polish = max(COAT_ROUGH + worn * 0.18, 0.05);
+    polish *= polish;
+    float glossy = sqrt(sqrt(polish * polish + spread));
+    vec3 coat = deepen(studioLight(reflect(-v, normalize(n + m)), glossy), uDeep) + floorLight;
     // Seen from above, a piece is almost all edge: the edges give way there
     float fromAbove = mix(1.0, 0.3, smoothstep(0.55, 0.95, abs(dot(v, up))));
     col = (col + base * open * (1.0 + 0.25 * uHover)) * (1.0 - fc) + coat * fc * open * mix(fromAbove, 1.0, 0.4);
 
     // On the level pointed at, its edges a little brighter
     float edge = uEdge * (1.0 + uFocusEdge * uFocus);
-    // The kicker: a cool edge on the side away from the key
-    float kk = max(dot(n, KICK), 0.0) * pow(edgeOn, 1.4);
-    col += uRim * kk * uKick * edge * ao * fromAbove;
+    // The kicker: moonlight from behind, a cool edge down the side away from
+    // the key, wide enough to draw a piece forty pixels tall
+    float kk = smoothstep(0.12, 0.75, dot(n, KICK));
+    col += uMoon * kk * uKick * edge * ao * fromAbove;
     // The army's own rim, all round
     float rim = pow(edgeOn, uRimPower) * fromAbove;
     col = mix(col, uRim, clamp(uRimMix * edge * rim * ao, 0.0, 1.0));
-    // The band at the foot: a strip of its level's light, bright enough to
-    // glow a little
+    // Where the stone meets the band, a dark line
+    col *= mix(0.3, 1.0, smoothstep(0.0, 0.02, y - FOOT));
+    // The band at the foot: a tube of its level's light, let into the stone.
+    // Hot along its middle, falling away to its lower and upper edge, dimmer
+    // as it turns from the viewer; the ledge over it lies in the stone's shade
     if (band) {
-      col = uBand * (1.02 + 0.3 * lit.g + 0.3 * uHover + 0.22 * uHold) * mix(1.0, ao, 0.35);
+      float across = (y / FOOT - 0.46) / 0.3;
+      float core = exp2(-across * across * 1.6) * (1.0 - smoothstep(0.3, 0.8, vUp));
+      core *= 0.45 + 0.55 * facing;
+      col = uBand * (0.16 + (1.55 + 0.3 * uHover + 0.25 * uHold) * core) + 0.3 * core * core * core;
     }
     // On another level than the one pointed at: a light haze, a share of its
     // contrast against the night taken and a little of its colour, alike for
@@ -367,6 +401,8 @@ const glazeFragment = /* glsl */ `
     col = mix(col, uBand * 1.5 + 0.1, clamp(formed * 0.8, 0.0, 1.0));
     // The burning edge: a thin line of white light
     col = mix(uBurn, col, burn);
+    // (never a pixel that is not a number: the bloom would spread it)
+    if (!(dot(col, col) < 1e4)) col = uBase;
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }`;
@@ -387,7 +423,7 @@ interface Glaze {
   wrap: [number, number, number];
   /** How strong the cool light along the edges is. */
   edge: number;
-  /** The cool kicker from behind (charcoal only). */
+  /** How strong the moonlight from behind is, down the side away from the key. */
   kick: number;
   rimMix: number;
   rimPower: number;
@@ -396,11 +432,14 @@ interface Glaze {
   spec: number;
   /** How strongly the clear polish over it all reflects seen square on (1: as glass does). */
   coat: number;
+  /** How far the dim parts of what it reflects are taken down, its lights left as they are. */
+  deep: number;
   /** The accents: how rough, and how much of a metal. */
   accentRough: number;
   metal: number;
-  /** How much of the level's light the glass throws back up on its foot. */
+  /** How much of the level's light the glass throws back up on its lower body, on the stone and in its polish. */
   glow: number;
+  sheen: number;
   /** How much of the baked occlusion shows. */
   occlusion: number;
   /**
@@ -419,21 +458,23 @@ const GLAZE: Record<PieceColor, Glaze> = {
     accent: PALETTE.porcelainAccent,
     well: PALETTE.porcelainWell,
     vein: PALETTE.porcelainVein,
-    veins: 0.32,
+    veins: 0.6,
     rim: PALETTE.porcelainRim,
-    key: 0.64,
-    ambient: 0.15,
-    wrap: [0.26, 0.19, 0.15],
+    key: 1.0,
+    ambient: 0.12,
+    wrap: [0.16, 0.1, 0.07],
     edge: 1,
-    kick: 0,
-    rimMix: 0.16,
+    kick: 0.1,
+    rimMix: 0.08,
     rimPower: 3,
-    rough: 0.38,
-    spec: 0.045,
-    coat: 1.5,
-    accentRough: 0.34,
-    metal: 0.5,
-    glow: 0.75,
+    rough: 0.36,
+    spec: 0.035,
+    coat: 1.8,
+    deep: 0.6,
+    accentRough: 0.24,
+    metal: 0.78,
+    glow: 1.1,
+    sheen: 0,
     occlusion: 0.7,
     focusEdge: 0.55,
     relief: 0.15,
@@ -444,21 +485,23 @@ const GLAZE: Record<PieceColor, Glaze> = {
     accent: PALETTE.charcoalAccent,
     well: PALETTE.charcoalWell,
     vein: PALETTE.charcoalVein,
-    veins: 0.55,
+    veins: 0.6,
     rim: PALETTE.charcoalRim,
-    key: 1.0,
-    ambient: 0.22,
+    key: 1.3,
+    ambient: 0.2,
     wrap: [0.1, 0.1, 0.12],
     edge: 1.1,
-    kick: 0.8,
-    rimMix: 0.2,
-    rimPower: 3,
-    rough: 0.26,
-    spec: 0.03,
-    coat: 1.1,
-    accentRough: 0.36,
-    metal: 0.55,
+    kick: 0.85,
+    rimMix: 0.34,
+    rimPower: 2.4,
+    rough: 0.24,
+    spec: 0.016,
+    coat: 2.6,
+    deep: 1.0,
+    accentRough: 0.22,
+    metal: 0.8,
     glow: 2.2,
+    sheen: 0.1,
     occlusion: 0.85,
     focusEdge: 0.1,
     relief: 0.35,
@@ -530,6 +573,7 @@ export const bodyMaterial = (
       uWell: { value: new Color(g.well) },
       uVein: { value: new Color(g.vein) },
       uRim: { value: new Color(g.rim) },
+      uMoon: { value: new Color(PALETTE.moonRim) },
       uBand: { value: colorAtLevel(level, new Color()) },
       uSelect: { value: new Color(PALETTE.select) },
       uCheckColor: { value: new Color(PALETTE.check) },
@@ -546,10 +590,12 @@ export const bodyMaterial = (
       uRough: { value: g.rough },
       uSpec: { value: g.spec },
       uCoat: { value: g.coat },
+      uDeep: { value: g.deep },
       uAccentRough: { value: g.accentRough + (mane ? 0.15 : 0) },
       uMetal: { value: g.metal },
       uVeins: { value: g.veins },
       uGlow: { value: g.glow },
+      uSheen: { value: g.sheen },
       uOcc: { value: g.occlusion },
       uRelief: { value: g.relief },
       uEdge: { value: g.edge },
