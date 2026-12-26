@@ -1,5 +1,4 @@
 import {
-  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   HalfFloatType,
@@ -10,9 +9,12 @@ import {
   ShaderMaterial,
   SRGBColorSpace,
   Vector2,
+  Vector4,
   WebGLRenderTarget,
 } from 'three';
 import type { Camera, Object3D, WebGLRenderer } from 'three';
+import type { Rect } from '../scene/damage';
+import { cover, reachOf } from './reach';
 import {
   BRIGHT_FRAGMENT,
   DOWN_FRAGMENT,
@@ -39,13 +41,14 @@ import {
 //   program the same one linked ahead of the first frame (rendererSetup.ts).
 // - A frame at rest is still drawn in part (backdropCache.tsx, damage.ts): the
 //   target keeps the scene's last picture, the scissor holds for its resolve
-//   as for its draws, and the finish runs once, after the frame's last pass.
-//   Bloom reaches past what changed, so the finish is always whole.
+//   as for its draws, and the finish runs once, after the frame's last pass,
+//   over what the change can reach through bloom (reach.ts); a frame in which
+//   nothing changed leaves the canvas as it is.
 // - The garden's copy is taken from the target in the middle of the scene's
 //   draw (copyScene).
 
-/** Bloom's sizes, each half the last: from a quarter of the canvas to a sixty-fourth. */
-const BLOOM_LEVELS = 5;
+/** Bloom's sizes, each half the last: from a quarter of the canvas to a thirty-second. */
+const BLOOM_LEVELS = 4;
 /** How much of the bloom is laid over the scene. */
 const BLOOM = 0.55;
 /** What each size gives the one above it: wide light falls off, tight light stays bright. */
@@ -137,7 +140,7 @@ const screenTriangle = () => {
   return g;
 };
 
-const pass = (fragmentShader: string, uniforms: ShaderMaterial['uniforms'], add = false) =>
+const pass = (fragmentShader: string, uniforms: ShaderMaterial['uniforms']) =>
   new ShaderMaterial({
     uniforms,
     vertexShader: SCREEN_VERTEX,
@@ -145,15 +148,14 @@ const pass = (fragmentShader: string, uniforms: ShaderMaterial['uniforms'], add 
     depthTest: false,
     depthWrite: false,
     toneMapped: false,
-    // (additive whatever its alpha: three.js's needs a transparent material)
-    transparent: add,
-    blending: add ? AdditiveBlending : NoBlending,
+    blending: NoBlending,
   });
 
 /** Samples a pixel of the scene takes: the edges of glass and pieces, as the canvas's own antialiasing gave. */
 const SAMPLES = 4;
 
 const buffer = new Vector2();
+const scissor = new Vector4();
 
 /** Puts the pipeline inside `gl.render` (once a renderer): see the top of this file. */
 export const installPipeline = (gl: WebGLRenderer): Pipeline => {
@@ -169,20 +171,24 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
   });
   target.texture.name = 'scene';
   (target as WebGLRenderTarget & { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
-  const levels = Array.from({ length: BLOOM_LEVELS }, () => copyTarget(1, 1));
+  // Each size's own light, and with the wider light below it added (the
+  // widest has none): apart, so a frame worked out in part reads a whole
+  // frame's values at its edges
+  const down = Array.from({ length: BLOOM_LEVELS }, () => copyTarget(1, 1));
+  const up = down.map((own, i) => (i === BLOOM_LEVELS - 1 ? own : copyTarget(1, 1)));
 
   const texel = () => ({ value: new Vector2() });
   const bright = pass(BRIGHT_FRAGMENT, { uMap: { value: target.texture }, uTexel: texel() });
-  const down = pass(DOWN_FRAGMENT, { uMap: { value: null }, uTexel: texel() });
-  const up = pass(
-    UP_FRAGMENT,
-    { uMap: { value: null }, uTexel: texel(), uGain: { value: BLOOM_SPREAD } },
-    true,
-  );
+  const halve = pass(DOWN_FRAGMENT, { uMap: { value: null }, uTexel: texel() });
+  const widen = pass(UP_FRAGMENT, {
+    uMap: { value: null },
+    uOver: { value: null },
+    uTexel: texel(),
+    uGain: { value: BLOOM_SPREAD },
+  });
   const finish = pass(FINISH_FRAGMENT, {
     uMap: { value: target.texture },
-    uBloomMap: { value: levels[0].texture },
-    // Each size adds its own light: a share of their sum
+    uBloomMap: { value: up[0].texture },
     uBloom: { value: BLOOM },
     uVignette: { value: 0 },
     uAspect: { value: 1 },
@@ -194,43 +200,59 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
 
   const setSize = (width: number, height: number) => {
     target.setSize(width, height);
-    levels.forEach((level, i) => {
-      const by = 4 * 2 ** i;
-      level.setSize(Math.max(1, Math.ceil(width / by)), Math.max(1, Math.ceil(height / by)));
-    });
+    [down, up].forEach((chain) =>
+      chain.forEach((level, i) => {
+        const by = 4 * 2 ** i;
+        level.setSize(Math.max(1, Math.ceil(width / by)), Math.max(1, Math.ceil(height / by)));
+      }),
+    );
   };
 
-  const run = (material: ShaderMaterial, to: WebGLRenderTarget | null) => {
+  /** A pass of `material`, reading `source`, over `rect` of `to`. */
+  const run = (
+    material: ShaderMaterial,
+    source: WebGLRenderTarget,
+    to: WebGLRenderTarget,
+    rect: Rect,
+  ) => {
+    material.uniforms.uMap.value = source.texture;
+    (material.uniforms.uTexel.value as Vector2).set(1 / source.width, 1 / source.height);
     quad.material = material;
+    to.scissorTest = true;
+    to.scissor.set(rect.x, rect.y, rect.w, rect.h);
     gl.setRenderTarget(to);
     draw.call(gl, quad, eye);
   };
-  const from = (material: ShaderMaterial, source: WebGLRenderTarget) => {
-    material.uniforms.uMap.value = source.texture;
-    (material.uniforms.uTexel.value as Vector2).set(1 / source.width, 1 / source.height);
-  };
 
-  const finishFrame = () => {
-    // The scissor a frame drawn in part leaves is the scene's alone
-    gl.setScissorTest(false);
+  /** What this frame's passes over the scene have drawn so far (px): null for nothing yet. */
+  let drawn: Rect | null = null;
+
+  const finishFrame = (rect: Rect) => {
     const { autoReset } = gl.info;
     const { autoClear } = gl;
     // (what three.js counts of a frame is the scene's draws and these)
     gl.info.autoReset = false;
     gl.autoClear = false;
-    from(bright, target);
-    run(bright, levels[0]);
-    for (let i = 1; i < BLOOM_LEVELS; i++) {
-      from(down, levels[i - 1]);
-      run(down, levels[i]);
-    }
-    for (let i = BLOOM_LEVELS - 1; i > 0; i--) {
-      from(up, levels[i]);
-      run(up, levels[i - 1]);
+    const reach = reachOf(rect, target, down);
+    run(bright, target, down[0], reach.down[0]);
+    for (let i = 1; i < BLOOM_LEVELS; i++) run(halve, down[i - 1], down[i], reach.down[i]);
+    for (let i = BLOOM_LEVELS - 2; i >= 0; i--) {
+      widen.uniforms.uOver.value = down[i].texture;
+      run(widen, up[i + 1], up[i], reach.up[i]);
     }
     finish.uniforms.uVignette.value = options.vignette;
     finish.uniforms.uAspect.value = target.width / Math.max(target.height, 1);
-    run(finish, null);
+    quad.material = finish;
+    gl.setRenderTarget(null);
+    const ratio = gl.getPixelRatio();
+    const { x, y, w, h } = reach.finish;
+    const whole = w >= target.width && h >= target.height;
+    if (!whole) {
+      gl.setScissor(x / ratio, y / ratio, w / ratio, h / ratio);
+      gl.setScissorTest(true);
+    }
+    draw.call(gl, quad, eye);
+    if (!whole) gl.setScissorTest(false);
     gl.autoClear = autoClear;
     gl.info.autoReset = autoReset;
   };
@@ -249,12 +271,20 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
     } finally {
       gl.setRenderTarget(null);
     }
+    // What it drew: the scissor its onBeforeRender set, or all of it
+    if (gl.getScissorTest()) {
+      const s = gl.getScissor(scissor).multiplyScalar(gl.getPixelRatio()).round();
+      if (s.z > 0 && s.w > 0) drawn = cover(drawn, { x: s.x, y: s.y, w: s.z, h: s.w });
+      gl.setScissorTest(false);
+    } else drawn = { x: 0, y: 0, w: target.width, h: target.height };
     // More of this frame to come (nextPass, backdropCache.tsx): finished after its last pass
     const more = scene.userData.morePasses as (() => boolean) | undefined;
-    if (!more?.()) finishFrame();
+    if (more?.()) return;
+    if (drawn) finishFrame(drawn);
+    drawn = null;
   };
 
-  const materials = [bright, down, up, finish];
+  const materials = [bright, halve, widen, finish];
   // Their programs handed to the GPU now, to be linked by the first frame
   for (const m of materials) {
     quad.material = m;
@@ -268,7 +298,7 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
       pipelines.delete(gl);
       gl.render = draw;
       target.dispose();
-      levels.forEach((l) => l.dispose());
+      [...down, ...up].forEach((l) => l.dispose());
       materials.forEach((m) => m.dispose());
       quad.geometry.dispose();
     },
