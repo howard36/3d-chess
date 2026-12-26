@@ -46,7 +46,7 @@ import type { Place } from './sculptureStrokes';
 import { boardGroundGlsl } from './boardGround';
 import { FALLEN, fallenBodies } from './boardFallen';
 import { SkyDetail, skyAirUniforms } from './skyDetail';
-import { SKY_CLOUDS, SKY_COLOR } from './skyColor';
+import { MOON_PATH, SKY_CLOUDS, SKY_COLOR } from './skyColor';
 import { BoardDetail } from './boardDetail';
 import { Court, COURT_REACH, COURT_GLSL, COURT_WET_GLSL, courtUniforms } from './court';
 import { setTowerLight, TOWER_POOL } from './towerLight';
@@ -172,7 +172,9 @@ const CLEAR = [17, 27] as const;
 const BOARD = 1.1;
 
 /** The light of the mist lying on the plain, where it is thickest (linear). */
-const MIST = 0.024;
+const MIST = 0.034;
+/** The moon's path on the wet plain, at its brightest (times the mist's colour). */
+const PATH = 0.24;
 
 /** How far out from the board's edge its frame's band reaches (world units). */
 const FRAME_BAND = 6;
@@ -290,6 +292,7 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
   varying vec3 vSky;
   varying float vMist;
   uniform vec3 uMist;
+  ${MOON_PATH}
   ${court ? `${COURT_GLSL}\n  ${COURT_WET_GLSL}\n  varying vec3 vPool;\n  ${FAINT_TO_DISPLAY}` : ''}`;
   if (clear)
     return /* glsl */ `
@@ -303,7 +306,7 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
     // are nothing here (each fades in with uClear, from 0 at its start),
     // the polish alone is left
     float fresnel = pow(1.0 - abs(view.y), 5.0);
-    vec3 col = uGround + vSky * (0.04 + fresnel * 0.96) + uMist * vMist * ${MIST};
+    vec3 col = uGround + vSky * (0.04 + fresnel * 0.96) + uMist * (vMist * ${MIST} + moonPath(view) * vLit * ${PATH});
     ${groundOutput(court, 'vLit * uDim')}
   }`;
   return /* glsl */ `
@@ -344,7 +347,7 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
     lit += glow * far * hidden;
     // Polished: toward the horizon it gives back the sky
     float fresnel = pow(1.0 - abs(view.y), 5.0);
-    vec3 col = uGround + uLine * lit + vSky * (0.04 + fresnel * 0.96) + uMist * vMist * ${MIST};
+    vec3 col = uGround + uLine * lit + vSky * (0.04 + fresnel * 0.96) + uMist * (vMist * ${MIST} + moonPath(view) * hidden * ${PATH});
     ${detail?.polish ?? ''}
     ${groundOutput(court, 'hidden * uDim')}
   }`;

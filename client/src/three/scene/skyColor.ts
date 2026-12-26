@@ -9,20 +9,23 @@
 // The sky is one long gradient, blue-black overhead to slate at the horizon,
 // with moonlit air in it: a haze lying along the horizon, dense and low with
 // a deeper, thinner one over it, rounded at the horizon itself so there is
-// no crease; a breath of violet airglow higher up; and the glow of a moon
-// that never clears the hills, on one side of the world (MOON), which the
-// haze gathers and the hills stand dark against. No bank or band has an
+// no crease; a breath of violet airglow higher up; and the glow of a low
+// moon on one side of the world (MOON; the Sky draws its disc, SKY_CLOUDS),
+// which the haze gathers and the hills stand dark against. No bank or band has an
 // edge: every part fades over many degrees. All of the air is added light,
 // so all of it sinks into the tower's shade.
 
 const DEG = Math.PI / 180;
 
 /**
- * Where the moon stands (degrees): just behind the far hills, left of the
+ * Where the moon stands (degrees): low over the far hills, left of the
  * tower in white's opening view (WHITE_LOOK, horizonSkyline.ts) and the same
  * in Black's, as the sky does not turn. Its glow backs the far rook's tower.
  */
-export const MOON = { azimuth: 213, elevation: 2.2 } as const;
+export const MOON = { azimuth: 213, elevation: 3.5 } as const;
+
+/** The moon's own disc: its radius (degrees), and how soft its edge is (a share of it). */
+const DISC = { radius: 1.05, soft: 0.34 } as const;
 
 /** The unit vector toward the moon. */
 export const moonDirection = (): [number, number, number] => {
@@ -47,6 +50,24 @@ export const MOON_GLOW = /* glsl */ `
     return wide * wide * 0.6 + heart * heart * 0.55;
   }`;
 
+const [MOON_X, , MOON_Z] = moonDirection();
+const ACROSS = Math.hypot(MOON_X, MOON_Z);
+
+/**
+ * GLSL: `float moonPath(vec3 view)`, the moon's light lying on the wet plain
+ * along the eye's ray: a long path toward it, narrow across and drawn out
+ * along the view, fading where the eye looks steeply down.
+ */
+export const MOON_PATH = /* glsl */ `
+  #define MOON_WAY vec2(${(MOON_X / ACROSS).toFixed(6)}, ${(MOON_Z / ACROSS).toFixed(6)})
+  float moonPath(vec3 view) {
+    float away = 1.0 - dot(view.xz, MOON_WAY) * inversesqrt(max(dot(view.xz, view.xz), 0.00001));
+    float down = max(-view.y, 0.0);
+    // Wider the nearer, as the ripples spread it
+    float across = 1.0 / (1.0 + away * 1500.0 / (1.0 + down * 14.0));
+    return across * across * exp(-down * 4.6);
+  }`;
+
 export const SKY_COLOR = /* glsl */ `
   uniform vec3 uTop;
   uniform vec3 uHorizon;
@@ -65,10 +86,10 @@ export const SKY_COLOR = /* glsl */ `
     float swell = 1.0 + 0.2 * sin(az * 2.0 + h * 4.0 + 0.4) + 0.12 * sin(az * 5.0 - h * 7.0 + 2.2);
     // Its height above the horizon, rounded there: no crease
     float low = sqrt(h * h + 0.0007);
-    vec3 add = uMist * (exp(-low / 0.05) * 0.034 + exp(-low / 0.19) * 0.015) * swell;
+    vec3 add = uMist * (exp(-low / 0.055) * 0.044 + exp(-low / 0.2) * 0.024) * swell;
     float arch = (h - 0.24) / 0.2;
     add += uAir * exp(-arch * arch) * 0.011 * swell;
-    add += uMist * moonGlow(d) * exp(-low / 0.22) * 0.3;
+    add += uMist * moonGlow(d) * exp(-low / 0.24) * 0.42;
     return c + add * (1.0 - 0.9 * shade);
   }`;
 
@@ -96,6 +117,10 @@ export const SKY_CLOUDS = /* glsl */ `
       f.y);
   }
   vec3 skyClouds(vec3 d) {
+    // The moon behind them: a soft disc, its seas a shade darker
+    float off = length(d - MOON_DIR) * ${(180 / Math.PI / DISC.radius).toFixed(4)};
+    float disc = 1.0 - smoothstep(${(1 - DISC.soft).toFixed(3)}, 1.0, off);
+    if (disc > 0.0) disc *= 0.5 + 0.75 * cloudNoise(d.xy * 95.0 + 4.0, 512.0);
     float h = d.y;
     float span = smoothstep(0.026, 0.11, h) * (1.0 - smoothstep(0.24, 0.52, h));
     float turn = atan(d.x, d.z) * 0.15915494;
@@ -104,5 +129,6 @@ export const SKY_CLOUDS = /* glsl */ `
     float n = cloudNoise(vec2(turn * 14.0, lean * 13.0 + 3.0), 14.0) * 0.62
       + cloudNoise(vec2(turn * 37.0, lean * 34.0 + 11.0), 37.0) * 0.38;
     float veil = smoothstep(0.42, 0.86, n) * span;
-    return (uMist * (0.012 + moonGlow(d) * 0.11) + uAir * 0.006) * veil;
+    return (uMist * (0.02 + moonGlow(d) * 0.22) + uAir * 0.012) * veil
+      + vec3(0.56, 0.64, 0.78) * disc * (1.0 - 0.7 * veil);
   }`;

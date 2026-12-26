@@ -346,7 +346,9 @@ const lightFragment = /* glsl */ `
   varying vec3 vColor;
   void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0;
-    float a = exp(-dot(p, p) * 3.0) * vBright * uLight * uDim;
+    // Nothing at all by its sprite's edge, so a wide faint one has none
+    float d = dot(p, p);
+    float a = exp(-d * 2.4) * max(1.0 - d, 0.0) * vBright * uLight * uDim;
     if (a < 0.002) discard;
     gl_FragColor = vec4(vColor * a, 1.0);
     #include <colorspace_fragment>
@@ -465,12 +467,12 @@ const OTHER_TOWER_AT = { azimuth: BLACK_LOOK + 23, radius: 215 } as const;
  * that it faces; the tubes' radius and light, and the reflection's.
  */
 export const OTHER_TOWER = {
-  side: 4.2,
-  foot: 0.35,
+  side: 3.6,
+  foot: 0.6,
   faces: 22,
   width: 0.07,
-  intensity: 0.38,
-  reflection: 0.2,
+  intensity: 0.24,
+  reflection: 0.3,
 } as const;
 
 /**
@@ -585,7 +587,15 @@ const OtherTower = ({ turn, dim }: { turn: number; dim: { value: number } }) => 
  */
 const farLights = (): Light[] => {
   const random = rng(4417);
-  const out: Light[] = [];
+  const out: Light[] = [
+    // The other tower's light in the mist round it: far off, more glow than lines
+    {
+      at: onPlain(OTHER_TOWER_AT.azimuth, OTHER_TOWER_AT.radius, OTHER_TOWER.side * 0.55),
+      size: 64,
+      bright: 0.024,
+      color: HORIZON.otherTower,
+    },
+  ];
   const clusters = [
     { azimuth: WHITE_LOOK - 24, radius: 270, count: 5 },
     // In the narrow view of an upright phone, beside its line, under the HUD
@@ -645,10 +655,10 @@ const FarLights = ({ dim }: { dim: { value: number } }) => {
  * one haze that thickens toward the hills, never into stripes.
  */
 const BANKS = [
-  { radius: 37, y: 0.7, depth: 1.5, light: 0.0055, seed: 0.6 },
-  { radius: 74, y: 2.2, depth: 4.4, light: 0.0065, seed: 1.3 },
-  { radius: 150, y: 6.5, depth: 13, light: 0.0075, seed: 4.1 },
-  { radius: 262, y: 14, depth: 27, light: 0.0105, seed: 2.2 },
+  { radius: 37, y: 0.7, depth: 1.6, light: 0.013, seed: 0.6 },
+  { radius: 74, y: 2.0, depth: 4.2, light: 0.015, seed: 1.3 },
+  { radius: 150, y: 5.5, depth: 12, light: 0.015, seed: 4.1 },
+  { radius: 262, y: 13, depth: 27, light: 0.02, seed: 2.2 },
 ] as const;
 
 /**
@@ -691,9 +701,12 @@ const bankGeometry = () => {
       const a = (i / segments) * Math.PI * 2;
       const x = Math.sin(a) * radius;
       const z = Math.cos(a) * radius;
-      const clump = clumpOf(Math.atan2(x, z), seed);
+      const az = Math.atan2(x, z);
+      const clump = clumpOf(az, seed);
+      // It drifts: its layer swells and sinks along it, so its top is never level
+      const swell = 0.72 + 0.28 * Math.sin(az * 11 + seed * 3.3 + 1.4 * Math.sin(az * 4 + seed));
       pos.push(x, 0, z, x, top, z);
-      layer.push(y, depth, light * clump, y, depth, light * clump);
+      layer.push(y * swell, depth * swell, light * clump, y * swell, depth * swell, light * clump);
     }
     for (let i = 0; i < segments; i++) {
       const a = base + i * 2;
