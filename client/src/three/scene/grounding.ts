@@ -56,8 +56,8 @@ export const SHEETS_GLSL = /* glsl */ `
     return between ? 1.0 - smoothstep(-w, w, d) : 0.0;
   }`;
 
-/** The image's detail (piece units): its vertices are gathered into cells this wide. */
-const COARSE = 0.04;
+/** The image's detail (piece units): its vertices are gathered into cells this wide, finer than the lobby shows (wider ones break into facets there). */
+export const COARSE = 0.014;
 
 /**
  * A geometry coarsened for its reflection: every vertex moved to one place
