@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Canvas } from '@react-three/fiber';
 import type { RootState } from '@react-three/fiber';
-import { NeutralToneMapping } from 'three';
 import Board from '../three/Board';
 import { FitCameraToBoard } from '../three/FitCameraToBoard';
 import { HUD_TOP_PX, hudTop, orbitSweep } from '../three/cameraFit';
@@ -18,7 +17,7 @@ import { Stage } from '../three/scene/stage';
 import { BackdropCache } from '../three/scene/backdropCache';
 import { WarmPrograms } from '../three/scene/warm';
 import { PaceOnGpu } from '../three/framePacer';
-import { linkBeforeFirstFrame, setUpRenderer } from '../three/rendererSetup';
+import { linkBeforeFirstFrame, RENDERER, setUpRenderer } from '../three/rendererSetup';
 import type { Board as EngineBoard, Move } from '../engine';
 import type { GameOver, LastMove, Turn } from '../game/history';
 import type { Color } from '../types/messages';
@@ -39,6 +38,12 @@ type TestWindow = Window & { __r3fState?: RootState };
  * timer meant for scrolling. The board's page never scrolls.
  */
 const MEASURE = { debounce: 0 };
+
+/**
+ * The board's renderer: its canvas keeps its picture, so a frame at rest in
+ * which nothing changed leaves it standing (backdropCache.tsx, damage.ts).
+ */
+const GAME_RENDERER = { ...RENDERER, preserveDrawingBuffer: true } as const;
 
 export interface GameCanvasProps {
   color: Color | null;
@@ -124,14 +129,7 @@ const GameCanvas = ({
         // A pixel budget rather than r3f's fixed cap: the screen's own
         // ratio up to 2x, a large high-density window a little under it
         dpr={pixelRatio}
-        // The canvas keeps its picture: a frame at rest redraws only what
-        // changed (backdropCache.tsx, damage.ts)
-        gl={{
-          antialias: true,
-          preserveDrawingBuffer: true,
-          toneMapping: NeutralToneMapping,
-          toneMappingExposure: 1,
-        }}
+        gl={GAME_RENDERER}
         // A chess position is static: render only when something changes.
         // React commits and OrbitControls invalidate on their own; the
         // animations (the move glide, the lift, the scene's effects, the
