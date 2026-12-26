@@ -1,18 +1,11 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
-import {
-  BufferAttribute,
-  BufferGeometry,
-  FramebufferTexture,
-  Group,
-  Mesh,
-  ShaderMaterial,
-  Vector2,
-} from 'three';
-import type { Camera, Material, Object3D, Scene, WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Mesh, ShaderMaterial, Vector2 } from 'three';
+import type { Camera, Material, Object3D, Scene, WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { Rect } from './damage';
 import { noRaycast } from '../noRaycast';
+import { copyScene, copyTarget, drawingCanvas } from '../post/pipeline';
 import {
   cullOutside,
   damage,
@@ -170,7 +163,7 @@ export const BackdropCache = ({
     const state = {
       last: [] as number[],
       next: [] as number[],
-      texture: null as FramebufferTexture | null,
+      copied: null as WebGLRenderTarget | null,
       valid: false,
       damage: damageState(),
       /** This frame's rects still to draw, a pass each (nextPass). */
@@ -233,20 +226,20 @@ export const BackdropCache = ({
       state.continuing = true;
       return true;
     };
+    // Whether it has one: the post pipeline finishes the frame after its last
+    scene.userData.morePasses = () => state.pending.length > 0;
     // The copy is drawn in every frame drawn in part, after three.js has
     // listed what it draws: what scissor() hid is shown again there, so the
     // frame leaves nothing hidden, whoever drew it
     copy.onAfterRender = () => restoreCulled(state.damage);
     take.onAfterRender = (renderer) => {
       const size = renderer.getDrawingBufferSize(drawingBuffer);
-      let texture = state.texture;
-      if (!texture || texture.image.width !== size.x || texture.image.height !== size.y) {
-        texture?.dispose();
-        texture = state.texture = new FramebufferTexture(size.x, size.y);
-        material.uniforms.uCache.value = texture;
+      if (!state.copied) {
+        state.copied = copyTarget(size.x, size.y);
+        material.uniforms.uCache.value = state.copied.texture;
       }
-      renderer.copyFramebufferToTexture(texture);
-      state.valid = true;
+      state.copied.setSize(size.x, size.y);
+      state.valid = copyScene(renderer, state.copied);
     };
     const before = scene.onBeforeRender;
     scene.onBeforeRender = (renderer: WebGLRenderer, s: Scene, camera: Camera, ...rest) => {
@@ -260,7 +253,7 @@ export const BackdropCache = ({
         return;
       }
       // Rendering somewhere else than the canvas: the garden as always
-      if (!g || renderer.getRenderTarget() !== null) {
+      if (!g || !drawingCanvas(renderer)) {
         show('plain');
         return;
       }
@@ -293,9 +286,10 @@ export const BackdropCache = ({
       canvas.removeEventListener('webglcontextrestored', lost);
       scene.onBeforeRender = before;
       delete scene.userData.nextPass;
+      delete scene.userData.morePasses;
       scene.remove(copy, take);
       show('plain');
-      state.texture?.dispose();
+      state.copied?.dispose();
       copy.geometry.dispose();
       take.geometry.dispose();
       material.dispose();

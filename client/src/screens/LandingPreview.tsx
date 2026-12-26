@@ -1,6 +1,5 @@
 import React from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { NeutralToneMapping } from 'three';
 import Board from '../three/Board';
 import { AutoOrbit } from '../three/AutoOrbit';
 import { FitCameraToBoard } from '../three/FitCameraToBoard';
@@ -15,7 +14,7 @@ import { demoFrame, demoLog, demoOrder } from '../game/demo';
 import type { DemoFrame } from '../game/demo';
 import { deriveHistory } from '../game/history';
 import type { GameHistory } from '../game/history';
-import { linkBeforeFirstFrame, setUpRenderer } from '../three/rendererSetup';
+import { linkBeforeFirstFrame, RENDERER, setUpRenderer } from '../three/rendererSetup';
 
 /** The longest step one frame may advance the demo: a background tab resumes it, never skips it. */
 const MAX_STEP_S = 0.1;
@@ -191,7 +190,7 @@ export function LandingPreview({
         style={{ height: '100%', width: '100%', pointerEvents: 'none' }}
         camera={{ position: landingViewDirection, fov: CAMERA_FOV }}
         dpr={picture ? window.devicePixelRatio : pixelRatio}
-        gl={{ antialias: true, toneMapping: NeutralToneMapping, toneMappingExposure: 1 }}
+        gl={RENDERER}
         // The turn and the demo ask for their own frames; until they set
         // off, the preview draws only when something changes
         frameloop="demand"
