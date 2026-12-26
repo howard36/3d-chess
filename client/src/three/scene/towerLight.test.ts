@@ -22,13 +22,13 @@ describe("the tower's light on the stone", () => {
     expect(mirrorBlur(0, 5, 0.95, 0.3)).toBeGreaterThan(0);
   });
 
-  it('returns an edge brightest at its middle, falling steadily to nothing', () => {
+  it('returns an edge brightest at its middle, falling steadily to nothing, slower outside its square', () => {
     expect(mirrorLobe(0)).toBeCloseTo(1, 6);
     let last = 1;
-    for (let k = 0.1; k < 30; k += 0.1) {
+    for (let k = 0.1; k < 200; k += 0.1) {
       const v = mirrorLobe(k);
       expect(v).toBeLessThan(last);
-      expect(mirrorLobe(-k)).toBeCloseTo(v, 9);
+      expect(mirrorLobe(-k)).toBeLessThan(v);
       last = v;
     }
     expect(last).toBeLessThan(0.001);

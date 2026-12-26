@@ -30,7 +30,7 @@ export const PALETTE = {
   /** The neon of the sculptures and the colossal board: a cool white. */
   neon: '#e9efff',
   /** What the neon's faint light is tinted by, in the air round a tube and on the stone. */
-  haze: '#9db8ff',
+  haze: '#bccaf2',
   /** The mist along the horizon. */
   mist: '#7388b4',
 

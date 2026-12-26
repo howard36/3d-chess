@@ -250,7 +250,7 @@ const groundOutput = (court: boolean, courtLit: string) => /* glsl */ `
       court
         ? `{
       float lit = ${courtLit === 'vLit * uDim' ? 'vLit' : 'hidden'};
-      col += (vPool * mix(0.25, 1.0, lit) + courtWet(vP, r, view, lit)) * uDim;
+      col += (vPool * mix(0.62, 1.0, lit) + courtWet(vP, r, view, lit)) * uDim;
     }`
         : ''
     }

@@ -75,7 +75,7 @@ export const courtUniforms = () => ({
 /** The wet stone (courtWet): how it gives back the tower. */
 const WET = {
   /** Its slope where it is damp, and where it is only satin (radians). */
-  rough: [0.016, 0.05],
+  rough: [0.02, 0.065],
   /** How far the ripples tip it, and the slabs (radians). */
   ripple: 0.012,
   tilt: 0.02,
