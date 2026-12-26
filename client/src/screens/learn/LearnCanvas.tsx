@@ -1,12 +1,12 @@
 import React from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { NeutralToneMapping, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import Board from '../../three/Board';
 import { CameraControls } from '../../three/CameraControls';
 import { FitCameraToBoard } from '../../three/FitCameraToBoard';
 import { elevationOf, orbitSweep } from '../../three/cameraFit';
 import { usePixelBudget } from '../../three/pixelBudget';
-import { setUpRenderer } from '../../three/rendererSetup';
+import { RENDERER, setUpRenderer } from '../../three/rendererSetup';
 import { BackdropCache } from '../../three/scene/backdropCache';
 import { CAMERA_FOV, layout } from '../../three/scene/palette';
 import { Stage } from '../../three/scene/stage';
@@ -94,7 +94,7 @@ const LearnCanvas = ({
       }}
       camera={{ position: layout.viewDirection, fov: CAMERA_FOV }}
       dpr={pixelRatio}
-      gl={{ antialias: true, toneMapping: NeutralToneMapping, toneMappingExposure: 1 }}
+      gl={RENDERER}
       frameloop="demand"
       onCreated={setUpRenderer}
     >
