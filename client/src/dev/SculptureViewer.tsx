@@ -7,6 +7,7 @@ import { BoardDetail } from '../three/scene/boardDetail';
 import { FALLEN, fallenPose } from '../three/scene/boardFallen';
 import { sculptureOf } from '../three/scene/sculptures';
 import { GROUND_Y } from '../three/scene/palette';
+import { RENDERER, setUpRenderer } from '../three/rendererSetup';
 
 // The sculpture viewer: the garden's neon (its twelve sculptures, their
 // detail and the fallen pieces, through the game's own components) alone on
@@ -103,7 +104,8 @@ export const SculptureViewer = ({ params }: { params: URLSearchParams }) => {
       <Canvas
         frameloop="demand"
         dpr={1}
-        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        gl={{ ...RENDERER, preserveDrawingBuffer: true }}
+        onCreated={setUpRenderer}
         camera={{ fov: 30, position: [0, 0, 40], near: 0.1, far: 2000 }}
       >
         <color attach="background" args={['#05070d']} />
