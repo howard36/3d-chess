@@ -14,7 +14,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "generate:types": "json2ts --input ../server/schema.json --output src/types/schema.ts",
-    "bake:pieces": "vite-node scripts/bake-pieces.ts"
+    "bake:pieces": "vite-node scripts/bake-pieces.ts",
+    "bake:environment": "vite-node scripts/bake-environment.ts"
   },
   "dependencies": {
     "@fontsource/manrope": "^5.3.0",

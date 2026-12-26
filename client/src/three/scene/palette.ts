@@ -38,13 +38,16 @@ export const PALETTE = {
   /** Porcelain's accent (the parts that name a piece): a warm grey. */
   porcelainAccent: '#a8a298',
   /** Charcoal: a lifted slate, clearly the dark army, light enough to model. */
-  charcoal: '#4a4e58',
-  charcoalBase: '#2a2c33',
+  charcoal: '#363a44',
+  charcoalBase: '#22252c',
   /** Charcoal's accent: a lighter satin pewter that catches the key. */
-  charcoalAccent: '#7c8391',
+  charcoalAccent: '#8b92a1',
   /** The floor of the rook's well, each army's own value (from above it is most of a rook). */
   porcelainWell: '#d6d1c8',
   charcoalWell: '#2c2f36',
+  /** The marbles' veins: a warm grey in the porcelain, a pale smoke in the charcoal. */
+  porcelainVein: '#a59c90',
+  charcoalVein: '#8b93a3',
   /** The charcoal army's rim and kicker: dim and cool, so it never reads as white. */
   charcoalRim: '#7f8ca3',
   /** The porcelain army's rim: a soft sheen, warmer than the level colours. */
