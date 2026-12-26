@@ -6,6 +6,8 @@
  *
  * - platforms never hide a piece, a marker or a label (they write no depth),
  *   they only tint what lies behind them, faintly;
+ * - a piece's image in the glass under it comes first, so the frost lies over
+ *   it (standing.tsx);
  * - contact shadows darken the platform they lie on;
  * - markers and the last-move trace are drawn over every platform, so a
  *   destination three levels down reads as clearly as one on top;
@@ -15,6 +17,7 @@
  * what places a marker in 3D.
  */
 export const LAYER = {
+  reflection: 0.5,
   plate: 1,
   plateEdge: 2,
   shadow: 3,

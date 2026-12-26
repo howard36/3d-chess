@@ -18,6 +18,7 @@ import { SelectionLight, selectState, stepSelection } from './selection';
 import { useIntro } from '../intro/clock';
 import { introDone, pieceForm, pieceRing } from '../intro/timeline';
 import { useRetireOnUnmount } from './programs';
+import { OnGlass } from './standing';
 
 // The armies: satin porcelain and charcoal, the shared Staunton set. Both are
 // shaded by one small shader (headless browsers render in software, where
@@ -675,6 +676,7 @@ export const PieceBody = (props: PieceBodyProps) => {
         {lit && <SelectionLight state={held} top={top} />}
         {forming && <FormRing level={level} progress={ring} />}
       </group>
+      <OnGlass type={type} color={color} body={body} />
       <mesh geometry={wholePiece(type)} material={body} />
     </>
   );
