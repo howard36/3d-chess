@@ -38,17 +38,17 @@ export const PALETTE = {
   porcelain: '#f0ede7',
   porcelainBase: '#d2cdc4',
   /** Porcelain's metal (its collars, and the parts that name a piece): a pale champagne gold. */
-  porcelainAccent: '#ead3a8',
+  porcelainAccent: '#dcb676',
   /** Charcoal: black marble, drawn by what its polish reflects. */
-  charcoal: '#20242c',
-  charcoalBase: '#14171c',
+  charcoal: '#262c39',
+  charcoalBase: '#191d27',
   /** Charcoal's metal, the same parts: a bright cool steel. */
   charcoalAccent: '#a3aebf',
   /** The floor of the rook's well, each army's own value (from above it is most of a rook). */
   porcelainWell: '#d6d1c8',
   charcoalWell: '#2c2f36',
   /** The marbles' veins: a warm grey in the porcelain, a pale smoke in the charcoal. */
-  porcelainVein: '#7f776d',
+  porcelainVein: '#86705a',
   charcoalVein: '#aab4c8',
   /** The charcoal army's rim, all round: dim and cool, so it never reads as white. */
   charcoalRim: '#8fa3c6',
