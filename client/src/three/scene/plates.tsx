@@ -250,11 +250,11 @@ const fragmentShader = /* glsl */ `
     // gives back the night's horizon along a Fresnel ramp. The light squares
     // take more of both, so the checker keeps its contrast at any angle
     float ramp = clamp(1.0 - abs(v.y), 0.0, 1.0);
-    ramp *= ramp * ramp;
+    ramp *= ramp;
     float band = vAcross.x + 0.55 * vAcross.y + 0.95 - 0.9 * abs(v.y);
-    float moon = exp(-pow(band / 0.34, 2.0)) + 0.6 * exp(-pow((band - 0.62) / 0.08, 2.0));
-    moon *= mix(0.085, 0.15, light) * (1.0 - 0.7 * above) * (1.0 - 0.25 * smoothstep(0.5, 1.3, abs(vAcross.y)));
-    float horizon = ramp * mix(0.24, 0.46, light) * mix(1.0, 0.5, clamp(vAcross.x * 0.5 + 0.5, 0.0, 1.0));
+    float moon = exp(-pow(band / 0.34, 2.0)) + 0.85 * exp(-pow((band - 0.62) / 0.055, 2.0));
+    moon *= mix(0.13, 0.23, light) * (1.0 - 0.7 * above) * (1.0 - 0.25 * smoothstep(0.5, 1.3, abs(vAcross.y)));
+    float horizon = ramp * mix(0.17, 0.32, light) * mix(1.0, 0.5, clamp(vAcross.x * 0.5 + 0.5, 0.0, 1.0));
     float sheen = (moon + horizon) * (1.0 + 0.38 * tooth * light);
     c = over(c, uSheen, sheen * inside * attended * flood * seen);
     c = over(c, mix(frost, vec3(1.0), 0.4), 0.09 * floodFront * inside);

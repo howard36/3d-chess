@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Color, DoubleSide, PlaneGeometry } from 'three';
+import { Color, DoubleSide, DstAlphaFactor, PlaneGeometry } from 'three';
 import type { Mesh } from 'three';
 import type { IUniform } from 'three';
 import { prefersReducedMotion } from '../motion';
@@ -84,6 +84,9 @@ export const checkLightMaterial = (life: Uniforms) =>
   overlayMaterial({
     side: DoubleSide,
     ...ADDED,
+    // Hardly there over the other pieces, whose pixels the picture's alpha
+    // tells (THROUGH_GLASS): one behind him must not look attacked too
+    blendSrc: DstAlphaFactor,
     uniforms: { ...life, uColor: { value: new Color(PALETTE.check) } },
     vertexShader: /* glsl */ `
       varying vec3 vAt;
