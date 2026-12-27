@@ -448,10 +448,12 @@ describe('the garden at rest', () => {
       materials++;
       expect((m as ShaderMaterial).isShaderMaterial, o.name || o.type).toBe(true);
       for (const [name, u] of Object.entries((m as ShaderMaterial).uniforms))
-        expect(
-          (u.value as { isTexture?: boolean } | null)?.isTexture,
-          `${o.name}.${name}`,
-        ).not.toBe(true);
+        // A texture's version is what the signature sees of it (pushValue):
+        // the garden's are worked out once, as data, and never drawn into
+        if ((u.value as { isTexture?: boolean } | null)?.isTexture)
+          expect((u.value as { isDataTexture?: boolean }).isDataTexture, `${o.name}.${name}`).toBe(
+            true,
+          );
     });
     expect(materials).toBeGreaterThanOrEqual(8);
   });

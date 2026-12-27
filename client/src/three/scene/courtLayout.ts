@@ -4,41 +4,13 @@ import { GROUND_Y } from './palette';
 // The tower's shade at a vertex (mask.ts), as the court's meshes take it
 export { SHADE_AT_VERTEX } from './mask';
 
-// The court's plan (court.tsx): where its slabs meet, where the inlay's
-// rings and spokes run and where the stepping stones lie. Plain numbers, in the garden's frame before it turns for Black
-// (gardenTurn), shared by the shaders (as constants and uniforms) and the
-// tests.
+// The court's plan (court.tsx): where the inlay's rings and spokes run and
+// where the stepping stones lie (its paving is courtPaving.ts). Plain
+// numbers, in the garden's frame before it turns for Black (gardenTurn),
+// shared by the shaders (as constants and uniforms) and the tests.
 
 /** Where the court's detail starts (round the tower's foot) and where it has gone. */
 export const COURT_SPAN = { inner: [2.5, 7.5], outer: [21, 29] } as const;
-
-/**
- * The paving: rows `ROW` deep along z; along x each row is cut into
- * `CELL`-wide cells, with a joint before cell c of row k when
- * (2c + 3k) mod 5 < 2 (slabs of three cells and two, staggered row to row).
- * Integer arithmetic, so GLSL (COURT_SLABS) and JS agree exactly.
- */
-export const SLAB = { row: 4, cell: 2 } as const;
-const mod = (a: number, n: number) => ((a % n) + n) % n;
-export const jointBefore = (c: number, k: number) => mod(2 * c + 3 * k, 5) < 2;
-
-/** GLSL: `vec4 slabOf(vec2 p)`, the slab under p: its first and last cell, its row, and 0. */
-export const COURT_SLABS = /* glsl */ `
-  bool jointBefore(float c, float k) {
-    return mod(2.0 * c + 3.0 * k, 5.0) < 1.5;
-  }
-  // The slab round cell c of row k: its first and last cells. The joints
-  // repeat every five cells, so how far back the joint before c lies, and
-  // how far on the one after it, follow from m = (2c + 3k) mod 5 alone
-  // (each cell back takes 2 from m, each on adds 2): no search
-  vec4 slabOf(vec2 p) {
-    float k = floor(p.y / ${SLAB.row.toFixed(1)});
-    float c = floor(p.x / ${SLAB.cell.toFixed(1)});
-    float m = mod(2.0 * c + 3.0 * k, 5.0);
-    float back = m < 1.5 ? 0.0 : m < 3.5 ? 1.0 : 2.0;
-    float on = m > 2.5 ? 0.0 : m > 0.5 ? 1.0 : 2.0;
-    return vec4(c - back, c + on, k, 0.0);
-  }`;
 
 /** The inlay: its rings' radii, and the spokes between them. */
 export const INLAY = {

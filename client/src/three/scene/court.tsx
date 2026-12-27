@@ -8,7 +8,6 @@ import { shadeUniforms } from './mask';
 import { COURT } from './palette';
 import { TOWER_MIRROR, towerLight } from './towerLight';
 import {
-  COURT_SLABS,
   COURT_SPAN,
   INLAY,
   KNIGHT_WAYS,
@@ -24,15 +23,13 @@ import {
 // as bright as the colossal board's), cool and colourless, and sinks into
 // the tower's shade like the rest of the garden.
 //
-// - The stone: the plain round the tower is paved in large polished slabs,
-//   staggered, seen only as a change of sheen from slab to slab (each is
-//   laid a hair off level, so it catches the horizon's mist a little more or
-//   less), never as a seam line.
-// - The wet: a film of water lies on the stone, deeper here and there (damp
-//   patches that mirror sharply, the rest satin), its surface rippled; it
-//   gives back the tower hanging over it (towerLight.ts's mirror), broken up
-//   by the ripples and stepped from slab to slab by their tilt, and holds a
-//   pool of the tower's own colours round its foot.
+// - The stone: the plain is paved as a palace court is, out to the colossal
+//   board's frame (courtPaving.ts: square slabs, their corners cut round a
+//   small dark diamond).
+// - The wet: a film of water lies on the stone, deeper in its hollows, none
+//   in the joints; it gives back the tower hanging over it (towerLight.ts's
+//   mirror), broken up by the slabs' lean, their worn faces and the joints
+//   between them, and holds a pool of the tower's own colours round its foot.
 // - The inlay: two rings of light in the stone round the tower, each whole,
 //   and spokes running from ring to ring pointing not to the compass but the
 //   eight ways a knight jumps.
@@ -44,21 +41,13 @@ import {
 
 /** Brightness of each part (linear light, times its colour). */
 const LIGHT = {
-  /** A slab's own polish, from slab to slab. */
-  tone: 0.0022,
-  /** The horizon's mist caught in a slab toward grazing. */
+  /** The horizon's mist caught in a stepping stone toward grazing. */
   sky: 0.008,
-  /** The tower's light on the stone round its foot. */
-  pool: 0.0065,
   inlay: 0.0105,
   stone: 0.0022,
   kerb: 0.006,
 };
-/** How far out the tower's light on the stone reaches (its 1/e radius). */
-const POOL_RADIUS = 10;
-/** How far a slab is laid off level (radians, at most half each way). */
-const TILT = 0.08;
-/** The court's stone and inlay reach this far: the colossal board has come back. */
+/** The court's inlay and its picture of the tower reach this far: the colossal board has come back. */
 export const COURT_REACH = COURT_SPAN.outer[1];
 
 const [wayX, wayZ] = KNIGHT_WAYS[0];
@@ -67,88 +56,55 @@ const f = (n: number) => n.toFixed(4);
 
 /** The uniforms COURT_GLSL needs. */
 export const courtUniforms = () => ({
-  uSheen: { value: new Color(COURT.sheen) },
   uInlay: { value: new Color(COURT.inlay) },
   uLevelLight: towerLight,
 });
 
 /** The wet stone (courtWet): how it gives back the tower. */
 const WET = {
-  /** Its slope where it is damp, and where it is only satin (radians). */
-  rough: [0.02, 0.065],
-  /** How far the ripples tip it, and the slabs (radians). */
-  ripple: 0.012,
-  tilt: 0.02,
-  /** Its reflectance looking straight down (water on polished stone: well over water's 0.02, so the mirror shows from above). */
-  f0: 0.085,
+  /** Its slope where it is wettest, and where it is only satin (radians). */
+  rough: [0.022, 0.085],
+  /** How much of the paving's own slope tips the mirror. */
+  relief: 0.55,
+  /** Its reflectance looking straight down (over water's 0.02, so the mirror shows from above). */
+  f0: 0.042,
+  /** ...and how fast that grows toward grazing. */
+  grazing: 0.6,
   /** How much of the mirror is left where the tower's shade is full. */
   behind: 0.07,
 } as const;
 
 /**
- * GLSL (after COURT_GLSL): `vec3 courtWet(vec2 p, float r, vec3 view, float
- * lit)`, the tower given back by the wet stone at p (in the world, unlike
- * courtLight's: the tower does not turn with the garden), with `lit` 1 less
- * the tower's shade.
+ * GLSL: `vec3 courtWet(vec2 p, float r, vec3 view, vec2 slope, float gloss,
+ * float lit)`, the tower given back by the wet stone at p (in the world,
+ * unlike courtLight's: the tower does not turn with the garden), its slope
+ * and gloss the paving's there (courtPaving.ts), with `lit` 1 less the
+ * tower's shade.
  */
 export const COURT_WET_GLSL = /* glsl */ `
   ${TOWER_MIRROR}
-  // Smooth noise and its slope: (d/dx, d/dy, value)
-  vec3 wetNoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = p - i;
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    vec2 du = 6.0 * f * (1.0 - f);
-    float a = hash12(i);
-    float b = hash12(i + vec2(1.0, 0.0));
-    float c = hash12(i + vec2(0.0, 1.0));
-    float d = hash12(i + vec2(1.0, 1.0));
-    float k = a - b - c + d;
-    return vec3(du * (vec2(b - a, c - a) + k * u.yx), a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y);
-  }
-  vec3 courtWet(vec2 p, float r, vec3 view, float lit) {
-    float away = distance(vWorld, cameraPosition);
-    // Damp patches, broad and soft: 1 where the water stands
-    float damp = smoothstep(0.34, 0.7, wetNoise(p * 0.21 + 5.3).z * 0.7 + wetNoise(p * 0.63).z * 0.3);
-    float rough = mix(${f(WET.rough[1])}, ${f(WET.rough[0])}, damp);
-    // The slab's own tilt, then two ripples across each other; the finer
-    // one melts into roughness where a pixel spans it
-    vec2 slope = (hash22(slabOf(p).xz) - 0.5) * ${f(WET.tilt * 2)} * (1.0 - 0.6 * damp);
-    float fine = 1.0 - smoothstep(18.0, 60.0, away);
-    slope += (wetNoise(mat2(0.8, 0.6, -0.6, 0.8) * p * 0.9).xy
-      + wetNoise(mat2(0.5, -0.866, 0.866, 0.5) * p * 2.3).xy * 0.5 * fine)
-      * ${f(WET.ripple)} * mix(1.0, 0.45, damp);
-    vec3 rd = reflect(view, normalize(vec3(-slope.x, 1.0, -slope.y)));
+  vec3 courtWet(vec2 p, float r, vec3 view, vec2 slope, float gloss, float lit) {
+    float rough = mix(${f(WET.rough[1])}, ${f(WET.rough[0])}, gloss);
+    vec3 rd = reflect(view, normalize(vec3(-slope.x * ${f(WET.relief)}, 1.0, -slope.y * ${f(WET.relief)})));
     float graze = 1.0 - abs(view.y);
     float g2 = graze * graze;
-    float fresnel = ${f(WET.f0)} + ${f(1 - WET.f0)} * g2 * g2 * graze;
+    float fresnel = ${f(WET.f0)} + ${f(WET.grazing)} * g2 * g2 * graze;
     float near = 1.0 - smoothstep(${f(COURT_SPAN.outer[0])}, ${f(COURT_SPAN.outer[1])}, r);
-    return towerMirror(p, rd, rough) * fresnel * near * mix(${f(WET.behind)}, 1.0, lit);
+    // None of it in the joints, and the most where the stone is wettest
+    return towerMirror(p, rd, rough) * fresnel * near * gloss * 1.35 * mix(${f(WET.behind)}, 1.0, lit);
   }`;
 
 /**
- * The stone and the inlay, as GLSL for the ground's own shader (stage.tsx),
- * which draws the court's disc of the plain with them (the court is light
- * added onto the stone, so it is added there, in the display's values, as
- * blending would add it). It declares `vec3 courtLight(vec2 p, float r,
- * vec3 view)`, the court's light at a point of the plain (p in the garden's
- * frame before it turns for Black, r its distance from the centre, view the
- * eye's ray), before the tower's shade and the lobby's quiet.
+ * The inlay, as GLSL for the ground's own shader (stage.tsx), which draws
+ * the court's disc of the plain with it (the inlay is light added onto the
+ * stone, so it is added there, in the display's values, as blending would
+ * add it). It declares `vec3 courtLight(vec2 p, float r)`, the
+ * inlay's light at a point of the plain (p in the garden's frame before it
+ * turns for Black, r its distance from the centre), before the tower's shade
+ * and the lobby's quiet.
  */
 export const COURT_GLSL = /* glsl */ `
-  uniform vec3 uSheen;
   uniform vec3 uInlay;
-  ${COURT_SLABS}
-  float hash12(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
-  }
-  vec2 hash22(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.xx + p3.yz) * p3.zy);
-  }
   // A hairline of half-width hw about d = 0, coverage-correct: never
   // thinner than about a pixel, dimmer instead
   float courtHair(float d, float hw) {
@@ -156,31 +112,9 @@ export const COURT_GLSL = /* glsl */ `
     float draw = max(hw, fw * 0.6);
     return clamp((draw - abs(d)) / fw + 0.5, 0.0, 1.0) * (hw / draw);
   }
-  vec3 courtLight(vec2 p, float r, vec3 view) {
-    // The court: from round the tower's foot out to where the colossal
-    // board has come back
-    float span = smoothstep(${f(COURT_SPAN.inner[0])}, ${f(COURT_SPAN.inner[1])}, r)
-      * (1.0 - smoothstep(${f(COURT_SPAN.outer[0])}, ${f(COURT_SPAN.outer[1])}, r));
+  vec3 courtLight(vec2 p, float r) {
     float far = 1.0 - smoothstep(30.0, 60.0, distance(vWorld, cameraPosition));
     vec3 col = vec3(0.0);
-    {
-      vec4 s = slabOf(p);
-      vec2 id = s.xz;
-      vec2 h = hash22(id) - 0.5;
-      // Each slab laid a hair off level: it gives back the horizon's mist
-      // a little more or less than its neighbours
-      vec3 n = normalize(vec3(h.x * ${f(TILT)}, 1.0, h.y * ${f(TILT)}));
-      vec3 rd = reflect(view, n);
-      float sky = exp(-pow(rd.y / 0.32, 2.0));
-      float tone = hash12(id + 7.31);
-      float sheen = tone * ${f(LIGHT.tone)} + sky * ${f(LIGHT.sky)} * (0.5 + tone);
-      col += uSheen * sheen * span;
-      // The tower's glass lights the stone under it a little, falling off
-      // softly outward (seen only past the shade's edge), each slab giving
-      // it back by its own polish
-      float pool = exp(-r * r / ${f(POOL_RADIUS * POOL_RADIUS)});
-      col += uSheen * pool * ${f(LIGHT.pool)} * (0.55 + 0.9 * tone);
-    }
     {
       // Folded into one eighth of the turn, where the only spoke is (2, 1)
       vec2 o = abs(p);

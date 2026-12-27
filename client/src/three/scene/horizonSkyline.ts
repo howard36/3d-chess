@@ -108,6 +108,13 @@ export const RANGES: readonly Range[] = [
   },
 ];
 
+/**
+ * The hills dip under the moon, so it stands clear of them from either
+ * seat's opening view: where from the line of sight (degrees; the moon does
+ * not turn with the seat, skyColor.ts's MOON), how wide, and how far down.
+ */
+const DIP = { from: 15, half: 7, share: 0.86 } as const;
+
 /** A rectangle round a stroke from a to b, `w` either side. */
 const strokeOf = ([ax, ay]: P2, [bx, by]: P2, w: number): P2[] => {
   const len = Math.hypot(bx - ax, by - ay) || 1;
@@ -333,7 +340,12 @@ const ridge = (range: Range) => {
     for (const { k, amp, phase } of waves) h += amp * Math.sin(k * az + phase);
     // Rounded tops and sharper saddles, as worn hills have
     const u = h / norm;
-    return Math.max(range.base + range.roll * (u - 0.25 * u * u), 0.4);
+    let dip = 1;
+    for (const look of [WHITE_LOOK, BLACK_LOOK]) {
+      const d = turn((look + DIP.from) * DEG, az) / (DIP.half * DEG);
+      dip -= DIP.share * Math.exp(-d * d);
+    }
+    return Math.max((range.base + range.roll * (u - 0.25 * u * u)) * dip, 0.4);
   };
 };
 

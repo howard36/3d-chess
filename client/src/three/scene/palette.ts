@@ -124,14 +124,15 @@ export const COURT = {
 /** The horizon and far ground, and its rare events (horizon.tsx). */
 export const HORIZON = {
   /**
-   * The far hills' shadow: what a silhouette multiplies the night behind it
-   * by, near range and far (the far one paler, with the air between).
+   * The far hills' own dark, near range and far (the far one paler, with the
+   * air between), and the ruined arcade's (horizonRuins.ts).
    */
-  hillNear: '#646975',
-  hillFar: '#7b818d',
-  /** The far tower's stone, darker than the hills in front of which it stands. */
-  tower: '#60656f',
-  /** Its one lit window: a minute pale amber, the only warm light in the world. */
+  hillNear: '#0b111d',
+  hillFar: '#121a2b',
+  ruin: '#0a0f1b',
+  /** The moonlight along a ridge and on the ruins' faces turned to it. */
+  moonlit: '#8fa9dc',
+  /** The ruins' one lit window: a minute pale amber, the only warm light in the world. */
   window: '#ffd8a3',
   /** The far plain's mist banks. */
   mist: '#7d8aa6',

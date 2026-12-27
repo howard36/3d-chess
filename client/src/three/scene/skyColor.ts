@@ -20,12 +20,12 @@ const DEG = Math.PI / 180;
 /**
  * Where the moon stands (degrees): low over the far hills, left of the
  * tower in white's opening view (WHITE_LOOK, horizonSkyline.ts) and the same
- * in Black's, as the sky does not turn. Its glow backs the far rook's tower.
+ * in Black's, as the sky does not turn. Its glow backs the ruined arcade, and the hills dip under it (horizonSkyline.ts).
  */
-export const MOON = { azimuth: 213, elevation: 3.5 } as const;
+export const MOON = { azimuth: 211, elevation: 0.95 } as const;
 
 /** The moon's own disc: its radius (degrees), and how soft its edge is (a share of it). */
-const DISC = { radius: 1.05, soft: 0.07 } as const;
+const DISC = { radius: 1.2, soft: 0.07 } as const;
 
 /** The unit vector toward the moon. */
 export const moonDirection = (): [number, number, number] => {
@@ -41,8 +41,10 @@ const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(6)).join('
  * toward a direction: a wide glow and a small brighter heart. Rational falls
  * (1 - cos, no power or exponential), so it has no edge at any distance.
  */
+const MOON_DIR = `
+  #define MOON_DIR ${vec3(moonDirection())}`;
 export const MOON_GLOW = /* glsl */ `
-  #define MOON_DIR ${vec3(moonDirection())}
+  ${MOON_DIR}
   float moonGlow(vec3 d) {
     float away = 1.0 - dot(d, MOON_DIR);
     float wide = 1.0 / (1.0 + away * 34.0);
@@ -53,19 +55,40 @@ export const MOON_GLOW = /* glsl */ `
 const [MOON_X, , MOON_Z] = moonDirection();
 const ACROSS = Math.hypot(MOON_X, MOON_Z);
 
+/** GLSL: the way to the moon across the plain, a unit vec2 (x, z). */
+export const MOON_WAY = `
+  #define MOON_WAY vec2(${(MOON_X / ACROSS).toFixed(6)}, ${(MOON_Z / ACROSS).toFixed(6)})`;
+
 /**
  * GLSL: `float moonPath(vec3 view)`, the moon's light lying on the wet plain
  * along the eye's ray: a long path toward it, narrow across and drawn out
  * along the view, fading where the eye looks steeply down.
  */
 export const MOON_PATH = /* glsl */ `
-  #define MOON_WAY vec2(${(MOON_X / ACROSS).toFixed(6)}, ${(MOON_Z / ACROSS).toFixed(6)})
+  ${MOON_WAY}
   float moonPath(vec3 view) {
     float away = 1.0 - dot(view.xz, MOON_WAY) * inversesqrt(max(dot(view.xz, view.xz), 0.00001));
     float down = max(-view.y, 0.0);
     // Wider the nearer, as the ripples spread it
     float across = 1.0 / (1.0 + away * 1500.0 / (1.0 + down * 14.0));
     return across * across * exp(-down * 4.6);
+  }`;
+
+/**
+ * GLSL: `float moonGlint(vec3 view, vec2 slope, float gloss)`, the moon
+ * caught by the wet stone where it slopes by `slope` (x, z): a broad sheen
+ * on its rough face, the brighter the nearer the eye's ray bounces to the
+ * moon, and a tight glint on what is wet or worn round toward it.
+ */
+export const MOON_GLINT = /* glsl */ `
+  ${MOON_DIR}
+  float moonGlint(vec3 view, vec2 slope, float gloss) {
+    vec3 n = vec3(-slope.x, 1.0, -slope.y);
+    n *= inversesqrt(dot(n, n));
+    float m = max(1.0 - dot(reflect(view, n), MOON_DIR), 0.0);
+    float broad = 1.0 / (1.0 + m * 9.0);
+    float tight = 1.0 / (1.0 + m * 150.0);
+    return broad * broad * (0.12 + 1.5 * gloss * gloss) + tight * tight * gloss * 3.0;
   }`;
 
 export const SKY_COLOR = /* glsl */ `
@@ -133,6 +156,6 @@ export const SKY_CLOUDS = /* glsl */ `
     float n = cloudNoise(vec2(turn * 14.0, lean * 13.0 + 3.0), 14.0) * 0.62
       + cloudNoise(vec2(turn * 37.0, lean * 34.0 + 11.0), 37.0) * 0.38;
     float veil = smoothstep(0.42, 0.86, n) * span;
-    return (uMist * (0.02 + moonGlow(d) * 0.22) + uAir * 0.012) * veil
-      + vec3(0.55, 0.63, 0.74) * disc * (1.0 - 0.7 * veil);
+    return (uMist * (0.02 + moonGlow(d) * 0.5) + uAir * 0.012) * veil
+      + vec3(0.4, 0.475, 0.59) * disc * (1.0 - 0.7 * veil);
   }`;

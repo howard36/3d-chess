@@ -920,11 +920,14 @@ few lights: the studio the pieces stand in, the levels' own colours, and the moo
   alone). Under each piece lie its
   contact shade, the light of its foot's band and its mirror image by Fresnel, all placed
   from the piece's own matrix, so they follow it lifted, gliding or falling.
-- **The garden** (`scene/towerLight.ts`, `scene/court.tsx`, `scene/skyColor.ts`,
-  `scene/sculptureBodies.tsx`): the wet stone mirrors the five levels, rippled and drawn up
-  toward the tower's foot (a true image would hang below the window at the opening view);
-  haze, thin cloud and the moon's glow give the far ground its depth; and each giant is a
-  body of black glass inside its neon.
+- **The garden** (`scene/towerLight.ts`, `scene/court.tsx`, `scene/courtPaving.ts`,
+  `scene/skyColor.ts`, `scene/horizonRuins.ts`, `scene/sculptureBodies.tsx`): a palace
+  court's paving, wet, mirrors the five levels, broken up by its slabs and joints and drawn
+  up toward the tower's foot (a true image would hang below the window at the opening view);
+  a low moon stands at the left of either seat's opening view, over a ruined arcade and
+  broken banks of mist, and lights the edges that face it; a low haze behind the top level
+  sets the pieces there off from the night; and each giant is a body of black glass inside
+  its neon.
 
 ### The post pipeline
 
@@ -981,7 +984,7 @@ the lobby's dimming (`gardenDetail.ts`):
   (`skyChart.ts`, placed by `skyPlace.ts`, two programs for all of it in `skyShaders.ts`).
   Two asterisms have no lines: the tower's echo (five stars climbing in the levels' colours)
   and the eight queens as a faint board of dots with the queens' squares left dark.
-- **The colossal board** (`boardGround.ts`, `boardDetail.tsx`, `boardFallen.ts`): a framed
+- **The colossal board** (`boardGround.ts`, `boardDetail.tsx`): a framed
   board of faint light, its dark squares given an even polish, and the twelve sculptures in
   white neon tube. Every stroke is a capsule drawn per pixel (`neonStrokes.ts`), so a line is
   one even tube however it bends: no spurs, no breaks. Turned pieces show their outline to
@@ -990,19 +993,28 @@ the lobby's dimming (`gardenDetail.ts`):
   knights, outlined by their real silhouette from wherever the camera is
   (`sculptureStrokes.ts`, `knightSilhouette.ts`), so nothing mirrors as the view turns.
   Each sculpture lights the stone round its foot with a broad, even disc lying on the ground
-  (`sculptureGlow.tsx`); past the board's edge lie a few fallen giants. A figure the camera
+  (`sculptureGlow.tsx`). A figure the camera
   has passed and stands behind is not drawn: it is shown or hidden whole, and changes only
   on a frame when none of it is on screen (`gardenSides.ts`, through `gardenWhole`).
-- **The court** (`court.tsx`, `courtLayout.ts`): the near ground round the tower's foot,
-  the quietest part: polished slabs seen only as a change of sheen, two whole rings of
-  light with spokes pointing the knight's eight ways, and stepping stones a knight's jump
-  apart.
-- **The horizon** (`horizon.tsx`, `horizonGround.ts`, `horizonSkyline.ts`): the plain is a
-  disc nearly as wide as the sky, thickening into the sky's own colour, so it meets the
-  night at a level horizon with no edge; two ranges of hills, a few crags among them a chess
-  piece's silhouette; mist and a few far lights; on White's side a far rook's tower with one warm window lit
-  (dark once a game is won), and on Black's another game's tower, five plates of light in
-  the levels' colours, square from the side.
+- **The paving** (`courtPaving.ts`): the board out to its frame is laid as a palace court
+  is, square slabs with their corners cut round a small dark diamond, four slabs to a square
+  of the board. One tile of it (slope, tone and gloss) is worked out once as a texture and
+  read once a pixel, so its mipmaps fade it into plain wet stone with distance, with no
+  shimmer, and it costs less than working a slab out in the shader did. Past the frame the
+  plain is still water.
+- **The court** (`court.tsx`, `courtLayout.ts`): the near ground round the tower's foot: two
+  whole rings of light with spokes pointing the knight's eight ways, and stepping stones a
+  knight's jump apart.
+- **The horizon** (`horizon.tsx`, `horizonGround.ts`, `horizonSkyline.ts`,
+  `horizonRuins.ts`): the plain is a disc nearly as wide as the sky, thickening into the
+  sky's own colour, so it meets the night at a level horizon with no edge; between the
+  giants and the hills stands a ruined arcade, a length to either side of the tower from
+  each seat's opening view and none behind it, with a square tower whose one warm window
+  goes dark once a game is won; banks of mist lie in front of it and behind it, broken into
+  billows, so they slide over one another as the view turns; then two ranges of hills, moonlit
+  along their ridges and dipping under the moon, a few crags among them a chess piece's
+  silhouette; a few far lights; and on Black's side another game's tower, five plates of
+  light in the levels' colours, square from the side.
 
 Rare events (`shootingStar.tsx`, `skyEvents.tsx`: a constellation tracing itself, a
 satellite, paired meteors; `horizonEvents.tsx`: a lighthouse's sweep) never wake the

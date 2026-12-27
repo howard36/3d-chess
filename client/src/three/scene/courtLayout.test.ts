@@ -3,19 +3,9 @@ import { hexToOklch } from './colors';
 import { TOWER_SHADE } from './mask';
 import { COURT, LEVEL_COLORS, PALETTE } from './palette';
 import { squareCentre } from './stage';
-import {
-  COURT_SPAN,
-  INLAY,
-  jointBefore,
-  KNIGHT_WAYS,
-  SHADE_AT_VERTEX,
-  SLAB,
-  STONE_HALF,
-  STONES,
-} from './courtLayout';
+import { COURT_SPAN, INLAY, KNIGHT_WAYS, SHADE_AT_VERTEX, STONE_HALF, STONES } from './courtLayout';
 
-// The court's plan (court.tsx): its paving, its inlay and its stepping
-// stones, and the colours it keeps to under the tower.
+// The court's plan (court.tsx): its inlay and its stepping stones, and the colours it keeps to under the tower.
 
 describe("the tower's shade at a vertex", () => {
   it("is mask.ts's own shade, from the vertex's place on screen, not the pixel's", () => {
@@ -26,23 +16,6 @@ describe("the tower's shade at a vertex", () => {
     // The rest of the function as mask.ts has it
     const body = (s: string) => s.slice(s.indexOf('// Signed distance'), s.indexOf('return 1.0'));
     expect(body(SHADE_AT_VERTEX)).toBe(body(TOWER_SHADE));
-  });
-});
-
-describe('the paving', () => {
-  it('cuts every row into slabs of two or three cells, staggered row to row', () => {
-    for (let k = -10; k <= 10; k++) {
-      const joints = Array.from({ length: 60 }, (_, i) => i - 30).filter((c) => jointBefore(c, k));
-      for (let i = 1; i < joints.length; i++) {
-        // The shader looks at most four cells each way for a joint
-        expect(joints[i] - joints[i - 1]).toBeGreaterThanOrEqual(2);
-        expect(joints[i] - joints[i - 1]).toBeLessThanOrEqual(3);
-      }
-      // A row's joints never all line up with the next row's
-      const next = joints.filter((c) => jointBefore(c, k + 1));
-      expect(next.length).toBeLessThan(joints.length);
-    }
-    expect(SLAB.row).toBeGreaterThan(SLAB.cell);
   });
 });
 
