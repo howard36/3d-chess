@@ -36,13 +36,13 @@ export const PALETTE = {
   mist: '#7388b4',
 
   // The armies (pieces.tsx)
-  porcelain: '#f6eee0',
-  porcelainBase: '#e4d8c4',
+  porcelain: '#fbefd9',
+  porcelainBase: '#ecdec4',
   /** Porcelain's metal (its collars, and the parts that name a piece): gold. */
   porcelainAccent: '#f4bf60',
   /** Charcoal: black marble, drawn by what its polish reflects. */
-  jet: '#0f1219',
-  jetBase: '#0a0c12',
+  jet: '#1b202b',
+  jetBase: '#141821',
   /** ...and what its image in the glass is drawn with (standing.tsx). */
   charcoal: '#262c39',
   /** Charcoal's metal, the same parts: a bright cool silver. */

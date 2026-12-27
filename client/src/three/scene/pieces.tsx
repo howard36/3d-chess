@@ -173,6 +173,8 @@ const glazeFragment = /* glsl */ `
   uniform vec3 uCheckColor;
   uniform vec3 uBurn;
   uniform float uKey;
+  uniform float uClose;
+  uniform float uFall;
   uniform float uAmbient;
   uniform float uKick;
   uniform float uRough;
@@ -299,7 +301,11 @@ const glazeFragment = /* glsl */ `
     float texel = sqrt(max(min(dot(px, px), dot(py, py)), 0.0)) / length(modelViewMatrix[1].xyz);
     float far = smoothstep(0.004, 0.015, texel);
     float relief = 1.0 + uRelief * (1.0 - 0.6 * far) * clamp(curve * 0.012, -0.7, 0.7);
-    float spread = min(0.25 * (dot(nx, nx) + dot(ny, ny)), 0.04);
+    // (a pearl or a lock of the mane a pixel across, many turns in one, is
+    // fine: its highlights spread widest, and its edge light goes soft)
+    float turn = 0.16 * (dot(nx, nx) + dot(ny, ny));
+    float spread = min(turn, 0.09);
+    float fine = smoothstep(0.04, 0.3, turn);
 
     // The stone under the polish (glazeDetail.ts): a face never quite flat,
     // here a little rougher and there a little smoother, and its veins
@@ -308,7 +314,7 @@ const glazeFragment = /* glsl */ `
     vec2 slope = (stone.rg - 0.5) * GRAIN_BUMP * (1.0 - far);
     vec3 tilt = mat3(modelViewMatrix) * (GRAIN_U * slope.x + GRAIN_V * slope.y);
     vec3 m = normalize(n - (tilt - n * dot(n, tilt)));
-    float vein = accent || well ? 0.0 : stone.a * uVeins * (1.0 - 0.9 * far);
+    float vein = accent || well ? 0.0 : stone.a * uVeins * (1.0 - 0.45 * far);
     // A touch deeper toward the foot
     vec3 albedo = accent ? uAccent : well ? uWell : mix(uBase, uColor, smoothstep(0.02, 0.42, y));
     albedo = mix(albedo, uVein, vein);
@@ -316,7 +322,7 @@ const glazeFragment = /* glsl */ `
     float worn = (stone.b - 0.5) * (1.0 - far);
     float rough = clamp((accent ? uAccentRough : uRough) + worn * GRAIN_ROUGH, 0.05, 1.0);
 
-    rough = mix(rough, accent ? 0.3 : 0.42, far);
+    rough = mix(rough, accent ? 0.22 : 0.42, far);
 
     // The matt light: the studio's whole, and its key again for form, the
     // light carried a little way round into the shade as stone lets it
@@ -328,7 +334,8 @@ const glazeFragment = /* glsl */ `
     vec3 gathered = studioIrradiance(m);
     // Under the pointer the key turns up on it
     vec3 light = gathered * uAmbient * ao
-      + vec3(1.0, 0.985, 0.955) * lit * uKey * (1.0 + 0.32 * uHover + 0.2 * far) * mix(1.0, ao, 0.6);
+      + vec3(1.0, 0.985, 0.955) * lit * mix(vec3(1.0), lit, uFall)
+        * uKey * (mix(uClose, 1.0, far) + 0.32 * uHover) * mix(1.0, ao, 0.6);
     // Held, the column lights its lower body faintly from below
     float low = 1.0 - smoothstep(0.0, 0.55, h);
     float under = 0.5 + 0.5 * clamp(0.35 - upward, 0.0, 1.0);
@@ -360,14 +367,14 @@ const glazeFragment = /* glsl */ `
     // and its level faces, which would mirror the sky, go dark
     float deep = uDeep * (1.0 + 2.0 * far);
     vec3 seenWide = deepen(studioLight(r, wide), deep * (1.0 - metal))
-      + metal * mix(0.16 * gathered + 0.08 * lit, 0.3 * gathered + 0.6 * uShine * lit, far) + floorLight;
+      + metal * (0.16 * gathered + mix(0.08, uShine * lit.g, far) * lit) + floorLight;
     vec3 base = seenWide * (f0 * ab.x + ab.y) * (1.0 - 0.7 * far * (1.0 - metal));
     float edgeOn = 1.0 - facing;
     float schlick = edgeOn * edgeOn;
     schlick *= schlick * edgeOn;
     float fc = 0.04 * uCoat + (1.0 - 0.04 * uCoat) * schlick;
     float polish = max(COAT_ROUGH + worn * 0.18, 0.05);
-    polish = mix(polish, 0.23, far);
+    polish = mix(polish, 0.16, far);
     polish *= polish;
     float glossy = sqrt(sqrt(polish * polish + spread));
     vec3 coat = deepen(studioLight(reflect(-v, normalize(n + m)), glossy), deep) + floorLight;
@@ -386,9 +393,9 @@ const glazeFragment = /* glsl */ `
     float top = max(upward, 0.0) * head;
     float back = dot(vec3(abs(n.x), n.yz), KICK)
       + 0.62 * top * edgeOn + 0.1 * far * head * step(0.56, uTop);
-    float rim = smoothstep(0.42 - 0.05 * far, 0.92 - 0.22 * far, back) * (0.85 + 0.15 * n.x);
+    float rim = smoothstep(0.42 + 0.02 * far, 0.92 - 0.16 * far, back) * (0.85 + 0.15 * n.x);
     rim *= uKick * (1.0 + 0.3 * far) * (1.0 + uFocusEdge * uFocus) * mix(ao, 1.0, 0.6) * fromAbove
-      * mix(0.3, 1.0, smoothstep(0.0, 3.0, max(curve, 5.0 * top)));
+      * mix(0.3, 1.0, smoothstep(0.0, 3.0, max(curve, 5.0 * top))) * (1.0 - 0.5 * fine);
     col += mix(uMoon, uCheckColor * 2.2, uCheck) * rim * (1.0 + 0.9 * uCheck);
     // Where the stone meets the band, a dark line
     col *= mix(0.3, 1.0, smoothstep(0.0, 0.02, y - FOOT));
@@ -396,11 +403,11 @@ const glazeFragment = /* glsl */ `
     // Hot along its middle, falling away to its lower and upper edge, dimmer
     // as it turns from the viewer; the ledge over it lies in the stone's shade
     if (band) {
-      float across = (y / FOOT - 0.46) / 0.3;
+      float across = (y / FOOT - 0.46) / 0.25;
       float core = exp2(-across * across * 1.6) * (1.0 - smoothstep(0.3, 0.8, vUp));
       // (a few pixels tall, one even line)
-      core = mix(core, 0.62, 0.8 * far) * (0.45 + 0.55 * facing);
-      col = uBand * (0.16 + (1.55 + 0.3 * uHover + 0.25 * uHold) * core) + 0.3 * core * core * core;
+      core = mix(core, 0.52, 0.7 * far) * (0.45 + 0.55 * facing);
+      col = uBand * (0.12 + (1.2 + 0.3 * uHover + 0.25 * uHold) * core) + 0.2 * core * core * core;
     }
     // On another level than the one pointed at: a light haze, a share of its
     // contrast against the night taken and a little of its colour, alike for
@@ -439,7 +446,11 @@ interface Glaze {
   /** Its marble's veins, and how much of their colour shows. */
   vein: string;
   veins: number;
+  /** The key on the stone itself, at the size it is played at; and what share of it close up. */
   key: number;
+  close: number;
+  /** How steeply its light falls away from the key: 0 as on chalk, 1 as its square. */
+  fall: number;
   ambient: number;
   /** How far round into the shade each colour of the key is carried (stone lets a little light through). */
   wrap: [number, number, number];
@@ -479,17 +490,19 @@ const GLAZE: Record<PieceColor, Glaze> = {
     well: PALETTE.porcelainWell,
     vein: PALETTE.porcelainVein,
     veins: 0.78,
-    key: 1.35,
+    key: 1.65,
+    close: 0.82,
+    fall: 0.35,
     ambient: 0.045,
     wrap: [0.05, 0.05, 0.06],
     kick: 0.25,
     rough: 0.36,
     spec: 0.035,
-    coat: 2.6,
+    coat: 3.6,
     deep: 0.6,
     accentRough: 0.2,
     metal: 0.9,
-    shine: 1.6,
+    shine: 2.6,
     glow: 1.0,
     sheen: 0,
     occlusion: 0.7,
@@ -503,7 +516,9 @@ const GLAZE: Record<PieceColor, Glaze> = {
     well: PALETTE.charcoalWell,
     vein: PALETTE.charcoalVein,
     veins: 0.6,
-    key: 1.5,
+    key: 3.9,
+    close: 0.45,
+    fall: 0.85,
     ambient: 0.2,
     wrap: [0.1, 0.1, 0.12],
     kick: 0.95,
@@ -513,7 +528,7 @@ const GLAZE: Record<PieceColor, Glaze> = {
     deep: 1.0,
     accentRough: 0.22,
     metal: 0.85,
-    shine: 1.1,
+    shine: 1.4,
     glow: 3,
     sheen: 0.2,
     occlusion: 0.85,
@@ -595,6 +610,8 @@ export const bodyMaterial = (
       uGrain: { value: grainMap() },
       uGrainAt: { value: GRAIN_AT[type] },
       uKey: { value: g.key },
+      uClose: { value: g.close },
+      uFall: { value: g.fall },
       uAmbient: { value: g.ambient },
       uWrap: { value: new Vector3(...g.wrap) },
       uKick: { value: g.kick },
