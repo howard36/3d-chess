@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Browser } from '@playwright/test';
+import { clickSquare } from './helpers/board';
 import { startGame } from './helpers/game';
 
 // A frame at rest redraws only what changed (three/scene/damage.ts, drawn in
@@ -167,8 +168,34 @@ const check = async (
       }
     };
   });
-  // A quiet move, the reply, then a capture and its recapture
-  await game.playAll(['Ad2-Ac3', 'Eb5-Ec3', 'Ab2-Ba3', 'Ed5-Ce5']);
+  // Each step is drawn before the next is played: on a loaded machine the four
+  // moves can all be over before the page draws a frame, their changes then one
+  // frame of one rect. First a pick, whose destinations lie over three levels:
+  // a frame of several passes.
+  await clickSquare(page, 'Ab1', 'white');
+  await page.waitForFunction(
+    () =>
+      (window as unknown as { __damageCheck: { multiPass: number } }).__damageCheck.multiPass > 0,
+    null,
+    { timeout: 60000 },
+  );
+  // Then a quiet move, the reply, a capture and its recapture
+  const framesDrawn = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __damageCheck: { shares: number[] } }).__damageCheck.shares.length,
+    );
+  for (const move of ['Ad2-Ac3', 'Eb5-Ec3', 'Ab2-Ba3', 'Ed5-Ce5']) {
+    const before = await framesDrawn();
+    await game.playAll([move]);
+    await page.waitForFunction(
+      (n) =>
+        (window as unknown as { __damageCheck: { shares: number[] } }).__damageCheck.shares.length >
+        n,
+      before,
+      { timeout: 60000 },
+    );
+  }
   await page.waitForTimeout(1500);
   // On a loaded machine the game is over in fewer frames: the last move's
   // shimmer, travelling at rest, gives the frames still to compare
