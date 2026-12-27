@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { AdditiveBlending, Color, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three';
+import { Color, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three';
 import { PieceType } from '../../engine/pieces';
 import { prefersReducedMotion } from '../motion';
 import { FOOT_HEIGHT, pieceTop } from '../pieces';
@@ -13,12 +13,13 @@ import { bakedSet, preloadBakedSet, wholePiece } from './occlusion';
 import { LEVEL_COLORS, PALETTE } from './palette';
 import { smooth, toward } from './ease';
 import { LEVEL_FOCUS_MS } from './focus';
-import { overlayMaterial } from './overlay';
+import { ADDED, overlayMaterial } from './overlay';
 import { SelectionLight, selectState, stepSelection } from './selection';
 import { useIntro } from '../intro/clock';
 import { introDone, pieceForm, pieceRing } from '../intro/timeline';
 import { useRetireOnUnmount } from './programs';
 import { OnGlass } from './standing';
+import { THROUGH_GLASS } from './grounding';
 import { STUDIO_GLSL, studioMap } from './environment';
 import { GRAIN_TILE, grainMap } from './glazeDetail';
 
@@ -154,6 +155,8 @@ const glazeStone = /* glsl */ `
   #define FOOT ${FOOT_HEIGHT.toFixed(3)}
   #define GRAIN_ROUGH 0.4
   #define COAT_ROUGH 0.12
+  // The share of the glass drawn over it that shows on it (grounding.ts)
+  #define THROUGH_GLASS ${THROUGH_GLASS.toFixed(3)}
 `;
 
 const glazeFragment = /* glsl */ `
@@ -425,7 +428,7 @@ const glazeFragment = /* glsl */ `
     col = mix(uBurn, col, burn);
     // (never a pixel that is not a number: the bloom would spread it)
     if (!(dot(col, col) < 1e4)) col = uBase;
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(col, THROUGH_GLASS);
     #include <colorspace_fragment>
   }`;
 
@@ -730,7 +733,7 @@ const FormRing = ({ level, progress }: { level: number; progress: { current: num
   const material = useMemo(
     () =>
       overlayMaterial({
-        blending: AdditiveBlending,
+        ...ADDED,
         uniforms: { uColor: { value: colorAtLevel(level, new Color()) }, uRing: { value: 0 } },
         vertexShader: poolVertex,
         fragmentShader: ringFragment,

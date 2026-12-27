@@ -4,15 +4,22 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  CustomBlending,
   DataTexture,
   DoubleSide,
+  DstAlphaFactor,
   LinearFilter,
   LinearMipmapLinearFilter,
+  Mesh,
   MeshBasicMaterial,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   PlaneGeometry,
   RepeatWrapping,
   ShaderMaterial,
+  ZeroFactor,
 } from 'three';
+import type { WebGLRenderer } from 'three';
 import { GRID_SIZE } from '../layout';
 import { LEVEL_FOCUS_MS, STEP_BACK, useLevelFocus } from './focus';
 import { LAYER } from './layers';
@@ -89,7 +96,28 @@ const grainTexture = () => {
 };
 
 /** How much of a sheet's checker, lines and light each nearer sheet over it holds back. */
-const BEHIND = 0.8;
+const BEHIND = 0.92;
+
+/** The share of its own cover by which a sheet dims what lies behind it. */
+const HELD = 0.45;
+/** The same for its edge: a piece behind it shows through the line of light. */
+const EDGE_HELD = 0.42;
+
+/**
+ * How the sheets and their edges go down: their light by the alpha of what is
+ * under them (1 for the night, THROUGH_GLASS for a piece: grounding.ts), so
+ * the frost of the levels in front veils the night and never a piece. They
+ * leave that alpha as it is, for the next sheet.
+ */
+const OVER = {
+  transparent: true,
+  depthWrite: false,
+  blending: CustomBlending,
+  blendSrc: DstAlphaFactor,
+  blendDst: OneMinusSrcAlphaFactor,
+  blendSrcAlpha: ZeroFactor,
+  blendDstAlpha: OneFactor,
+} as const;
 
 const vertexShader = /* glsl */ `
   uniform float uHalf;
@@ -143,6 +171,7 @@ const fragmentShader = /* glsl */ `
   ${SHEETS_GLSL}
   #define STEP_BACK ${STEP_BACK.toFixed(3)}
   #define BEHIND ${BEHIND.toFixed(3)}
+  #define HELD ${HELD.toFixed(3)}
   ${GRID_LINES}
   ${BUILD_GLSL}
 
@@ -212,7 +241,7 @@ const fragmentShader = /* glsl */ `
     vec2 outward = abs(mid.x) > abs(mid.y) ? vec2(sign(mid.x), 0.0) : vec2(0.0, -sign(mid.y));
     float nearEdge = smoothstep(-0.1, 0.5, dot(outward, vEye.xz / max(length(vEye.xz), 1e-3)));
     float bevel = exp(-pow((rim - 0.05 - 0.012 * nearEdge) / bevelW, 2.0)) * 0.007 / bevelW;
-    float scatter = 0.22 * exp(-rim / 0.045) + (0.25 + 0.6 * nearEdge) * bevel + (0.075 + 0.04 * light) * exp(-rim / 0.24);
+    float scatter = 0.22 * exp(-rim / 0.045) + (0.16 + 0.42 * nearEdge) * bevel + (0.075 + 0.04 * light) * exp(-rim / 0.24);
     scatter *= (1.0 - 0.55 * above) * attended * (1.0 + 0.4 * uFocus) * mix(0.5, 1.0, seen);
     c = over(c, uColor, scatter * inside * flood);
     // Polished: the moon behind the key's shoulder lies across each sheet as
@@ -271,6 +300,9 @@ const fragmentShader = /* glsl */ `
     if (c.a < 0.002) discard;
     gl_FragColor = vec4(c.rgb / c.a, c.a);
     #include <colorspace_fragment>
+    // Laid down by what lies under it (OVER): the light premultiplied, and
+    // what the sheet holds back of it
+    gl_FragColor = vec4(gl_FragColor.rgb * c.a, HELD * c.a);
   }`;
 
 const WHITE = new Color('#ffffff');
@@ -281,7 +313,7 @@ const EDGE = 0.72;
 /** The edge's brightness: the level attended to reaches past full opacity. */
 const EDGE_BRIGHT = 1.1;
 /** How bright the edge's top arris is (linear light, over 1: the bloom gathers round it). */
-const EDGE_HDR = 1.5;
+const EDGE_HDR = 1.22;
 /**
  * The square of light widens outward from the glass's edge, never into the
  * squares, and deepens downward from it into a rim, never rising in front of
@@ -289,7 +321,7 @@ const EDGE_HDR = 1.5;
  */
 const EDGE_WIDTH = 0.0286;
 /** The edge's depth below the glass (labelAnchors.ts's RIM_DEPTH at most). */
-const EDGE_HEIGHT = 0.03;
+const EDGE_HEIGHT = 0.05;
 /** How far the glass runs in under the edge's light: half its width. */
 const FILL = EDGE_WIDTH / 2;
 /** The glass's half-side out to its edge's light. */
@@ -475,6 +507,10 @@ const rimShader = (m: MeshBasicMaterial, top: number, inner: boolean, build: { v
           : 'void main() {',
       )
       .replace(
+        '#include <premultiplied_alpha_fragment>',
+        `gl_FragColor = vec4(gl_FragColor.rgb * gl_FragColor.a, ${EDGE_HELD.toFixed(3)} * gl_FragColor.a);`,
+      )
+      .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         {
@@ -490,7 +526,7 @@ const rimShader = (m: MeshBasicMaterial, top: number, inner: boolean, build: { v
           float core = exp(-pow((t - 0.56) / 0.17, 2.0));
           float lower = exp(-(1.0 - t) / 0.07);
           float corner = exp(-(uRimOuter - min(q.x, q.y)) / 0.22);
-          float body = 0.2 + 0.24 * core + 0.42 * lower;
+          float body = 0.13 + 0.2 * core + 0.36 * lower;
           diffuseColor.rgb *= max(body, ${EDGE_HDR.toFixed(2)} * arris) + 0.35 * corner;
           diffuseColor.a *= 0.86 + 0.14 * max(arris, lower);
         }
@@ -516,6 +552,32 @@ const rimShader = (m: MeshBasicMaterial, top: number, inner: boolean, build: { v
 const smoothBuild = (build: number) =>
   Math.min(Math.max((build - FILL_FROM) / (1 - FILL_FROM), 0), 1);
 
+/**
+ * Drawn after the garden and before the tower, touching no colour: sets the
+ * picture's alpha to 1, whatever the garden's lights added up to, so the
+ * sheets over it lay their light down whole and only the pieces, which write
+ * their own after it, take less (OVER).
+ */
+const sealBackdrop = () => {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
+  const seal = new Mesh(g, new MeshBasicMaterial({ depthTest: false, depthWrite: false }));
+  seal.name = 'backdrop-seal';
+  seal.renderOrder = SEAL;
+  seal.frustumCulled = false;
+  seal.raycast = noRaycast;
+  const clear = new Float32Array([0, 0, 0, 1]);
+  seal.onAfterRender = (renderer: WebGLRenderer) => {
+    const context = renderer.getContext() as WebGL2RenderingContext;
+    context.colorMask(false, false, false, true);
+    context.clearBufferfv(context.COLOR, 0, clear);
+    context.colorMask(true, true, true, true);
+  };
+  return seal;
+};
+/** Right after the garden and all that is made of it (backdropCache.tsx: BACKDROP_END and its blur). */
+const SEAL = -840;
+
 const ALL_LEVELS: readonly number[] = [0, 1, 2, 3, 4];
 
 /**
@@ -539,6 +601,8 @@ export const Levels = ({
   const edge = useMemo(() => rimGeometry(REACH, EDGE_WIDTH, EDGE_HEIGHT), []);
   useEffect(() => () => plane.dispose(), [plane]);
   useEffect(() => () => edge.dispose(), [edge]);
+  const seal = useMemo(sealBackdrop, []);
+  useEffect(() => () => seal.geometry.dispose(), [seal]);
   // How far each level's glass is there (0: none, not drawn or not built yet),
   // which every other's holds back behind (uSheets)
   const [sheets] = useState(() => ({
@@ -555,8 +619,7 @@ export const Levels = ({
         const edgeColor = new Color(LEVEL_EDGE_COLORS[z]);
         return {
           glass: new ShaderMaterial({
-            transparent: true,
-            depthWrite: false,
+            ...OVER,
             side: DoubleSide,
             uniforms: {
               uColor: { value: tint.clone() },
@@ -592,10 +655,9 @@ export const Levels = ({
           // the same: the inner sides skip what lies behind the others
           edge: [false, true].map((inner) => {
             const m = new MeshBasicMaterial({
+              ...OVER,
               color: edgeColor.clone(),
-              transparent: true,
               opacity: EDGE,
-              depthWrite: false,
               toneMapped: false,
               fog: false,
             });
@@ -667,6 +729,7 @@ export const Levels = ({
 
   return (
     <group name="levels">
+      <primitive object={seal} />
       {levels.map((z) => (
         <group key={z} position={[0, FRAME.levelY[z], 0]}>
           <mesh

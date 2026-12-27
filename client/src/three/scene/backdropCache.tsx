@@ -60,7 +60,7 @@ const cacheVertex = /* glsl */ `
 const cacheFragment = /* glsl */ `
   uniform highp sampler2D uCache;
   void main() {
-    gl_FragColor = texelFetch(uCache, ivec2(gl_FragCoord.xy), 0);
+    gl_FragColor = vec4(texelFetch(uCache, ivec2(gl_FragCoord.xy), 0).rgb, 1.0);
   }`;
 
 /** The copy's material: no blending, no depth, no colour conversion. */

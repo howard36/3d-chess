@@ -761,9 +761,10 @@ no depth and are drawn before the labels, so they never hide or tint one.
 `scene/labelSweep.test.ts` checks every label at every pose the orbit reaches, from both
 seats, and that at the side post no letter stands on the tower on screen.
 
-Play is marked in light on the glass: a thin circle in the level's colour (gold under the
-pointer) round each square the selected
-piece can reach (fuller under the pointer), red round a capture (four arcs turning slowly round the victim), a mint line from the last
+Play is marked in light on the glass: a disc of the level's own colour, rimmed in light
+(gold under the pointer), on each square the selected piece can reach, a step quieter
+through each nearer sheet, a red one with a whole ring and four strong arcs turning slowly
+round a capture's victim, a mint line from the last
 move's source to its destination (in a finished game's review, where the move shown is
 marked, a still amber line beside it, the better move, from a small circle to a circle
 just outside a piece's ring: `Better` in `scene/markers.tsx`, drawn by the last move's own
@@ -771,7 +772,8 @@ programs, so it links none and asks for no frames), and a king in check is lit r
 with a thin, dim red line running to him from each piece giving check (`Board.checkers()` in
 the engine), drawn in from the checker as the check strikes, a soft glow of bright red
 travelling along it to him, so a check from another level, or one the moving piece uncovered
-(a double check), shows where it comes from. At mate the lines stay and their glow stops.
+(a double check), shows where it comes from. At mate the lines stay, their glow stops, and
+while the pointer is on no level the others step back from the fallen king's (below).
 They are drawn by the last move's line and shimmer programs, so they link none. The
 marks look the same from every angle, and a destination takes the pointer and the click on its
 circle alone (`MARK_RADIUS`), so a square's empty corners reach a circle beneath. While the pointer is on a level (a square of it, a piece
@@ -904,7 +906,13 @@ few lights: the studio the pieces stand in, the levels' own colours, and the moo
   (`npm run bake:environment` writes `scene/environment.studio.ts`;
   `environmentData.test.ts` fails while it is stale).
 - **The glass** (`scene/plates.tsx`, `scene/standing.tsx`): each level is a lit slab with a
-  frosted checker and a sheen that grows toward grazing angles. Under each piece lie its
+  frosted checker and a sheen that grows toward grazing angles. A sheet holds back most of
+  the checkers behind it, so one board reads at a time, and none of the light it lays over
+  the night reaches a piece behind it but a share: a piece writes `THROUGH_GLASS`
+  (`scene/grounding.ts`) for its pixels' alpha, the sheets blend by what is under them, and
+  so the picture's alpha must be 1 wherever no piece is (`sealBackdrop` sets it after the
+  garden; light added before the sheets uses `ADDED`, `scene/overlay.ts`, which leaves it
+  alone). Under each piece lie its
   contact shade, the light of its foot's band and its mirror image by Fresnel, all placed
   from the piece's own matrix, so they follow it lifted, gliding or falling.
 - **The garden** (`scene/towerLight.ts`, `scene/court.tsx`, `scene/skyColor.ts`,

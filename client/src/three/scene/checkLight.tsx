@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { AdditiveBlending, Color, CylinderGeometry, DoubleSide } from 'three';
+import { Color, CylinderGeometry, DoubleSide } from 'three';
 import type { Mesh } from 'three';
 import type { IUniform } from 'three';
 import { prefersReducedMotion } from '../motion';
 import { noRaycast } from '../noRaycast';
 import type { Vec3 } from '../types';
 import { clamp01, easeOutCubic } from './ease';
-import { overlayMaterial } from './overlay';
+import { ADDED, overlayMaterial } from './overlay';
 import { PALETTE, PIECE_SCALE, RING_RADIUS } from './palette';
 import { useRetireOnUnmount } from './programs';
 
@@ -79,7 +79,7 @@ const wall = new CylinderGeometry(CROWN_TIPS * 1.12, CROWN_TIPS * 0.98, 1, 48, 1
 export const checkLightMaterial = (life: Uniforms) =>
   overlayMaterial({
     side: DoubleSide,
-    blending: AdditiveBlending,
+    ...ADDED,
     uniforms: { ...life, uColor: { value: new Color(PALETTE.check) } },
     vertexShader: /* glsl */ `
       varying float vH;

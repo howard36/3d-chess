@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import {
+  AddEquation,
   Color,
   CustomBlending,
   Group,
@@ -9,6 +10,7 @@ import {
   OneMinusSrcAlphaFactor,
   PlaneGeometry,
   ShaderMaterial,
+  ZeroFactor,
 } from 'three';
 import type { BufferGeometry, IUniform } from 'three';
 import type { PieceType } from '../../engine/pieces';
@@ -117,8 +119,8 @@ const shadeFragment = /* glsl */ `
     float far = exp(-uLift / 0.3);
     // (leaning a little away from the key, into the shadow, and out to
     // nothing with no edge of its own)
-    float under = max(length(vP - vAway * 0.03) - uFoot, 0.0) / (0.15 + 0.3 * uLift);
-    float ring = 0.42 * pow(1.0 - smoothstep(0.0, 1.0, under), 1.6) * near;
+    float under = max(length(vP - vAway * 0.03) - uFoot, 0.0) / (0.2 + 0.3 * uLift);
+    float ring = 0.46 * pow(1.0 - smoothstep(0.0, 1.0, under), 1.6) * near;
     // The shadow: the foot's own width at the piece, narrower and softer
     // along it, out to where the piece's top falls
     vec2 along = vAway * min(uTall, ${f(SHADE_HALF * 0.72)});
@@ -127,10 +129,10 @@ const shadeFragment = /* glsl */ `
     float width = uFoot * mix(0.88, 0.5, smoothstep(0.0, 0.7, k));
     float soft = 0.06 + 0.11 * k + 0.2 * uLift;
     float fall = 1.0 - smoothstep(width - soft, width + soft, length(from - along * k));
-    fall *= mix(0.62, 0.45, k) * far;
+    fall *= mix(0.74, 0.5, k) * far;
     // Where the foot meets the glass: a thin dark line, soft on its outside
-    // (about 65% dark with the penumbra it lies in)
-    float contact = 0.42 * (1.0 - smoothstep(0.004, 0.03, off)) * near;
+    // (about 60% dark with the penumbra it lies in)
+    float contact = 0.3 * (1.0 - smoothstep(0.0, 0.045, off)) * near;
     float shade = 1.0 - (1.0 - ring) * (1.0 - fall) * (1.0 - contact);
     // The band's light on the sheet, from just outside that line
     float spill = (0.26 * exp(-off / 0.06) + 0.08 * exp(-off / 0.16)) * smoothstep(0.008, 0.035, off);
@@ -246,10 +248,10 @@ const imageFragment = /* glsl */ `
     // The frosted squares hold less of an image than the polished ones
     // (vec2: files run along +x, ranks along -z, as plates.tsx's cells)
     vec2 cell = floor(clamp((at * vec2(1.0, -1.0) + ${f(FRAME.half)}) / ${f(FRAME.pitch)}, 0.0, 4.999));
-    float polish = mix(1.0, 0.6, mod(cell.x + cell.y + uLevel, 2.0));
+    float polish = mix(1.0, 0.78, mod(cell.x + cell.y + uLevel, 2.0));
     float height = clamp(vShown / uEnd, 0.0, 1.0);
     float off = max(uPlane - vWorld.y - vShown * ${f(PIECE_SCALE)}, 0.0);
-    float shown = exp(-off / 0.3) * pow(1.0 - height, 1.7);
+    float shown = exp(-off / 0.42) * pow(1.0 - height, 1.4);
     vec3 col = vImage * back * polish * shown * smoothstep(0.55, 1.0, uForm) * (1.0 - 0.4 * uHaze) * uFade * (1.0 - uGone);
     if (max(col.r, max(col.g, col.b)) < 0.0005) discard;
     gl_FragColor = vec4(col, 1.0);
@@ -282,6 +284,10 @@ export const imageMaterial = (body: BodyUniforms, color: PieceColor, end: number
     blendEquation: MaxEquation,
     blendSrc: OneFactor,
     blendDst: OneFactor,
+    // (what is under it keeps its share of the glass over it: THROUGH_GLASS)
+    blendEquationAlpha: AddEquation,
+    blendSrcAlpha: ZeroFactor,
+    blendDstAlpha: OneFactor,
     uniforms: {
       uColor: { value: new Color(look.color) },
       uKey: { value: look.key },

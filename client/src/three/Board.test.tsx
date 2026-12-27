@@ -1172,12 +1172,14 @@ describe('Board', () => {
       });
       expect(drawn.checks).toHaveLength(0);
       expect(kingBody().inCheck).toBe(false);
-      // Landed: the check, at mate
+      expect(last(drawn.grids)?.focus).toEqual({ selected: null, hovered: null });
+      // Landed: the check, at mate, and the tower steps back from the king's level
       await act(async () => {
         await renderer.advanceFrames(4, 0.01);
       });
       expect(last(drawn.checks)?.mated).toBe(true);
       expect(kingBody().inCheck).toBe(true);
+      expect(last(drawn.grids)?.focus).toEqual({ selected: null, hovered: KING.z });
     });
 
     it('times the last move’s mark by the glide of that move', async () => {

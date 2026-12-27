@@ -399,7 +399,7 @@ const lobbyGlaze = (material: ShaderMaterial) => {
   material.fragmentShader = material.fragmentShader
     .replace('0.09 * noise(vLocal * 16.0)', '0.0')
     .replace('void main() {', 'uniform float uGone;\n  uniform float uFade;\n  void main() {')
-    .replace('gl_FragColor = vec4(col, 1.0);', 'gl_FragColor = vec4(col, uFade);')
+    .replace('gl_FragColor = vec4(col, THROUGH_GLASS);', 'gl_FragColor = vec4(col, uFade);')
     .replace(
       'vec3 n = normalize(vN);',
       `if (uGone > 0.0) {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { AdditiveBlending, Box3, Color, DoubleSide, PlaneGeometry, Vector3 } from 'three';
+import { Box3, Color, DoubleSide, PlaneGeometry, Vector3 } from 'three';
 import type { IUniform } from 'three';
 import type { DamageBox } from './damage';
 import { prefersReducedMotion } from '../motion';
@@ -13,7 +13,7 @@ import { claimed, heldAt, useClaim } from './claims';
 import type { ClaimKind } from './claims';
 import { clamp01, easeOutCubic, easeOutQuad, smooth, toward } from './ease';
 import { LEVEL_FOCUS_MS, STEP_BACK } from './focus';
-import { overlayMaterial } from './overlay';
+import { ADDED, overlayMaterial } from './overlay';
 import { SHEETS_GLSL } from './grounding';
 import {
   FRAME,
@@ -151,36 +151,41 @@ const fragmentShader = /* glsl */ `
       float k = r / R;
       bool capture = uKind == 1;
       float inside = fillOf(r - R);
-      // The fill: slight at rest; under the pointer fuller and deeper at the
-      // heart, like light pooling in glass
-      float rest = uFillA * (0.75 + 0.25 * k);
+      // The fill: a disc of light lying on its square, deeper toward its rim
+      // at rest as light pools at the edge of a lens; under the pointer
+      // fuller and deeper at the heart
+      float rest = uFillA * (0.62 + 0.38 * k * k);
       float held = uHover * (0.2 + 0.1 * (1.0 - k));
       vec3 fc = mix(uFill, uDeep, uHover * (1.0 - k * k));
-      c = over(c, fc, inside * (rest + held));
-      // A move: a faint wash of its own colour just inside the rim, so it
-      // reads as a circle of light from afar
-      c = over(c, uColor, exp(-max(R - r, 0.0) / (0.2 * R)) * fillOf(r - R) * uWashA);
+      c = over(c, fc, inside * min(rest + held, 0.92));
+      // Just inside the rim, a wash of its own live colour
+      c = over(c, uColor, exp(-max(R - r, 0.0) / (0.16 * R)) * inside * uWashA);
       float line;
       vec3 lineColor = uColor;
       if (capture) {
-        // Turning arcs: four arcs of one radius and one length, turning
-        // round the victim at one slow, even speed
-        line = stroke(arcs(p, R, 0.62, uTime * TAU / 16.0), uWidth * 1.4);
+        // The victim's square is taken: a whole ring round it, and over the
+        // ring four strong arcs of one radius and one length, turning at one
+        // slow, even speed
+        line = max(stroke(r - R, uWidth * 0.8) * 0.7,
+          stroke(arcs(p, R, 0.6, uTime * TAU / 16.0), uWidth * 2.3));
       } else {
         line = stroke(r - R, uWidth);
-      }
-      if (!capture) {
-        // Tied to its level: a halo of its colour on the glass round the
-        // circle, a step quieter through each nearer sheet, so circles of two
-        // levels that cross on screen never read as one chain. Under the
-        // pointer the circle itself turns gold
+        // Under the pointer the circle itself turns gold
         lineColor = mix(uColor, HOVER_GOLD, uHover);
-        c = over(c, uFill, exp(-max(r - R, 0.0) / (0.15 * R)) * (1.0 - inside) * uFillA * 0.9
-          * (1.0 - smoothstep(R * 1.35, R * 1.6, r)));
-        for (int k = 0; k < ${FRAME.levelY.length}; k++)
-          line *= 1.0 - 0.12 * sheetBefore(cameraPosition, vAt, k);
       }
+      // A halo of its colour on the glass round it
+      c = over(c, uFill, exp(-max(r - R, 0.0) / (0.17 * R)) * (1.0 - inside) * uFillA * 0.6
+        * (1.0 - smoothstep(R * 1.35, R * 1.6, r)));
       c = over(c, lineColor, line * uOpacity);
+      // Tied to its level: a step quieter through each nearer sheet, as the
+      // level itself is, so marks of two levels that cross on screen are told
+      // apart (never under the pointer, nor a capture, which has its victim)
+      if (!capture) {
+        float seen = 1.0;
+        for (int k = 0; k < ${FRAME.levelY.length}; k++)
+          seen *= 1.0 - 0.2 * sheetBefore(cameraPosition, vAt, k);
+        c *= mix(seen, 1.0, uHover);
+      }
     } else if (uKind == 2) {
       // The last move: a thin circle with a faint fill, drawn in round from
       // its far side
@@ -494,10 +499,10 @@ export const Quiet = ({ floor, hovered, dim }: MarkerProps) => {
       color={levelLive[level]}
       fill={LEVEL_COLORS[level]}
       deep={levelDeep[level]}
-      fillA={0.26}
-      washA={0.05}
+      fillA={0.6}
+      washA={0.3}
       radius={QUIET_RADIUS}
-      width={0.0115}
+      width={0.012}
       opacity={0.95}
       hovered={hovered}
       dim={dim}
@@ -514,7 +519,8 @@ export const Capture = ({ floor, hovered = false, dim }: MarkerProps) => {
       color={PALETTE.capture}
       fill={PALETTE.capture}
       deep="#8a1712"
-      fillA={0.1}
+      fillA={0.42}
+      washA={0.2}
       radius={CAPTURE_RADIUS}
       width={0.008}
       opacity={0.92}
@@ -662,7 +668,7 @@ export const SHIMMER_GLOW = { falloff: 4, cut: 0.002 };
 
 export const shimmerMaterial = () =>
   overlayMaterial({
-    blending: AdditiveBlending,
+    ...ADDED,
     uniforms: {
       uColor: { value: new Color(SHIMMER_MINT) },
       uTime: { value: 0 },

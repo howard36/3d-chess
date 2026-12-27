@@ -11,6 +11,14 @@ import { wholePiece } from './occlusion';
 /** The glass's half-side: past it there is nothing to throw a shadow on or to mirror in. */
 export const GLASS_HALF = FRAME.half + MARGIN;
 
+/**
+ * The share of the glass drawn over a piece that shows on it: a piece writes
+ * this for its pixels' alpha (pieces.tsx), and the sheets (plates.tsx), drawn
+ * after it, lay their light down by it. So a piece behind two sheets keeps
+ * its own dark and light, where the night beside it takes the frost whole.
+ */
+export const THROUGH_GLASS = 0.3;
+
 /** How far a foot may dip under a sheet (a king rocking on his rim) and still stand on it. */
 const DIP = 0.08;
 

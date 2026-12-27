@@ -577,9 +577,12 @@ const Board = (props: BoardProps) => {
 
   const selectedLevel = selected?.z ?? null;
   const hoveredLevel = hoveredCell ? fromZXY(hoveredCell).z : null;
+  // At mate, with the pointer on no level, the fallen king's: the rest of the
+  // tower steps back from where the game was decided
+  const attendedLevel = hoveredLevel ?? matedKing?.coord.z ?? null;
   const focus = useMemo<LevelFocus>(
-    () => ({ selected: selectedLevel, hovered: hoveredLevel }),
-    [selectedLevel, hoveredLevel],
+    () => ({ selected: selectedLevel, hovered: attendedLevel }),
+    [selectedLevel, attendedLevel],
   );
   // While the pointer is on a level, the others step back: their glass, their
   // destinations, their pieces (a haze)
