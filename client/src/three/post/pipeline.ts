@@ -77,6 +77,12 @@ export interface Pipeline {
     end: (scene: Object3D, camera: Camera) => void;
   };
   options: Required<FinishOptions>;
+  /**
+   * The passes' materials, their programs handed to the GPU as the pipeline
+   * was made: read back with the scene's before its first frame (linkAhead),
+   * or the first pass would wait on everything that frame had drawn.
+   */
+  materials: readonly ShaderMaterial[];
   dispose: () => void;
 }
 
@@ -414,8 +420,8 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
   // for where it draws, as three.js keeps a program apart for the canvas
   // (the refining's only where it runs: quality.ts)
   const refined = [blend, brightAverage, finishAverage];
-  for (const m of materials) {
-    if (refined.includes(m) && !hasFastGpu(gl)) continue;
+  const linked = materials.filter((m) => !refined.includes(m) || hasFastGpu(gl));
+  for (const m of linked) {
     quad.material = m;
     gl.setRenderTarget(m === finish || m === finishAverage ? null : down[0]);
     gl.compile(quad, eye);
@@ -426,6 +432,7 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
     target,
     refine,
     options,
+    materials: linked,
     dispose: () => {
       average?.dispose();
       pipelines.delete(gl);

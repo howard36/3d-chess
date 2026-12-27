@@ -11,6 +11,10 @@ import {
   warmObjects,
 } from './programs';
 
+/** The post pipeline's passes, as a renderer with one has them. */
+const passes = vi.hoisted((): { materials: object[] } => ({ materials: [] }));
+vi.mock('../post/pipeline', () => ({ pipelineOf: () => passes }));
+
 /** A renderer stand-in whose materials drew with the given programs. */
 const rendererWith = (programs: Map<object, object>) =>
   ({
@@ -238,6 +242,30 @@ describe('linkAhead', () => {
       }
       expect(then).toHaveBeenCalledExactlyOnceWith('idle');
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads the post pipeline’s passes back with them, so the first frame’s wait on nothing', async () => {
+    vi.useFakeTimers();
+    const pass = material();
+    passes.materials = [pass];
+    try {
+      const [mark, finish] = [program(), program()];
+      const programs = new Map([[material(), mark]]);
+      const { gl, signal } = fencedRenderer(programs);
+      const compiled = [...programs.keys()];
+      vi.mocked(gl.compile).mockReturnValue(new Set(compiled));
+      programs.set(pass, finish);
+      linkAhead(gl, new Mesh(), {} as never, vi.fn());
+      expect(finish.getUniforms).not.toHaveBeenCalled();
+      signal();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(mark.getUniforms).toHaveBeenCalledOnce();
+      expect(finish.getUniforms).toHaveBeenCalledOnce();
+      expect(finish.getAttributes).toHaveBeenCalledOnce();
+    } finally {
+      passes.materials = [];
       vi.useRealTimers();
     }
   });
