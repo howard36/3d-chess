@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Matrix4, PerspectiveCamera } from 'three';
 import type { WebGLRenderer } from 'three';
-import { cover, reachOf } from './reach';
+import { reachesOf, reachOf } from './reach';
+import { TAPS } from './shaders';
 import { isSoftwareRenderer, hasFastGpu } from './quality';
 import { halton, jitterAt, REFINE_STEPS } from './refine';
 import { aimMotionBlur, cornerTravel, motionBlurMaterial, worldToClip } from './motionBlur';
@@ -16,12 +17,6 @@ const levels = [0, 1, 2, 3].map((i) => ({
 }));
 
 describe('what a change reaches', () => {
-  it('covers two rects with the smallest that holds both', () => {
-    const a = { x: 10, y: 20, w: 30, h: 40 };
-    expect(cover(null, a)).toEqual(a);
-    expect(cover(a, { x: 0, y: 50, w: 20, h: 40 })).toEqual({ x: 0, y: 20, w: 40, h: 70 });
-  });
-
   it('is everything for a frame drawn whole', () => {
     const { down, up, finish } = reachOf({ x: 0, y: 0, w: 1280, h: 720 }, full, levels);
     down.forEach((r, i) =>
@@ -43,6 +38,65 @@ describe('what a change reaches', () => {
       expect(r.y).toBeGreaterThanOrEqual(0);
       expect(Number.isInteger(r.x) && Number.isInteger(r.w)).toBe(true);
     });
+  });
+});
+
+describe('the texels a change shows in', () => {
+  /** Of a pass from `from` texels to `to`, those whose taps blend any of `[start, end)`. */
+  const reading = (start: number, end: number, from: number, to: number, tap: number) => {
+    const found: number[] = [];
+    for (let i = 0; i < to; i++) {
+      const c = ((i + 0.5) * from) / to;
+      const nearest = [c - tap - 0.5, c + tap - 0.5].map(Math.floor);
+      if (nearest[0] < end && nearest[1] + 1 >= start) found.push(i);
+    }
+    return [found[0], found[found.length - 1] + 1];
+  };
+
+  it.each([
+    { width: 1280, height: 720 },
+    { width: 1283, height: 731 },
+  ])('are all worked out again, and hardly one more ($width x $height)', (size) => {
+    const sizes = [0, 1, 2, 3].map((i) => ({
+      width: Math.ceil(size.width / (4 * 2 ** i)),
+      height: Math.ceil(size.height / (4 * 2 ** i)),
+    }));
+    for (let x = 400; x < 432; x++) {
+      const rect = { x, y: 300, w: 57, h: 90 };
+      const { down, up, finish } = reachOf(rect, size, sizes);
+      const near = (r: { x: number; w: number }, [from, to]: number[]) => {
+        expect(r.x).toBeLessThanOrEqual(from);
+        expect(r.x).toBeGreaterThanOrEqual(from - 1);
+        expect(r.x + r.w).toBeGreaterThanOrEqual(to);
+        expect(r.x + r.w).toBeLessThanOrEqual(to + 1);
+      };
+      near(down[0], reading(x, x + 57, size.width, sizes[0].width, TAPS.bright));
+      for (let i = 1; i < 4; i++) {
+        const { x: a, w } = down[i - 1];
+        near(down[i], reading(a, a + w, sizes[i - 1].width, sizes[i].width, TAPS.down));
+      }
+      for (let i = 2; i >= 0; i--) {
+        const { x: a, w } = up[i + 1];
+        near(up[i], reading(a, a + w, sizes[i + 1].width, sizes[i].width, TAPS.up));
+      }
+      near(finish, reading(up[0].x, up[0].x + up[0].w, sizes[0].width, size.width, 0));
+    }
+  });
+});
+
+describe('several changes in a frame', () => {
+  it('are finished each by itself far apart, and as one side by side', () => {
+    const left = { x: 200, y: 300, w: 40, h: 60 };
+    const right = { x: 1000, y: 300, w: 40, h: 60 };
+    const beside = { x: 250, y: 300, w: 40, h: 60 };
+    expect(reachesOf([left, right], full, levels)).toEqual([
+      reachOf(left, full, levels),
+      reachOf(right, full, levels),
+    ]);
+    expect(reachesOf([left, beside], full, levels)).toEqual([
+      reachOf({ x: 200, y: 300, w: 90, h: 60 }, full, levels),
+    ]);
+    expect(reachesOf([left, right, beside], full, levels)).toHaveLength(2);
   });
 });
 

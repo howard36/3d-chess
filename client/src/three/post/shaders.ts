@@ -6,6 +6,14 @@
 // sRGB's own curve, and unlike it a square root gives the picture back
 // exactly, and neither needs a power, which software works out slowly.
 
+/** Bloom's taps, off a texel's middle in texels of what they read (reach.ts works out from them how far a change shows). */
+export const TAPS = {
+  bright: 1,
+  down: 1,
+  // A tent as wide (in variance) as the dual filter's eight taps, from four
+  up: 0.577,
+};
+
 /** A full-screen triangle's vertex shader; `vUv` runs 0 to 1 over the view. */
 export const SCREEN_VERTEX = /* glsl */ `
   varying vec2 vUv;
@@ -31,17 +39,18 @@ const SANE = /* glsl */ `
  * The average of a board at rest (BLEND_FRAGMENT) is kept as it will be shown:
  * its light already rolled off by the shoulder, or a hot edge would outweigh
  * the dark beside it in every pixel they share, and step like a stair. Read
- * back (uPacked), the shoulder is undone.
+ * back (a pass with PACKED defined, a program apart: software works out both
+ * sides of a branch), the shoulder is undone.
  */
 const UNPACK = /* glsl */ `
-  uniform float uPacked;
   vec3 unpack(vec3 c) {
     c *= c;
-    if (uPacked < 0.5) return c;
+  #ifdef PACKED
     float shown = max(c.r, max(c.g, c.b));
-    if (shown <= ${SHOULDER.toFixed(2)}) return c;
-    float peak = ${(ROOM * ROOM).toFixed(4)} / (1.0 - min(shown, 0.97)) - ${(ROOM - SHOULDER).toFixed(2)};
-    return c * (peak / shown);
+    if (shown > ${SHOULDER.toFixed(2)})
+      c *= (${(ROOM * ROOM).toFixed(4)} / (1.0 - min(shown, 0.97)) - ${(ROOM - SHOULDER).toFixed(2)}) / shown;
+  #endif
+    return c;
   }`;
 
 /** Light from here up blooms, easing in over the knee either side. */
@@ -91,7 +100,7 @@ export const DOWN_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(c / 8.0, 1.0);
   }`;
 
-/** Twice the size (the dual filter's way up: eight taps of `uMap`), over the same size's own light (`uOver`). */
+/** Twice the size (a tent of four taps of `uMap`), over the same size's own light (`uOver`). */
 export const UP_FRAGMENT = /* glsl */ `
   uniform sampler2D uMap;
   uniform sampler2D uOver;
@@ -99,16 +108,12 @@ export const UP_FRAGMENT = /* glsl */ `
   uniform float uGain;
   varying vec2 vUv;
   void main() {
-    vec2 h = uTexel * 0.5;
-    vec3 c = texture2D(uMap, vUv + vec2(-2.0 * h.x, 0.0)).rgb;
-    c += texture2D(uMap, vUv + vec2(2.0 * h.x, 0.0)).rgb;
-    c += texture2D(uMap, vUv + vec2(0.0, -2.0 * h.y)).rgb;
-    c += texture2D(uMap, vUv + vec2(0.0, 2.0 * h.y)).rgb;
-    c += texture2D(uMap, vUv + vec2(-h.x, h.y)).rgb * 2.0;
-    c += texture2D(uMap, vUv + vec2(h.x, h.y)).rgb * 2.0;
-    c += texture2D(uMap, vUv + vec2(-h.x, -h.y)).rgb * 2.0;
-    c += texture2D(uMap, vUv + vec2(h.x, -h.y)).rgb * 2.0;
-    gl_FragColor = vec4(texelFetch(uOver, ivec2(gl_FragCoord.xy), 0).rgb + c / 12.0 * uGain, 1.0);
+    vec2 o = uTexel * ${TAPS.up.toFixed(3)};
+    vec3 c = texture2D(uMap, vUv - o).rgb;
+    c += texture2D(uMap, vUv + vec2(o.x, -o.y)).rgb;
+    c += texture2D(uMap, vUv + vec2(-o.x, o.y)).rgb;
+    c += texture2D(uMap, vUv + o).rgb;
+    gl_FragColor = vec4(texelFetch(uOver, ivec2(gl_FragCoord.xy), 0).rgb + c * (0.25 * uGain), 1.0);
   }`;
 
 /**
@@ -131,21 +136,22 @@ export const FINISH_FRAGMENT = /* glsl */ `
   uniform sampler2D uBloomMap;
   uniform float uBloom;
   uniform float uVignette;
-  uniform float uAspect;
+  // The lens over the canvas's pixels: a scale and an offset, 1 from its middle to a corner
+  uniform vec4 uLens;
   varying vec2 vUv;
   ${SANE}
   ${UNPACK}
   void main() {
     vec4 seen = texelFetch(uMap, ivec2(gl_FragCoord.xy), 0);
     vec3 c = unpack(sane(seen.rgb)) + texture2D(uBloomMap, vUv).rgb * uBloom;
-    vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0) / length(vec2(uAspect, 1.0)) * 2.0;
+    vec2 q = gl_FragCoord.xy * uLens.xy + uLens.zw;
     float away = dot(q, q);
     c *= 1.0 - uVignette * away * away * (1.6 - 0.6 * away);
-    // The shoulder
-    float peak = max(max(c.r, max(c.g, c.b)), 1e-5);
-    float room = ${ROOM.toFixed(2)};
-    float to = peak < ${SHOULDER.toFixed(2)} ? peak : 1.0 - room * room / (peak + room - ${SHOULDER.toFixed(2)});
-    c = mix(c * (to / peak), vec3(to), 1.0 - 1.0 / (0.16 * (peak - to) + 1.0));
+    // The shoulder, and what it takes off the brightest channel
+    float peak = max(c.r, max(c.g, c.b));
+    float over = max(peak - ${SHOULDER.toFixed(2)}, 0.0);
+    float off = over * over / (over + ${ROOM.toFixed(2)});
+    c = mix(c * (1.0 - off / max(peak, 1e-5)), vec3(peak - off), 1.0 - 1.0 / (0.16 * off + 1.0));
     vec3 d = sqrt(c);
     // The grade, on what the eye sees
     float light = dot(d, vec3(0.2126, 0.7152, 0.0722));

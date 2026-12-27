@@ -15,7 +15,8 @@ import {
 } from 'three';
 import type { Camera, Object3D, WebGLRenderer } from 'three';
 import type { Rect } from '../scene/damage';
-import { cover, reachOf } from './reach';
+import { hasFastGpu } from './quality';
+import { reachesOf } from './reach';
 import {
   BLEND_FRAGMENT,
   BRIGHT_FRAGMENT,
@@ -43,8 +44,8 @@ import {
 //   program the same one linked ahead of the first frame (rendererSetup.ts).
 // - A frame at rest is still drawn in part (backdropCache.tsx, damage.ts): the
 //   target keeps the scene's last picture, the scissor holds for its resolve
-//   as for its draws, and the finish runs once, after the frame's last pass,
-//   over what the change can reach through bloom (reach.ts); a frame in which
+//   as for its draws, and the finish runs after the frame's last pass, over
+//   what each change can reach through bloom (reach.ts); a frame in which
 //   nothing changed leaves the canvas as it is.
 // - The garden's copy is taken from the target in the middle of the scene's
 //   draw (copyScene).
@@ -143,6 +144,26 @@ export const copyScene = (gl: WebGLRenderer, to: WebGLRenderTarget) => {
   return true;
 };
 
+/**
+ * Tells the GPU that the samples and the depth of a scene just drawn (and
+ * resolved by three.js) are done with: every frame draws its own, a frame
+ * drawn in part as well, whose resolve keeps to its scissor. A GPU that draws
+ * by tiles (a phone's) need then neither write them out nor read them back.
+ * Never in software: the browser clears what was let go before it is drawn
+ * again, all of it, which there took longer than most frames drawn in part.
+ */
+const discardSamples = (gl: WebGLRenderer, target: WebGLRenderTarget) => {
+  const context = gl.getContext() as WebGL2RenderingContext;
+  const state = gl.properties.get(target) as TargetState;
+  const samples = state.__webglMultisampledFramebuffer;
+  // (without a framebuffer of samples, WEBGL_multisampled_render_to_texture's, the colour is the picture itself)
+  gl.state.bindFramebuffer(context.DRAW_FRAMEBUFFER, samples ?? state.__webglFramebuffer ?? null);
+  context.invalidateFramebuffer(
+    context.DRAW_FRAMEBUFFER,
+    samples ? [context.COLOR_ATTACHMENT0, context.DEPTH_ATTACHMENT] : [context.DEPTH_ATTACHMENT],
+  );
+};
+
 const screenTriangle = () => {
   const g = new BufferGeometry();
   g.setAttribute(
@@ -162,6 +183,13 @@ const pass = (fragmentShader: string, uniforms: ShaderMaterial['uniforms']) =>
     toneMapped: false,
     blending: NoBlending,
   });
+
+/** A pass over the scene's picture as one over the average of it (shaders.ts), its uniforms shared. */
+const packed = (over: ShaderMaterial) => {
+  const m = pass(over.fragmentShader, over.uniforms);
+  m.defines = { PACKED: '' };
+  return m;
+};
 
 /** Samples a pixel of the scene takes: the edges of glass and pieces, as the canvas's own antialiasing gave. */
 const SAMPLES = 4;
@@ -191,12 +219,9 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
   const up = down.map((own, i) => (i === BLOOM_LEVELS - 1 ? own : copyTarget(1, 1)));
 
   const texel = () => ({ value: new Vector2() });
-  // (whether what is finished is the average kept by the refining)
-  const packed = { value: 0 };
   const bright = pass(BRIGHT_FRAGMENT, {
     uMap: { value: target.texture },
     uTexel: texel(),
-    uPacked: packed,
   });
   const halve = pass(DOWN_FRAGMENT, { uMap: { value: null }, uTexel: texel() });
   const widen = pass(UP_FRAGMENT, {
@@ -210,9 +235,11 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
     uBloomMap: { value: up[0].texture },
     uBloom: { value: BLOOM },
     uVignette: { value: 0 },
-    uAspect: { value: 1 },
-    uPacked: packed,
+    uLens: { value: new Vector4() },
   });
+  // The same for the average the refining keeps (refine.ts)
+  const brightAverage = packed(bright);
+  const finishAverage = packed(finish);
   const quad = new Mesh(screenTriangle(), bright);
   quad.frustumCulled = false;
   const eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -244,8 +271,8 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
     draw.call(gl, quad, eye);
   };
 
-  /** What this frame's passes over the scene have drawn so far (px): null for nothing yet. */
-  let drawn: Rect | null = null;
+  /** What this frame's passes over the scene have drawn so far (px). */
+  let drawn: Rect[] = [];
 
   /** The pictures of a board at rest, averaged (refine.ts): allocated by the first. */
   let average: WebGLRenderTarget | null = null;
@@ -257,36 +284,57 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
   blend.blending = NormalBlending;
   blend.transparent = true;
 
-  const finishFrame = (rect: Rect, source = target) => {
+  const finishFrame = (rects: Rect[], source = target) => {
     const { autoReset } = gl.info;
     const { autoClear } = gl;
     // (what three.js counts of a frame is the scene's draws and these)
     gl.info.autoReset = false;
     gl.autoClear = false;
-    const reach = reachOf(rect, target, down);
-    packed.value = source === target ? 0 : 1;
-    run(bright, source, down[0], reach.down[0]);
-    for (let i = 1; i < BLOOM_LEVELS; i++) run(halve, down[i - 1], down[i], reach.down[i]);
+    // One size after the next, as a rect's light may lie in another's reach
+    const reaches = reachesOf(rects, target, down);
+    const averaged = source !== target;
+    for (const { down: at } of reaches)
+      run(averaged ? brightAverage : bright, source, down[0], at[0]);
+    for (let i = 1; i < BLOOM_LEVELS; i++)
+      for (const { down: at } of reaches) run(halve, down[i - 1], down[i], at[i]);
     for (let i = BLOOM_LEVELS - 2; i >= 0; i--) {
       widen.uniforms.uOver.value = down[i].texture;
-      run(widen, up[i + 1], up[i], reach.up[i]);
+      for (const { up: at } of reaches) run(widen, up[i + 1], up[i], at[i]);
     }
     finish.uniforms.uMap.value = source.texture;
     finish.uniforms.uVignette.value = options.vignette;
-    finish.uniforms.uAspect.value = target.width / Math.max(target.height, 1);
-    quad.material = finish;
+    const across = 2 / Math.hypot(target.width, target.height);
+    (finish.uniforms.uLens.value as Vector4).set(
+      across,
+      across,
+      (-across * target.width) / 2,
+      (-across * target.height) / 2,
+    );
+    quad.material = averaged ? finishAverage : finish;
     gl.setRenderTarget(null);
     const ratio = gl.getPixelRatio();
-    const { x, y, w, h } = reach.finish;
-    const whole = w >= target.width && h >= target.height;
-    if (!whole) {
-      gl.setScissor(x / ratio, y / ratio, w / ratio, h / ratio);
-      gl.setScissorTest(true);
+    for (const { x, y, w, h } of reaches.map((r) => r.finish)) {
+      const whole = w >= target.width && h >= target.height;
+      if (!whole) {
+        gl.setScissor(x / ratio, y / ratio, w / ratio, h / ratio);
+        gl.setScissorTest(true);
+      }
+      draw.call(gl, quad, eye);
+      if (!whole) gl.setScissorTest(false);
     }
-    draw.call(gl, quad, eye);
-    if (!whole) gl.setScissorTest(false);
     gl.autoClear = autoClear;
     gl.info.autoReset = autoReset;
+  };
+
+  /** The scene into its target. */
+  const drawScene = (scene: Object3D, camera: Camera) => {
+    gl.setRenderTarget(target);
+    try {
+      draw.call(gl, scene, camera);
+      if (hasFastGpu(gl)) discardSamples(gl, target);
+    } finally {
+      gl.setRenderTarget(null);
+    }
   };
 
   gl.render = (scene: Object3D, camera: Camera) => {
@@ -297,24 +345,19 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
     }
     gl.getDrawingBufferSize(buffer);
     if (buffer.x !== target.width || buffer.y !== target.height) setSize(buffer.x, buffer.y);
-    gl.setRenderTarget(target);
-    try {
-      draw.call(gl, scene, camera);
-    } finally {
-      gl.setRenderTarget(null);
-    }
+    drawScene(scene, camera);
     // (a frame ends a refining under way: drawn whole, the picture its own again)
     scene.userData.stale = false;
     // What it drew: the scissor its onBeforeRender set, or all of it
     const inPart = gl.getScissorTest();
     if (inPart) {
       const s = px.copy(gl.getScissor(scissor)).multiplyScalar(gl.getPixelRatio()).round();
-      if (s.z > 0 && s.w > 0) drawn = cover(drawn, { x: s.x, y: s.y, w: s.z, h: s.w });
-    } else drawn = all();
+      if (s.z > 0 && s.w > 0) drawn.push({ x: s.x, y: s.y, w: s.z, h: s.w });
+    } else drawn = [all()];
     // More of this frame to come (nextPass, backdropCache.tsx): finished after its last pass
     const more = scene.userData.morePasses as (() => boolean) | undefined;
     if (more?.()) return;
-    if (drawn) {
+    if (drawn.length > 0) {
       gl.setScissorTest(false);
       finishFrame(drawn);
       // Left as the scene's own draw left it, which tells what a frame drew (framePacer.tsx clears it)
@@ -323,18 +366,16 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
         gl.setScissorTest(true);
       }
     }
-    drawn = null;
+    drawn = [];
   };
 
   const all = (): Rect => ({ x: 0, y: 0, w: target.width, h: target.height });
   /** The whole scene into its target, outside any frame: nothing in it has changed, nor is taken to have. */
   const redraw = (scene: Object3D, camera: Camera) => {
     scene.userData.refining = true;
-    gl.setRenderTarget(target);
     try {
-      draw.call(gl, scene, camera);
+      drawScene(scene, camera);
     } finally {
-      gl.setRenderTarget(null);
       scene.userData.refining = false;
     }
   };
@@ -363,16 +404,19 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
     end: (scene, camera) => {
       redraw(scene, camera);
       scene.userData.stale = false;
-      finishFrame(all(), average!);
+      finishFrame([all()], average!);
     },
   };
 
-  const materials = [bright, halve, widen, finish, blend];
+  const materials = [bright, halve, widen, finish, blend, brightAverage, finishAverage];
   // Their programs handed to the GPU now, to be linked by the first frame: each
   // for where it draws, as three.js keeps a program apart for the canvas
+  // (the refining's only where it runs: quality.ts)
+  const refined = [blend, brightAverage, finishAverage];
   for (const m of materials) {
+    if (refined.includes(m) && !hasFastGpu(gl)) continue;
     quad.material = m;
-    gl.setRenderTarget(m === finish ? null : down[0]);
+    gl.setRenderTarget(m === finish || m === finishAverage ? null : down[0]);
     gl.compile(quad, eye);
   }
   gl.setRenderTarget(null);

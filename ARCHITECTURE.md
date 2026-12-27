@@ -958,9 +958,11 @@ still write what the display would show (sRGB-encoded) and blend in those values
 were painted to; the target says it is a WebXR one (`isXRRenderTarget`), which is what makes
 three.js write them so into a target and keep one program per material for both. A frame at
 rest is still drawn in part: the target keeps the scene's last picture, and the post passes
-run once, after the frame's last pass, over what its change can reach through the bloom
-(`reach.ts`). The garden's copy is a blit out of the target in the middle of the draw
-(`copyScene`).
+run once, after the frame's last pass, over what each of its changes can reach through the
+bloom, to the texel (`reach.ts`): two far apart, a move's two ends, are finished each by
+itself. The garden's copy is a blit out of the target in the middle of the draw
+(`copyScene`). On a real GPU the target's samples and depth are let go as soon as they are
+resolved (`discardSamples`), so one that draws by tiles need not store them.
 
 Software rendering (a browser with no GPU, CI) gets the same picture without the motion
 blur and the refining (`quality.ts`); in development `?fx=full` in the address turns them on
