@@ -914,7 +914,8 @@ few lights: the studio the pieces stand in, the levels' own colours, and the moo
   frosted checker and a sheen that grows toward grazing angles. A sheet holds back most of
   the checkers behind it, so one board reads at a time, and none of the light it lays over
   the night reaches a piece behind it but a share: a piece writes `THROUGH_GLASS`
-  (`scene/grounding.ts`) for its pixels' alpha, the sheets blend by what is under them, and
+  (`scene/grounding.ts`) for its pixels' alpha, the sheets and the marks on them blend by what is under
+  them (`OVER`), and
   so the picture's alpha must be 1 wherever no piece is (`sealBackdrop` sets it after the
   garden; light added before the sheets uses `ADDED`, `scene/overlay.ts`, which leaves it
   alone). Under each piece lie its
