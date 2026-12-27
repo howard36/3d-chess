@@ -55,10 +55,19 @@ const lattice = (cells: number, seed: number) => {
   };
 };
 
+/** How far a phase is from the nearest vein, which lies wherever it passes a half. */
+const fromVein = (phase: number) => Math.abs(phase - Math.floor(phase) - 0.5);
+
+const rise = (from: number, to: number, x: number) => {
+  const t = Math.min(Math.max((x - from) / (to - from), 0), 1);
+  return t * t * (3 - 2 * t);
+};
+
 /** The tile's texels (RGBA, 0 to 255). */
 export const grainTexels = (): Uint8Array => {
   const n = SIZE;
   const broad = lattice(3, 1);
+  const depth = lattice(4, 7);
   const warp = lattice(4, 2);
   const fold = lattice(5, 3);
   const fine = lattice(9, 4);
@@ -72,16 +81,23 @@ export const grainTexels = (): Uint8Array => {
       const u = i / n;
       const v = j / n;
       const k = j * n + i;
-      const wu = u + 0.22 * (warp(u, v) - 0.5) + 0.05 * (fine(u, v) - 0.5);
-      const wv = v + 0.22 * (fold(u, v) - 0.5) + 0.05 * (fine(v, u) - 0.5);
-      // A vein lies where broad, folded noise passes through its middle; a
-      // finer one branches off it here and there
-      const main = Math.abs(broad(wu, wv) - 0.5);
-      const branch = Math.abs(fold(wu + 0.37, wv + 0.11) - 0.5);
-      const strength = 0.35 + 0.65 * warp(u + 0.5, v);
+      // The veins are cracks that ran through the block and filled: two
+      // slanting families of them, wandering but never turning back on
+      // themselves (the noise bends a phase that only climbs across the
+      // tile: the middle of a noise itself is a contour, and closes into
+      // loops). Each swells and thins as it goes, and sinks out of sight
+      // for a stretch
+      const bend = 0.62 * (broad(u, v) - 0.5) + 0.3 * (warp(u, v) - 0.5);
+      const ragged = 0.12 * (fine(u, v) - 0.5);
+      const main = fromVein(2 * u + v + bend + ragged);
+      const branch = fromVein(u - 3 * v + 0.3 + 0.6 * (fold(u, v) - 0.5) - ragged);
+      const swell = depth(u, v);
+      const width = 0.008 + 0.046 * swell * swell;
+      const shown = rise(0.2, 0.55, warp(u + 0.5, v));
+      const hair = rise(0.4, 0.75, depth(v + 0.5, u));
       vein[k] =
-        Math.min(1, Math.exp(-main / 0.022) + 0.5 * Math.exp(-branch / 0.012)) * strength +
-        0.3 * Math.exp(-main / 0.1) * strength;
+        shown * (Math.exp(-main / width) + 0.35 * swell * Math.exp(-main / 0.16)) +
+        0.6 * hair * Math.exp(-branch / 0.018);
       height[k] = 0.6 * polish(u, v) + 0.12 * grit(u, v);
       rough[k] = 0.65 * polish(v + 0.3, u) + 0.35 * grit(v, u + 0.7);
     }

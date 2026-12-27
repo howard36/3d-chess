@@ -1,30 +1,35 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Color, CylinderGeometry, DoubleSide } from 'three';
+import { Color, DoubleSide, PlaneGeometry } from 'three';
 import type { Mesh } from 'three';
 import type { IUniform } from 'three';
 import { prefersReducedMotion } from '../motion';
 import { noRaycast } from '../noRaycast';
+import { mergeShells } from '../pieces/mesh';
 import type { Vec3 } from '../types';
 import { clamp01, easeOutCubic } from './ease';
 import { ADDED, overlayMaterial } from './overlay';
-import { PALETTE, PIECE_SCALE, RING_RADIUS } from './palette';
+import { PALETTE } from './palette';
 import { useRetireOnUnmount } from './programs';
 
 // The light round a king in check: the glass he stands on breaks into red
-// light, which rises round him in uneven rays, hottest at the glass and gone
-// by his waist, drifting slowly round. The held piece's column (selection.tsx)
-// in the check's colour and mood: one language of light for everything the
-// board marks. It comes in with the check's strike (as strongly as the check
-// pulse), and at mate it sinks back into the glass as the king falls.
+// light, a soft pool round his foot, and it rises behind him in a low glow,
+// uneven as a flame is and drifting slowly, brightest at the glass and gone
+// under his head. The held piece's column (selection.tsx) in the check's
+// colour and mood: one language of light for everything the board marks. It
+// comes in with the check's strike (as strongly as the check pulse), and at
+// mate it sinks back into the glass as the king falls.
 //
-// It keeps within the king's own square, clear of the squares his escape
-// moves are marked on.
+// It is drawn on two quads through his axis, one flat on the glass and one
+// upright, turned to the camera: he hides what is behind him, so none of it
+// lies over his stone, and it fades to nothing before either quad ends. It
+// keeps within the king's own square, clear of the squares his escape moves
+// are marked on.
 
-/** Where the points of the crown on the glass reach (markers.tsx, Check). */
-const CROWN_TIPS = RING_RADIUS * PIECE_SCALE + 0.01 + 0.085;
-/** How high the tallest rays reach. */
-const HEIGHT = 0.44;
+/** How far out the light reaches (a square is 1 across). */
+const REACH = 0.47;
+/** How high it rises. */
+const HEIGHT = 0.68;
 /** How long the check's strike lasts (markers.tsx). */
 const STRIKE_S = 0.95;
 /** How long the light takes to rise out of the glass. */
@@ -69,12 +74,11 @@ const useLife = (mated: boolean, strength: number) => {
   return u;
 };
 
-// Unit height, a little wider at the top: the rays lean out
-const wall = new CylinderGeometry(CROWN_TIPS * 1.12, CROWN_TIPS * 0.98, 1, 48, 1, true).translate(
-  0,
-  0.5,
-  0,
-);
+// Upright (its normal along z) and flat on the glass (along y)
+const quads = mergeShells([
+  new PlaneGeometry(2 * REACH, HEIGHT).translate(0, HEIGHT / 2, 0),
+  new PlaneGeometry(2 * REACH, 2 * REACH).rotateX(-Math.PI / 2).translate(0, 0.004, 0),
+]);
 
 export const checkLightMaterial = (life: Uniforms) =>
   overlayMaterial({
@@ -82,16 +86,14 @@ export const checkLightMaterial = (life: Uniforms) =>
     ...ADDED,
     uniforms: { ...life, uColor: { value: new Color(PALETTE.check) } },
     vertexShader: /* glsl */ `
-      varying float vH;
-      varying vec2 vAround;
-      varying vec3 vN;
+      varying vec3 vAt;
+      varying float vFlat;
       varying vec3 vW;
       void main() {
-        vH = position.y;
-        vAround = normal.xz;
-        vec4 w = modelMatrix * vec4(position.x, position.y * ${HEIGHT.toFixed(3)}, position.z, 1.0);
+        vAt = position / vec3(${REACH.toFixed(3)}, ${HEIGHT.toFixed(3)}, ${REACH.toFixed(3)});
+        vFlat = normal.y;
+        vec4 w = modelMatrix * vec4(position, 1.0);
         vW = w.xyz;
-        vN = mat3(modelMatrix) * normal;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
@@ -100,29 +102,33 @@ export const checkLightMaterial = (life: Uniforms) =>
       uniform float uEnter;
       uniform float uSettle;
       uniform float uFlare;
-      varying float vH;
-      varying vec2 vAround;
-      varying vec3 vN;
+      varying vec3 vAt;
+      varying float vFlat;
       varying vec3 vW;
       void main() {
-        float h = clamp(vH, 0.0, 1.0);
-        // The rays: a few broad ones of uneven height, finer ones within,
-        // drifting past each other
-        float a = atan(vAround.y, vAround.x + 1e-5);
-        float broad = 0.5 + 0.5 * sin(a * 5.0 + uTime * 0.35 + 1.3 * sin(a * 2.0 - uTime * 0.2));
-        float fine = 0.5 + 0.5 * sin(a * 17.0 - uTime * 0.5 + 2.0 * sin(a * 3.0));
-        float ray = broad * (0.65 + 0.35 * fine);
-        float reach = (0.3 + 0.7 * ray) * uEnter * (1.0 - uSettle);
-        float up = clamp(h / max(reach, 1e-3), 0.0, 1.0);
-        float light = pow(1.0 - up, 2.2) * (0.3 + 0.7 * ray);
-        // Soft at its outline, clear in front of the king; from above, where
-        // its walls would only ring him, it gives way
-        vec3 v = normalize(cameraPosition - vW);
-        float facing = abs(dot(normalize(vN + vec3(0.0, 1e-5, 0.0)), v));
-        float edge = (0.06 + 1.2 * (1.0 - facing)) * smoothstep(0.0, 0.65, facing);
-        float side = 1.0 - 0.85 * smoothstep(0.6, 0.9, abs(v.y));
-        light *= edge * side * (0.9 + 1.1 * uFlare);
-        if (light < 0.003) discard;
+        float on = uEnter * (1.0 - uSettle);
+        float light;
+        if (vFlat > 0.5) {
+          // The pool on the glass
+          float r2 = dot(vAt.xz, vAt.xz);
+          float out1 = max(1.0 - r2, 0.0);
+          light = 0.75 * out1 * out1 * on;
+        } else {
+          // The glow behind him: a few broad tongues that lean and drift past
+          // each other, never a line
+          float x = vAt.x;
+          float h = clamp(vAt.y, 0.0, 1.0);
+          float side = max(1.0 - x * x, 0.0);
+          float tongue = 0.5 + 0.25 * sin(x * 7.0 + h * 2.0 + uTime * 0.5)
+            + 0.25 * sin(x * 11.0 - h * 3.0 - uTime * 0.37 + 1.7);
+          float reach = max((0.18 + 0.34 * tongue) * (0.35 + 0.65 * side) * on, 1e-3);
+          light = exp(-h / reach) * side * side * side * (1.0 - h) * smoothstep(0.0, 0.1, h);
+          // From above, where it would only stand as a line across him, it
+          // gives way
+          light *= 1.0 - smoothstep(0.55, 0.9, abs(normalize(cameraPosition - vW).y));
+        }
+        light *= 0.8 + 1.1 * uFlare;
+        if (light < 0.002) discard;
         gl_FragColor = vec4(uColor * light, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -143,13 +149,19 @@ export const CheckLight = ({
   useRetireOnUnmount(material);
   // Once it has sunk into the glass at mate it is gone
   const mesh = useRef<Mesh>(null);
-  useFrame(() => {
-    if (mesh.current) mesh.current.visible = life.uSettle.value < 1;
+  useFrame(({ camera }) => {
+    if (!mesh.current) return;
+    mesh.current.visible = life.uSettle.value < 1;
+    // Upright, facing the camera
+    mesh.current.rotation.y = Math.atan2(
+      camera.position.x - floor[0],
+      camera.position.z - floor[2],
+    );
   });
   return (
     <mesh
       ref={mesh}
-      geometry={wall}
+      geometry={quads}
       material={material}
       position={[floor[0], floor[1], floor[2]]}
       raycast={noRaycast}

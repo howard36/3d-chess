@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
-import type { Group, ShaderMaterial } from 'three';
+import type { BufferGeometry, Group, ShaderMaterial } from 'three';
 import { LAYER } from '../scene/layers';
 import { PieceType } from '../../engine/pieces';
 import { prefersReducedMotion } from '../motion';
 import { noRaycast } from '../noRaycast';
 import { PIECE_LIFT } from '../pieceMotion';
 import { smooth, toward } from '../scene/ease';
+import { roundTurned } from '../pieces/round';
 import { wholePiece } from '../scene/occlusion';
 import { usePieceMaterial } from '../scene/pieces';
 import { OnGlass } from '../scene/standing';
@@ -40,6 +41,10 @@ import type { Side } from './lobbyMotion';
 // king stands in the game's column of light, and at the start lifts in it,
 // as a piece does when it is picked up, so the lobby teaches the board's
 // language.
+
+let rounded: BufferGeometry | null = null;
+/** The king as the lobby draws him, some 300 pixels tall: the set's, his turned parts with three times the sides. */
+const lobbyKing = () => (rounded ??= roundTurned(wholePiece(PieceType.King), 3, 48));
 
 const HOVER_RATE = 1 / PIECE_LIFT.hoverSeconds;
 const LIFT_RATE = 1 / PIECE_LIFT.selectSeconds;
@@ -174,6 +179,7 @@ export const LobbyKing = ({
 }) => {
   const invalidate = useThree((s) => s.invalidate);
   const still = useMemo(prefersReducedMotion, []);
+  const king = useMemo(lobbyKing, []);
   const piece = usePieceMaterial(color, PieceType.King, 0);
   const body = useMemo(() => lobbyGlaze(piece), [piece]);
   const neon = useMemo(
@@ -352,12 +358,7 @@ export const LobbyKing = ({
         <group ref={lift}>
           <OnGlass type={PieceType.King} color={color} body={body} />
           {/* Drawn after the glass, so fading it shows the glass behind */}
-          <mesh
-            geometry={wholePiece(PieceType.King)}
-            material={body}
-            raycast={noRaycast}
-            renderOrder={FADING_ORDER}
-          />
+          <mesh geometry={king} material={body} raycast={noRaycast} renderOrder={FADING_ORDER} />
         </group>
         {/* A still stand-in to point at: the body lifts under the pointer */}
         {canPick && pick && (
@@ -456,6 +457,7 @@ export const CoinKing = ({
 }) => {
   const invalidate = useThree((s) => s.invalidate);
   const still = useMemo(prefersReducedMotion, []);
+  const king = useMemo(lobbyKing, []);
   const whiteBody = usePieceMaterial('white', PieceType.King, 0);
   const blackBody = usePieceMaterial('black', PieceType.King, 0);
   const halves = useMemo(
@@ -573,7 +575,7 @@ export const CoinKing = ({
               {halves.map((m, i) => (
                 <mesh
                   key={i}
-                  geometry={wholePiece(PieceType.King)}
+                  geometry={king}
                   material={m}
                   raycast={noRaycast}
                   renderOrder={FADING_ORDER}

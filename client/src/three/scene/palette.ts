@@ -35,27 +35,27 @@ export const PALETTE = {
   mist: '#7388b4',
 
   // The armies (pieces.tsx)
-  porcelain: '#f0ede7',
-  porcelainBase: '#d2cdc4',
-  /** Porcelain's metal (its collars, and the parts that name a piece): a pale champagne gold. */
-  porcelainAccent: '#dcb676',
+  porcelain: '#f6eee0',
+  porcelainBase: '#e4d8c4',
+  /** Porcelain's metal (its collars, and the parts that name a piece): gold. */
+  porcelainAccent: '#f4bf60',
   /** Charcoal: black marble, drawn by what its polish reflects. */
+  jet: '#0f1219',
+  jetBase: '#0a0c12',
+  /** ...and what its image in the glass is drawn with (standing.tsx). */
   charcoal: '#262c39',
-  charcoalBase: '#191d27',
-  /** Charcoal's metal, the same parts: a bright cool steel. */
-  charcoalAccent: '#a3aebf',
+  /** Charcoal's metal, the same parts: a bright cool silver. */
+  charcoalAccent: '#c6d2e6',
   /** The floor of the rook's well, each army's own value (from above it is most of a rook). */
   porcelainWell: '#d6d1c8',
-  charcoalWell: '#2c2f36',
+  charcoalWell: '#14171f',
   /** The marbles' veins: a warm grey in the porcelain, a pale smoke in the charcoal. */
   porcelainVein: '#86705a',
-  charcoalVein: '#aab4c8',
+  charcoalVein: '#8f9ab2',
   /** The charcoal army's rim, all round: dim and cool, so it never reads as white. */
   charcoalRim: '#8fa3c6',
   /** The moonlight down both armies' far edges. */
   moonRim: '#a5c0f0',
-  /** The porcelain army's rim: a soft sheen, warmer than the level colours. */
-  porcelainRim: '#fffaf2',
   /**
    * The held piece's light (selection.tsx): its column, motes, the circle
    * round its foot and the click's ring. A cool starlight white.
