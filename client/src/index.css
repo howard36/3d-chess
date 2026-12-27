@@ -9,6 +9,8 @@
   --hud-font: 'Manrope', system-ui, sans-serif;
   --hud-bg: linear-gradient(180deg, rgba(14, 16, 22, 0.82), rgba(6, 7, 11, 0.86));
   --hud-fg: #eef1f7;
+  /* Behind a control that stands on the bare scene */
+  --hud-dim: rgba(7, 10, 20, 0.58);
   --hud-muted: rgba(214, 222, 236, 0.58);
   --hud-accent: #f3f6ff;
   --hud-accent-fg: #07080c;
@@ -2553,6 +2555,7 @@ body {
     padding: 0;
     border: 1px solid rgba(236, 241, 255, 0.22);
     border-radius: 50%;
+    background: var(--hud-dim);
   }
   .hud-home-word {
     display: none;
@@ -2601,6 +2604,13 @@ body {
   right: max(12px, env(safe-area-inset-right));
   pointer-events: auto;
 }
+/* The words at the top's corners, over the moon and the lit mist */
+.hud-home,
+.hud-learn {
+  text-shadow:
+    0 0 2px rgba(4, 7, 16, 0.6),
+    0 1px 8px rgba(4, 7, 16, 0.8);
+}
 .hud-learn-mark {
   display: none;
 }
@@ -2613,6 +2623,7 @@ body {
     padding: 0;
     border: 1px solid rgba(236, 241, 255, 0.22);
     border-radius: 50%;
+    background: var(--hud-dim);
   }
   .hud-learn-word {
     display: none;
@@ -2661,7 +2672,8 @@ body {
   padding: 0;
   border: 1px solid rgba(236, 241, 255, 0.22);
   border-radius: 50%;
-  background: none;
+  /* Dark behind it, so it reads with the moon there as the view turns */
+  background: var(--hud-dim);
   color: var(--hud-muted);
   cursor: pointer;
 }
@@ -2673,7 +2685,8 @@ body {
   box-shadow: 0 0 0 2px rgba(230, 238, 255, 0.25);
 }
 .hud-game-menu:disabled {
-  opacity: 0.4;
+  border-color: rgba(236, 241, 255, 0.1);
+  color: rgba(214, 224, 245, 0.34);
   cursor: default;
   box-shadow: none;
 }
