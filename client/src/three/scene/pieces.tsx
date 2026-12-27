@@ -432,7 +432,7 @@ const GLAZE: Record<PieceColor, Glaze> = {
     accent: PALETTE.charcoalAccent,
     well: PALETTE.charcoalWell,
     vein: PALETTE.charcoalVein,
-    veins: 0.25,
+    veins: 0.35,
     key: 1.15,
     wrap: 0.12,
     ambient: 0.26,

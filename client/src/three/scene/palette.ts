@@ -47,9 +47,9 @@ export const PALETTE = {
   /** The floor of the rook's well, each army's own value (from above it is most of a rook). */
   porcelainWell: '#d6d1c8',
   charcoalWell: '#2c2f36',
-  /** The stones' veins, seen close up: a warm grey in the porcelain, a pale smoke in the charcoal. */
+  /** The stones' veins, seen close up: both darker than their stone, as a pale one reads as a shine. */
   porcelainVein: '#86705a',
-  charcoalVein: '#8f9ab2',
+  charcoalVein: '#262a35',
   /** The moonlight down both armies' far edges. */
   moonRim: '#a5c0f0',
   /**
