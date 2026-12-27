@@ -28,7 +28,7 @@ interface Fallen {
 }
 
 /** Their light, as a share of a standing sculpture's: old, and dimmer. */
-const FALLEN_LIGHT = 0.4;
+const FALLEN_LIGHT = 0.3;
 
 export const FALLEN: readonly Fallen[] = [
   // Beyond the a-file near rank 3, its head toward White's side

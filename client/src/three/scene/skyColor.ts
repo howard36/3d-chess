@@ -25,7 +25,7 @@ const DEG = Math.PI / 180;
 export const MOON = { azimuth: 213, elevation: 3.5 } as const;
 
 /** The moon's own disc: its radius (degrees), and how soft its edge is (a share of it). */
-const DISC = { radius: 1.05, soft: 0.34 } as const;
+const DISC = { radius: 1.05, soft: 0.07 } as const;
 
 /** The unit vector toward the moon. */
 export const moonDirection = (): [number, number, number] => {
@@ -117,10 +117,14 @@ export const SKY_CLOUDS = /* glsl */ `
       f.y);
   }
   vec3 skyClouds(vec3 d) {
-    // The moon behind them: a soft disc, its seas a shade darker
+    // The moon behind them: a crisp disc a little darker toward its
+    // limb, its seas in soft patches
     float off = length(d - MOON_DIR) * ${(180 / Math.PI / DISC.radius).toFixed(4)};
     float disc = 1.0 - smoothstep(${(1 - DISC.soft).toFixed(3)}, 1.0, off);
-    if (disc > 0.0) disc *= 0.5 + 0.75 * cloudNoise(d.xy * 95.0 + 4.0, 512.0);
+    if (disc > 0.0) {
+      float seas = cloudNoise(d.xy * 88.0 + 4.0, 512.0) * 0.68 + cloudNoise(d.xy * 210.0 + 9.0, 512.0) * 0.32;
+      disc *= (1.0 - 0.52 * smoothstep(0.36, 0.62, seas)) * (1.0 - 0.3 * off * off);
+    }
     float h = d.y;
     float span = smoothstep(0.026, 0.11, h) * (1.0 - smoothstep(0.24, 0.52, h));
     float turn = atan(d.x, d.z) * 0.15915494;
@@ -130,5 +134,5 @@ export const SKY_CLOUDS = /* glsl */ `
       + cloudNoise(vec2(turn * 37.0, lean * 34.0 + 11.0), 37.0) * 0.38;
     float veil = smoothstep(0.42, 0.86, n) * span;
     return (uMist * (0.02 + moonGlow(d) * 0.22) + uAir * 0.012) * veil
-      + vec3(0.56, 0.64, 0.78) * disc * (1.0 - 0.7 * veil);
+      + vec3(0.55, 0.63, 0.74) * disc * (1.0 - 0.7 * veil);
   }`;
