@@ -11,9 +11,9 @@ import { GLYPHS } from './glyphs';
  * theirs (three/scene/pieces.tsx).
  */
 const CHARCOAL_RIM = [
-  ['0', '#d3dff5', 0.95],
-  ['0.4', '#b3c3e0', 0.72],
-  ['1', '#8f9fc0', 0.72],
+  ['0', '#eef4ff', 1],
+  ['0.4', '#cfdcf4', 0.92],
+  ['1', '#a9badb', 0.88],
 ] as const;
 
 /**
