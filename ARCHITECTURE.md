@@ -901,8 +901,8 @@ glass, glass with a sheen, grain and depth of its own, a haze behind the top lev
 veil of bloom.) Round it, the garden is a misty night court of dark stone under a low moon.
 
 - **The pieces** (`scene/pieces.tsx`) are satin: image-based lighting by the split sum from a
-  small HDR studio (`scene/environment.ts`: a 64-pixel octahedral map with five levels of
-  roughness, and nine irradiance colours), one broad rough sheen and no highlight, over
+  small HDR studio (`scene/environment.ts`: a 32-pixel octahedral map with four levels of
+  roughness, none smoother than the pieces, and nine irradiance colours), one broad rough sheen and no highlight, over
   stone whose grain and veins show close up alone (`scene/glazeDetail.ts`, one small tile
   holding its slope, roughness and veins). The studio rides with the camera, so both armies
   look the same from both seats; its key also lights the stone directly, from high on the

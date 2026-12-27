@@ -135,9 +135,13 @@ export const studioLight = (d: V3): V3 => {
 // --- The map ------------------------------------------------------------------------------
 
 /** The map's side; each level down halves it. */
-export const STUDIO_SIZE = 64;
-/** Its levels: the light as mirrors of rising roughness (0 to 1 in even steps) give it back. */
-export const STUDIO_LEVELS = 5;
+export const STUDIO_SIZE = 32;
+/**
+ * Its levels: the light as faces of rising roughness (a quarter to 1, in even
+ * steps) give it back. None smoother: the glaze is never under 0.3
+ * (pieces.tsx), and a mirror's level would be most of the download.
+ */
+export const STUDIO_LEVELS = 4;
 
 /** The direction a point (0 to 1 each way) of the octahedral map stands for: +y in its middle, -y at its corners. */
 export const octaDirection = (u: number, v: number): V3 => {
@@ -206,22 +210,11 @@ const bakeMap = (): Uint32Array => {
   const out: number[] = [];
   for (let level = 0; level < STUDIO_LEVELS; level++) {
     const size = STUDIO_SIZE >> level;
-    const roughness = level / (STUDIO_LEVELS - 1);
+    const roughness = (level + 1) / STUDIO_LEVELS;
     for (let j = 0; j < size; j++)
       for (let i = 0; i < size; i++) {
-        if (level > 0) {
-          const n = octaDirection((i + 0.5) / size, (j + 0.5) / size);
-          out.push(rgb9e5(prefiltered(n, roughness, 512)));
-          continue;
-        }
-        // A mirror: the light itself, averaged over the texel
-        const c: V3 = [0, 0, 0];
-        for (let k = 0; k < 16; k++) {
-          const u = (i + ((k % 4) + 0.5) / 4) / size;
-          const v = (j + ((k >> 2) + 0.5) / 4) / size;
-          mixInto(c, studioLight(octaDirection(u, v)), 1 / 16);
-        }
-        out.push(rgb9e5(c));
+        const n = octaDirection((i + 0.5) / size, (j + 0.5) / size);
+        out.push(rgb9e5(prefiltered(n, roughness, 512)));
       }
   }
   return Uint32Array.from(out);
