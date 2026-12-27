@@ -22,11 +22,12 @@ const DEG = Math.PI / 180;
  * just over the far hills (the plain's rim lies about a degree lower from the
  * opening's height, whose view shows little above the horizon), left of the
  * tower in white's opening view (WHITE_LOOK, horizonSkyline.ts) and the same
- * in Black's, as the sky does not turn: clear of the turn pill on a wide
- * window, and near enough the tower to stand in a phone's narrow one. Its glow
+ * in Black's, as the sky does not turn: well clear of the turn pill, whose
+ * own white disc it must never be taken for, and so out of a phone's narrow
+ * view, where only its glow shows. The glow
  * backs the ruined arcade, and the hills dip under it (horizonSkyline.ts).
  */
-export const MOON = { azimuth: 204.4, elevation: 0.05 } as const;
+export const MOON = { azimuth: 210, elevation: 0.05 } as const;
 
 /** The moon's own disc: its radius (degrees), and how soft its edge is (a share of it). */
 const DISC = { radius: 0.92, soft: 0.08 } as const;
@@ -62,21 +63,6 @@ const ACROSS = Math.hypot(MOON_X, MOON_Z);
 /** GLSL: the way to the moon across the plain, a unit vec2 (x, z). */
 export const MOON_WAY = `
   #define MOON_WAY vec2(${(MOON_X / ACROSS).toFixed(6)}, ${(MOON_Z / ACROSS).toFixed(6)})`;
-
-/**
- * GLSL: `float moonPath(vec3 view)`, the moon's light lying on the wet plain
- * along the eye's ray: a long path toward it, narrow across and drawn out
- * along the view, fading where the eye looks steeply down.
- */
-export const MOON_PATH = /* glsl */ `
-  ${MOON_WAY}
-  float moonPath(vec3 view) {
-    float away = 1.0 - dot(view.xz, MOON_WAY) * inversesqrt(max(dot(view.xz, view.xz), 0.00001));
-    float down = max(-view.y, 0.0);
-    // Wider the nearer, as the ripples spread it
-    float across = 1.0 / (1.0 + away * 1500.0 / (1.0 + down * 14.0));
-    return across * across * exp(-down * 4.6);
-  }`;
 
 export const SKY_COLOR = /* glsl */ `
   uniform vec3 uTop;

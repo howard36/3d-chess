@@ -43,7 +43,7 @@ import { KNIGHT_SEGMENTS, KnightLines, sculptureStrokes } from './sculptureStrok
 import type { Place } from './sculptureStrokes';
 import { boardGroundGlsl } from './boardGround';
 import { SkyDetail, skyAirUniforms } from './skyDetail';
-import { MOON_PATH, SKY_CLOUDS, SKY_COLOR } from './skyColor';
+import { SKY_CLOUDS, SKY_COLOR } from './skyColor';
 import { BoardDetail } from './boardDetail';
 import { Court, COURT_REACH, COURT_GLSL, courtUniforms } from './court';
 import { PAVING_GLSL, pavingMap } from './courtPaving';
@@ -170,10 +170,6 @@ const BOARD = 1.1;
 
 /** The light of the mist lying on the plain, where it is thickest (linear). */
 const MIST = 0.007;
-/** The moon's path on the wet plain, at its brightest (times the mist's colour). */
-const PATH = 0.12;
-/** ...and how much more of it the paving's wet stone gives back. */
-const PAVED_PATH = 2.4;
 /** The paving's own stone under the night (linear, times its sheen's colour). */
 const STONE = 0.009;
 
@@ -203,7 +199,6 @@ const groundVertex = ({ clear }: GroundPart) => /* glsl */ `
   ${clear ? 'varying float vLit;' : ''}
   varying vec3 vSky;
   varying float vMist;
-  varying float vAir;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
     vP = w.xz;
@@ -220,7 +215,6 @@ const groundVertex = ({ clear }: GroundPart) => /* glsl */ `
     vec3 back = normalize(w.xyz - cameraPosition);
     back.y = abs(back.y);
     float shade = airShadeOfClip(gl_Position);
-    vAir = 1.0 - shade;
     vSky = skyColorShaded(back, shade);
     // Mist lying on the plain: thicker with distance, in slow drifts
     vec2 q = w.xz * 0.045;
@@ -270,7 +264,7 @@ const FLOODED = /* glsl */ `{
       vec2 inside = 4.0 - abs(bp) / uSquare;
       float dry = smoothstep(0.0, 1.6, min(inside.x, inside.y));
       if (dry < 1.0)
-        col = mix(uGround + vSky * (0.08 + fresnel * 0.95) + uMist * (vMist * ${MIST} + moonPath(view) * vAir * ${PATH}), col, dry);
+        col = mix(uGround + vSky * (0.08 + fresnel * 0.95) + uMist * (vMist * ${MIST}), col, dry);
     }`;
 
 /**
@@ -294,15 +288,12 @@ const groundFragment = ({ detail, court, clear, paved }: GroundPart) => {
   varying vec4 vVeil;
   varying vec3 vSky;
   varying float vMist;
-  varying float vAir;
   uniform vec3 uMist;
-  ${MOON_PATH}
   ${paved ? `uniform vec3 uSheen;\n  ${PAVING_GLSL}` : ''}
   ${court ? `${COURT_GLSL}\n  ${FAINT_TO_DISPLAY}` : ''}`;
   // The plain under the night, `lit` 1 less the tower's shade. Paved: each
-  // slab's own stone, the sky and the moon's path given back by its gloss
-  // and its lean. Past the board's frame:
-  // still water, the sky and the moon's path on it.
+  // slab's own stone, the sky given back by its gloss and its lean.
+  // Past the board's frame: still water, the sky in it.
   const surface = (lit: string) =>
     paved
       ? /* glsl */ `
@@ -313,10 +304,10 @@ const groundFragment = ({ detail, court, clear, paved }: GroundPart) => {
     vec3 col = uGround
       + uSheen * (${STONE} * pave.z * ${lit})
       + vSky * ((0.03 + 0.17 * gloss + fresnel * mix(0.55, 1.35, gloss)) * lean)
-      + uMist * (vMist * ${MIST} + moonPath(view) * mix(0.35, 1.7, gloss) * lean * ${(PATH * PAVED_PATH).toFixed(2)} * vAir);
+      + uMist * (vMist * ${MIST});
     ${clear ? '' : FLOODED}`
       : /* glsl */ `
-    vec3 col = uGround + vSky * (0.08 + fresnel * 0.95) + uMist * (vMist * ${MIST} + moonPath(view) * vAir * ${PATH});`;
+    vec3 col = uGround + vSky * (0.08 + fresnel * 0.95) + uMist * (vMist * ${MIST});`;
   if (clear)
     return /* glsl */ `
   ${head}
