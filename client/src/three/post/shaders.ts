@@ -130,6 +130,9 @@ export const UP_FRAGMENT = /* glsl */ `
  *
  * The dither is the same for a pixel in every frame: the picture at rest is
  * still, and a frame drawn in part comes out as the whole one does.
+ *
+ * It is opaque: what alpha the scene leaves in its target is the scene's own
+ * business (its layers may blend by it), and never the page's behind.
  */
 export const FINISH_FRAGMENT = /* glsl */ `
   uniform sampler2D uMap;
@@ -142,8 +145,7 @@ export const FINISH_FRAGMENT = /* glsl */ `
   ${SANE}
   ${UNPACK}
   void main() {
-    vec4 seen = texelFetch(uMap, ivec2(gl_FragCoord.xy), 0);
-    vec3 c = unpack(sane(seen.rgb)) + texture2D(uBloomMap, vUv).rgb * uBloom;
+    vec3 c = unpack(sane(texelFetch(uMap, ivec2(gl_FragCoord.xy), 0).rgb)) + texture2D(uBloomMap, vUv).rgb * uBloom;
     vec2 q = gl_FragCoord.xy * uLens.xy + uLens.zw;
     float away = dot(q, q);
     c *= 1.0 - uVignette * away * away * (1.6 - 0.6 * away);
@@ -160,7 +162,7 @@ export const FINISH_FRAGMENT = /* glsl */ `
       * clamp(light * 12.0, 0.0, 1.0);
     // Interleaved gradient noise (Jimenez): even at any scale, 0 to 1
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    gl_FragColor = vec4(clamp(d + (noise - 0.5) / 255.0, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(d + (noise - 0.5) / 255.0, 1.0);
   }`;
 
 /** A share of a picture, laid over the average of those before it (refine.ts). */
