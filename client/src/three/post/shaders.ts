@@ -54,15 +54,13 @@ const UNPACK = /* glsl */ `
   }`;
 
 /** Light from here up blooms, easing in over the knee either side. */
-const BLOOM_THRESHOLD = 0.92;
-const BLOOM_KNEE = 0.3;
-/** The share of all light a lens scatters, whatever its brightness. */
-const BLOOM_VEIL = 0.045;
+const BLOOM_THRESHOLD = 1.05;
+const BLOOM_KNEE = 0.1;
 
 /**
  * The scene down to a quarter of its size, keeping what blooms: the light
- * past the threshold, and a small share of the rest (a lens's own veil). Four
- * bilinear taps cover all sixteen pixels, so a hairline never slips between
+ * past the threshold, so a lit piece or a line drawn at the display's own
+ * white throws no haze over the glass beside it. Four bilinear taps cover all sixteen pixels, so a hairline never slips between
  * them; each weighs less the brighter it is (Karis), so one hot pixel cannot
  * flicker into a disc.
  */
@@ -77,7 +75,7 @@ export const BRIGHT_FRAGMENT = /* glsl */ `
     float peak = max(c.r, max(c.g, c.b));
     float over = clamp(peak - ${(BLOOM_THRESHOLD - BLOOM_KNEE).toFixed(3)}, 0.0, ${(2 * BLOOM_KNEE).toFixed(3)});
     over = max(over * over / ${(4 * BLOOM_KNEE).toFixed(3)}, peak - ${BLOOM_THRESHOLD.toFixed(3)});
-    c *= ${BLOOM_VEIL.toFixed(3)} + max(over, 0.0) / max(peak, 1e-4);
+    c *= max(over, 0.0) / max(peak, 1e-4);
     float w = 1.0 / (1.0 + peak);
     return vec4(c * w, w);
   }
@@ -118,8 +116,8 @@ export const UP_FRAGMENT = /* glsl */ `
 
 /**
  * The picture for the display: the scene and its bloom, the lens's vignette,
- * the tone curve, the grade (a gentle contrast curve, its shadows cool and
- * its highlights a breath warm), and a dither of half a step of the display's
+ * the tone curve, the grade (a little more contrast in the lights alone, as
+ * the glass's checkers lie in the darks and must keep all of theirs), and a dither of half a step of the display's
  * 8 bits, so the night's long gradients show no bands.
  *
  * The tone curve is a film's shoulder alone: light under SHOULDER keeps the
@@ -155,11 +153,8 @@ export const FINISH_FRAGMENT = /* glsl */ `
     float off = over * over / (over + ${ROOM.toFixed(2)});
     c = mix(c * (1.0 - off / max(peak, 1e-5)), vec3(peak - off), 1.0 - 1.0 / (0.16 * off + 1.0));
     vec3 d = sqrt(c);
-    // The grade, on what the eye sees
-    float light = dot(d, vec3(0.2126, 0.7152, 0.0722));
-    d += d * (1.0 - d) * (d - 0.42) * 0.22;
-    d += mix(vec3(-0.004, 0.0, 0.007), vec3(0.008, 0.002, -0.008), clamp(light * 1.25 - 0.06, 0.0, 1.0))
-      * clamp(light * 12.0, 0.0, 1.0);
+    // The grade, on what the eye sees: the darks as they were painted
+    d += d * (1.0 - d) * max(d - 0.42, 0.0) * 0.22;
     // Interleaved gradient noise (Jimenez): even at any scale, 0 to 1
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     gl_FragColor = vec4(d + (noise - 0.5) / 255.0, 1.0);

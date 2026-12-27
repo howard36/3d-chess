@@ -6,7 +6,6 @@ import type { GardenDetailProps } from './gardenDetail';
 import { noRaycast } from '../noRaycast';
 import { shadeUniforms } from './mask';
 import { COURT } from './palette';
-import { TOWER_MIRROR, towerLight } from './towerLight';
 import {
   COURT_SPAN,
   INLAY,
@@ -26,10 +25,6 @@ import {
 // - The stone: the plain is paved as a palace court is, out to the colossal
 //   board's frame (courtPaving.ts: square slabs, their corners cut round a
 //   small dark diamond).
-// - The wet: a film of water lies on the stone, deeper in its hollows, none
-//   in the joints; it gives back the tower hanging over it (towerLight.ts's
-//   mirror), broken up by the slabs' lean, their worn faces and the joints
-//   between them, and holds a pool of the tower's own colours round its foot.
 // - The inlay: two rings of light in the stone round the tower, each whole,
 //   and spokes running from ring to ring pointing not to the compass but the
 //   eight ways a knight jumps.
@@ -57,42 +52,7 @@ const f = (n: number) => n.toFixed(4);
 /** The uniforms COURT_GLSL needs. */
 export const courtUniforms = () => ({
   uInlay: { value: new Color(COURT.inlay) },
-  uLevelLight: towerLight,
 });
-
-/** The wet stone (courtWet): how it gives back the tower. */
-const WET = {
-  /** Its slope where it is wettest, and where it is only satin (radians). */
-  rough: [0.022, 0.085],
-  /** How much of the paving's own slope tips the mirror. */
-  relief: 0.55,
-  /** Its reflectance looking straight down (over water's 0.02, so the mirror shows from above). */
-  f0: 0.036,
-  /** ...and how fast that grows toward grazing. */
-  grazing: 0.5,
-  /** How much of the mirror is left where the tower's shade is full. */
-  behind: 0.07,
-} as const;
-
-/**
- * GLSL: `vec3 courtWet(vec2 p, float r, vec3 view, vec2 slope, float gloss,
- * float lit)`, the tower given back by the wet stone at p (in the world,
- * unlike courtLight's: the tower does not turn with the garden), its slope
- * and gloss the paving's there (courtPaving.ts), with `lit` 1 less the
- * tower's shade.
- */
-export const COURT_WET_GLSL = /* glsl */ `
-  ${TOWER_MIRROR}
-  vec3 courtWet(vec2 p, float r, vec3 view, vec2 slope, float gloss, float lit) {
-    float rough = mix(${f(WET.rough[1])}, ${f(WET.rough[0])}, gloss);
-    vec3 rd = reflect(view, normalize(vec3(-slope.x * ${f(WET.relief)}, 1.0, -slope.y * ${f(WET.relief)})));
-    float graze = 1.0 - abs(view.y);
-    float g2 = graze * graze;
-    float fresnel = ${f(WET.f0)} + ${f(WET.grazing)} * g2 * g2 * graze;
-    float near = 1.0 - smoothstep(${f(COURT_SPAN.outer[0])}, ${f(COURT_SPAN.outer[1])}, r);
-    // None of it in the joints, and the most where the stone is wettest
-    return towerMirror(p, rd, rough) * fresnel * near * gloss * 1.35 * mix(${f(WET.behind)}, 1.0, lit);
-  }`;
 
 /**
  * The inlay, as GLSL for the ground's own shader (stage.tsx), which draws

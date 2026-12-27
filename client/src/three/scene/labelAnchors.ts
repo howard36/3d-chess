@@ -398,8 +398,8 @@ export const LABEL_SIZE = 0.32;
  * hundredth, well inside the fit's margin).
  */
 const PLATE_REACH = 0.08;
-/** How far a platform's rim hangs below it (0.05: the glass's thickness, plates.tsx). */
-const RIM_DEPTH = 0.05;
+/** How far a platform's rim hangs below it (0.03: the default rim's depth, and then some). */
+const RIM_DEPTH = 0.03;
 
 /** How far a label's glyph (with its outline) reaches from its anchor, as a share of its sprite's height. */
 export const GLYPH_REACH = 0.3;

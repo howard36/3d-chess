@@ -1,38 +1,28 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Color, DoubleSide, DstAlphaFactor, PlaneGeometry } from 'three';
+import { AdditiveBlending, Color, DoubleSide, PlaneGeometry } from 'three';
 import type { Mesh } from 'three';
 import type { IUniform } from 'three';
 import { prefersReducedMotion } from '../motion';
 import { noRaycast } from '../noRaycast';
-import { mergeShells } from '../pieces/mesh';
 import type { Vec3 } from '../types';
 import { clamp01, easeOutCubic } from './ease';
-import { ADDED, overlayMaterial } from './overlay';
+import { overlayMaterial } from './overlay';
 import { PALETTE } from './palette';
 import { useRetireOnUnmount } from './programs';
 
-// The light round a king in check: the glass he stands on breaks into red
-// light, a soft pool round his foot, and it rises behind him in a low glow,
-// uneven as a flame is and drifting slowly, brightest at the glass and gone
-// under his head. The held piece's column (selection.tsx) in the check's
-// colour and mood: one language of light for everything the board marks. It
-// comes in with the check's strike (as strongly as the check pulse), and at
-// mate it sinks back into the glass as the king falls.
-//
-// It is drawn on two quads through his axis, one flat on the glass and one
-// upright, turned to the camera: he hides what is behind him, so none of it
-// lies over his stone, and it fades to nothing before either quad ends. It
-// keeps within the king's own square, clear of the squares his escape moves
-// are marked on.
+// The light round a king in check: the glass he stands on glows red round
+// his foot, a soft pool in the check's colour that breathes slowly. It comes
+// in with the check's strike (as strongly as the check pulse), and at mate it
+// sinks back into the glass as the king falls. It lies flat on the glass and
+// keeps within his own square, clear of the squares his escape moves are
+// marked on and of the pieces beside him: only he looks attacked.
 
 /** How far out the light reaches (a square is 1 across). */
 const REACH = 0.47;
-/** How high it rises. */
-const HEIGHT = 0.68;
 /** How long the check's strike lasts (markers.tsx). */
 const STRIKE_S = 0.95;
-/** How long the light takes to rise out of the glass. */
+/** How long the light takes to come up in the glass. */
 const ENTER_S = 0.8;
 /** How long it takes to sink back at mate. */
 const SETTLE_S = 0.7;
@@ -74,30 +64,18 @@ const useLife = (mated: boolean, strength: number) => {
   return u;
 };
 
-// Upright (its normal along z) and flat on the glass (along y)
-const quads = mergeShells([
-  new PlaneGeometry(2 * REACH, HEIGHT).translate(0, HEIGHT / 2, 0),
-  new PlaneGeometry(2 * REACH, 2 * REACH).rotateX(-Math.PI / 2).translate(0, 0.004, 0),
-]);
+const pool = new PlaneGeometry(2 * REACH, 2 * REACH).rotateX(-Math.PI / 2).translate(0, 0.004, 0);
 
 export const checkLightMaterial = (life: Uniforms) =>
   overlayMaterial({
     side: DoubleSide,
-    ...ADDED,
-    // Hardly there over the other pieces, whose pixels the picture's alpha
-    // tells (THROUGH_GLASS): one behind him must not look attacked too
-    blendSrc: DstAlphaFactor,
+    blending: AdditiveBlending,
     uniforms: { ...life, uColor: { value: new Color(PALETTE.check) } },
     vertexShader: /* glsl */ `
-      varying vec3 vAt;
-      varying float vFlat;
-      varying vec3 vW;
+      varying vec2 vAt;
       void main() {
-        vAt = position / vec3(${REACH.toFixed(3)}, ${HEIGHT.toFixed(3)}, ${REACH.toFixed(3)});
-        vFlat = normal.y;
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vW = w.xyz;
-        gl_Position = projectionMatrix * viewMatrix * w;
+        vAt = position.xz / ${REACH.toFixed(3)};
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
@@ -105,32 +83,11 @@ export const checkLightMaterial = (life: Uniforms) =>
       uniform float uEnter;
       uniform float uSettle;
       uniform float uFlare;
-      varying vec3 vAt;
-      varying float vFlat;
-      varying vec3 vW;
+      varying vec2 vAt;
       void main() {
-        float on = uEnter * (1.0 - uSettle);
-        float light;
-        if (vFlat > 0.5) {
-          // The pool on the glass
-          float r2 = dot(vAt.xz, vAt.xz);
-          float out1 = max(1.0 - r2, 0.0);
-          light = 0.75 * out1 * out1 * on;
-        } else {
-          // The glow behind him: a few broad tongues that lean and drift past
-          // each other, never a line
-          float x = vAt.x;
-          float h = clamp(vAt.y, 0.0, 1.0);
-          float side = max(1.0 - x * x, 0.0);
-          float tongue = 0.5 + 0.25 * sin(x * 7.0 + h * 2.0 + uTime * 0.5)
-            + 0.25 * sin(x * 11.0 - h * 3.0 - uTime * 0.37 + 1.7);
-          float reach = max((0.26 + 0.2 * tongue) * (0.35 + 0.65 * side) * on, 1e-3);
-          light = exp(-h / reach) * side * side * side * (1.0 - h) * smoothstep(0.0, 0.1, h);
-          // From above, where it would only stand as a line across him, it
-          // gives way
-          light *= 1.0 - smoothstep(0.55, 0.9, abs(normalize(cameraPosition - vW).y));
-        }
-        light *= 0.8 + 1.1 * uFlare;
+        float open = max(1.0 - dot(vAt, vAt), 0.0);
+        float breath = 0.92 + 0.08 * sin(uTime * 1.1);
+        float light = 0.75 * open * open * uEnter * (1.0 - uSettle) * breath * (0.8 + 1.1 * uFlare);
         if (light < 0.002) discard;
         gl_FragColor = vec4(uColor * light, 1.0);
         #include <colorspace_fragment>
@@ -152,19 +109,13 @@ export const CheckLight = ({
   useRetireOnUnmount(material);
   // Once it has sunk into the glass at mate it is gone
   const mesh = useRef<Mesh>(null);
-  useFrame(({ camera }) => {
-    if (!mesh.current) return;
-    mesh.current.visible = life.uSettle.value < 1;
-    // Upright, facing the camera
-    mesh.current.rotation.y = Math.atan2(
-      camera.position.x - floor[0],
-      camera.position.z - floor[2],
-    );
+  useFrame(() => {
+    if (mesh.current) mesh.current.visible = life.uSettle.value < 1;
   });
   return (
     <mesh
       ref={mesh}
-      geometry={quads}
+      geometry={pool}
       material={material}
       position={[floor[0], floor[1], floor[2]]}
       raycast={noRaycast}

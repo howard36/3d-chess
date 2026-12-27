@@ -732,7 +732,7 @@ glass edged in its own colour (rose, orchid, violet, blue and sky, A to E: the r
 the base, the sky at the top, as every gradient of them in the interface runs sky to rose,
 left to right and top to bottom; one Okhsv saturation, so all five look equally vivid), with the
 3D checker on it (dark where x + y + z is even, so a bishop keeps its colour through the
-levels) divided by hairlines of the level's colour. White and black marble Staunton pieces
+levels) divided by hairlines of the level's colour. Porcelain and charcoal Staunton pieces
 (see Piece set) stand on the glass, each with a thin band of its level's colour round its
 foot. Far out, a colossal chessboard drawn in faint light carries twelve giant pieces
 outlined in white neon, which sink into the tower's shade as they near it on screen, so
@@ -761,20 +761,19 @@ no depth and are drawn before the labels, so they never hide or tint one.
 `scene/labelSweep.test.ts` checks every label at every pose the orbit reaches, from both
 seats, and that at the side post no letter stands on the tower on screen.
 
-Play is marked in light on the glass: a disc of the level's own colour, rimmed in light
-(gold under the pointer), on each square the selected piece can reach, a step quieter
-through each nearer sheet, a red one with a whole ring and four strong arcs turning slowly
-round a capture's victim, a mint line from the last
+Play is marked in light on the glass: a thin circle in the level's own colour, faintly
+filled (gold under the pointer), on each square the selected piece can reach, so marks that
+overlap on screen still say which level each is on, a red one with four strong arcs turning
+slowly round a capture's victim, a mint line from the last
 move's source to its destination (in a finished game's review, where the move shown is
 marked, a still amber line beside it, the better move, from a small circle to a circle
 just outside a piece's ring: `Better` in `scene/markers.tsx`, drawn by the last move's own
-programs, so it links none and asks for no frames), and a king in check is lit red: the edge of light round him burns red over his own stone, on a soft red
-pool with a low glow rising behind him (`checkLight.tsx`),
+programs, so it links none and asks for no frames), and a king in check turns red on a soft red pool of light in the glass, kept to his own
+square (`checkLight.tsx`),
 with a thin, dim red line running to him from each piece giving check (`Board.checkers()` in
 the engine), drawn in from the checker as the check strikes, a soft glow of bright red
 travelling along it to him, so a check from another level, or one the moving piece uncovered
-(a double check), shows where it comes from. At mate the lines stay, their glow stops, and
-while the pointer is on no level the others step back from the fallen king's (below).
+(a double check), shows where it comes from. At mate the lines stay and their glow stops.
 They are drawn by the last move's line and shimmer programs, so they link none. The
 marks look the same from every angle, and a destination takes the pointer and the click on its
 circle alone (`MARK_RADIUS`), so a square's empty corners reach a circle beneath. While the pointer is on a level (a square of it, a piece
@@ -815,7 +814,7 @@ piece that mated him, fast at first, then slowing almost to a stop at the edge o
 balance, where he hangs for a moment before gravity takes him over (a rigid body on its
 rim, simulated; the knock gives barely enough to reach his tipping point). He is turned
 aside if straight away would take him off his platform (`three/mate.ts`). As he strikes the floor a pulse of light spreads across his
-level (`scene/fx.tsx`), the light round him sinks into the glass and is gone, and
+level (`scene/fx.tsx`), the light under him sinks into the glass and is gone, and
 the winning army hops in a wave out from him. The result card follows `onToppled` after a
 hold on the final board (`screens/useEndCard.ts`), in the middle of
 the screen. It can be closed (its close button, Escape, a click outside it) to turn and
@@ -894,41 +893,31 @@ frame is drawn.
 
 ### The look of it
 
-One art direction holds for every object: polished stone pieces photographed at night over
-edge-lit glass, in a misty moonlit garden of wet black stone. Everything is lit by the same
-few lights: the studio the pieces stand in, the levels' own colours, and the moon.
+The board is read before it is looked at: five sheets of glass are seen through one another
+with two armies on them, so whatever is not a piece, a square, a level's edge or a mark is
+kept out of the tower, and an effect stays only if it costs no clarity. (Tried and taken out
+for that reason: polished and metal pieces, their mirror images, shadows and glow on the
+glass, glass with a sheen, grain and depth of its own, a haze behind the top level, and a
+veil of bloom.) Round it, the garden is a misty night court of dark stone under a low moon.
 
-- **The pieces** (`scene/pieces.tsx`) are physically based: image-based lighting by the
-  split sum from a small HDR studio (`scene/environment.ts`: a 64-pixel octahedral map with
-  five levels of roughness, and nine irradiance colours), a clear coat over stone, metal
-  accents (gold on ivory, silver on black), and one small tile holding the stone's slope, roughness and veins
-  (`scene/glazeDetail.ts`). The studio rides with the camera, so both armies look the same
-  from both seats; its key also lights the stone directly, from high on the left of the
-  board however high the eye is, so every piece has a lit side and a shaded one. The black
-  army is black stone, drawn by its edges: moonlight from behind down both sides and round
-  the head, widest at the size it is played at (`far` in the shader), its collar and crown
-  silver. It is authored in `scene/environmentBake.ts` and shipped baked
+- **The pieces** (`scene/pieces.tsx`) are satin: image-based lighting by the split sum from a
+  small HDR studio (`scene/environment.ts`: a 64-pixel octahedral map with five levels of
+  roughness, and nine irradiance colours), one broad rough sheen and no highlight, over
+  stone whose grain and veins show close up alone (`scene/glazeDetail.ts`, one small tile
+  holding its slope, roughness and veins). The studio rides with the camera, so both armies
+  look the same from both seats; its key also lights the stone directly, from high on the
+  left of the board however high the eye is, so every piece has a lit side and a shaded one.
+  The black army is a slate well over the night's own dark, with moonlight from behind down
+  both its sides. The studio is authored in `scene/environmentBake.ts` and shipped baked
   (`npm run bake:environment` writes `scene/environment.studio.ts`;
   `environmentData.test.ts` fails while it is stale).
-- **The glass** (`scene/plates.tsx`, `scene/standing.tsx`): each level is a lit slab with a
-  frosted checker and a sheen that grows toward grazing angles. A sheet holds back most of
-  the checkers behind it, so one board reads at a time, and none of the light it lays over
-  the night reaches a piece behind it but a share: a piece writes `THROUGH_GLASS`
-  (`scene/grounding.ts`) for its pixels' alpha, the sheets and the marks on them blend by what is under
-  them (`OVER`), and
-  so the picture's alpha must be 1 wherever no piece is (`sealBackdrop` sets it after the
-  garden; light added before the sheets uses `ADDED`, `scene/overlay.ts`, which leaves it
-  alone). Under each piece lie its
-  contact shade, the light of its foot's band and its mirror image by Fresnel, all placed
-  from the piece's own matrix, so they follow it lifted, gliding or falling.
-- **The garden** (`scene/towerLight.ts`, `scene/court.tsx`, `scene/courtPaving.ts`,
-  `scene/skyColor.ts`, `scene/horizonRuins.ts`, `scene/sculptureBodies.tsx`): a palace
-  court's paving, wet, mirrors the five levels, broken up by its slabs and joints and drawn
-  up toward the tower's foot (a true image would hang below the window at the opening view);
-  a low moon stands at the left of either seat's opening view, over a ruined arcade and
-  broken banks of mist, and lights the edges that face it; a low haze behind the top level
-  sets the pieces there off from the night; and each giant is a body of black glass inside
-  its neon.
+- **The glass** (`scene/plates.tsx`): a faint frosted checker in a lit edge, and nothing else,
+  so the squares of the lowest level still show through four sheets.
+- **The garden** (`scene/court.tsx`, `scene/courtPaving.ts`, `scene/skyColor.ts`,
+  `scene/horizonRuins.ts`): a palace court's paving; a low moon at the left of either seat's
+  opening view, over a ruined arcade and banks of mist, lighting the edges that face it. All
+  of it sinks to nothing behind the tower (`airShadeOfClip` and `towerShade`,
+  `scene/mask.ts`).
 
 ### The post pipeline
 
@@ -936,14 +925,16 @@ Every canvas (the start page's preview, the lobby's, the game's, the tutorial's)
 scene into a half-float target with four samples a pixel, where light may go past the
 display's white, and finishes it for the display from there (`client/src/three/post/`):
 
-- **Bloom** (`BRIGHT`, `DOWN` and `UP` in `shaders.ts`): what is brighter than white, and a
-  thin veil of everything, spread over four sizes from a quarter of the canvas down.
+- **Bloom** (`BRIGHT`, `DOWN` and `UP` in `shaders.ts`): only what is brighter than white (a
+  held piece's light, a check), spread over four sizes from a quarter of the canvas down. The
+  pieces, the glass and its edges stay under it, so nothing hazes the squares beside them.
 - **A filmic tone curve**: a shoulder that leaves everything below about two thirds of
   white as it was painted and rolls off the light above it, so the marks' and levels'
   colours stay the ones chosen for them.
-- **A grade, a vignette and a dither**: cool shadows, a slight fall-off at the corners
-  (none in the start page's preview, whose picture is cropped to any window), and noise of
-  one step, which keeps the night sky free of bands.
+- **A grade, a vignette and a dither**: a little more contrast in the lights alone (the darks,
+  where the glass's checkers lie, stay as painted), a slight fall-off at the corners (none in
+  the start page's preview, whose picture is cropped to any window), and noise of one step,
+  which keeps the night sky free of bands.
 - **Motion blur** (`motionBlur.ts`): while the view turns, the garden is smeared along each
   pixel's own velocity, worked out from the camera's last two poses, before the tower is
   drawn over it. The tower never blurs: a player reads it while turning it.
@@ -1481,11 +1472,11 @@ level up, and misses its own follow-ups, the way a person does, and the player w
 move that beats it has found something hard to see; its own moves this turn are always all
 considered.
 
-| Level  | Knows               | Looks ahead                 | Overlooks, from hardness | Chooses within, at middling tension |
-| ------ | ------------------- | --------------------------- | ------------------------ | ----------------------------------- |
-| Easy   | beginner (11)       | 1 ply, 4 of captures        | 0, up to all             | 60 cp (temperature 30, ±10 cp)      |
-| Medium | advanced (47)       | 30,000 positions, 8 of captures | 0.05, up to all      | 53 cp (temperature 29, ±5 cp)       |
-| Hard   | expert (all, tuned) | 30,000 positions, 16 of captures | 0.45, up to half    | 40 cp (temperature 28)              |
+| Level  | Knows               | Looks ahead                      | Overlooks, from hardness | Chooses within, at middling tension |
+| ------ | ------------------- | -------------------------------- | ------------------------ | ----------------------------------- |
+| Easy   | beginner (11)       | 1 ply, 4 of captures             | 0, up to all             | 60 cp (temperature 30, ±10 cp)      |
+| Medium | advanced (47)       | 30,000 positions, 8 of captures  | 0.05, up to all          | 53 cp (temperature 29, ±5 cp)       |
+| Hard   | expert (all, tuned) | 30,000 positions, 16 of captures | 0.45, up to half         | 40 cp (temperature 28)              |
 
 Measured by self-play (`chooseMove`, alternating colours; `research/levels/`, its README) on
 one scale with Medium at 1,300: every match fitted at once (44,161 games over 121 pairings,

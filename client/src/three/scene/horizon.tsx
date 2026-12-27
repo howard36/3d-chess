@@ -12,7 +12,6 @@ import {
   LinearFilter,
   ShaderMaterial,
   OneFactor,
-  PlaneGeometry,
   RedFormat,
   RepeatWrapping,
   OneMinusSrcAlphaFactor,
@@ -22,7 +21,7 @@ import type { GardenDetailProps } from './gardenDetail';
 import { noRaycast } from '../noRaycast';
 import { useDisposeOnUnmount } from './dispose';
 import { SHADE_AT_VERTEX, shadeUniforms } from './mask';
-import { FRAME, GROUND_Y, HORIZON, LEVEL_COLORS, PALETTE } from './palette';
+import { GROUND_Y, HORIZON, LEVEL_COLORS, PALETTE } from './palette';
 import { BLACK_LOOK, RANGES, skylineOf, WHITE_LOOK } from './horizonSkyline';
 import type { Range } from './horizonSkyline';
 import { gardenBoost, neonMaterial } from './stage';
@@ -30,7 +29,6 @@ import { neonStrokes } from './neonStrokes';
 import type { NeonStroke, V3 } from './neonStrokes';
 import { rng } from './textures';
 import { addNoise } from './courtPaving';
-import { towerLight } from './towerLight';
 import { RUIN_WINDOW, ruinsGeometry } from './horizonRuins';
 import { MOON_GLOW, MOON_WAY } from './skyColor';
 import { Lighthouse } from './horizonEvents';
@@ -72,7 +70,6 @@ const ORDER = {
   otherTower: -891.5,
   mist: -891,
   lights: -890,
-  haze: -889,
 } as const;
 
 /** A colour as the display's values (a multiplier applied to what the canvas holds). */
@@ -177,7 +174,7 @@ const hillVertex = /* glsl */ `
     vGlow = moonGlow(ray);
     gl_Position = projectionMatrix * viewMatrix * w;
     // The tower's shade per vertex (a ridge's columns are 0.4° apart)
-    vLit = 1.0 - 0.8 * airShadeOfClip(gl_Position);
+    vLit = 1.0 - airShadeOfClip(gl_Position);
   }`;
 
 const hillFragment = /* glsl */ `
@@ -288,7 +285,7 @@ const ruinVertex = /* glsl */ `
       + fronts * (0.05 + 0.1 * (1.0 - max(dot(normalize(w.xz), MOON_WAY), 0.0)));
     if (aMirror > 0.5) w.y = 2.0 * uGround - w.y;
     gl_Position = projectionMatrix * viewMatrix * w;
-    vLit = 1.0 - 0.8 * airShadeOfClip(gl_Position);
+    vLit = 1.0 - airShadeOfClip(gl_Position);
   }`;
 
 const ruinFragment = /* glsl */ `
@@ -307,7 +304,7 @@ const ruinFragment = /* glsl */ `
       : smoothstep(-2.2, 2.6, vY);
     amount *= vLit * mix(0.12, 1.0, uDim);
     float worn = 0.9 + 0.1 * sin(vY * 7.5);
-    vec3 stone = uBody + uMoonlight * (vMoon * worn * (0.35 + 0.65 * smoothstep(0.5, 6.5, vY)));
+    vec3 stone = uBody + uMoonlight * (vMoon * worn * (0.2 + 0.35 * smoothstep(0.5, 6.5, vY)));
     // The display's own values, its share of what is behind it (premultiplied)
     gl_FragColor = vec4(stone * amount, amount * 0.9);
   }`;
@@ -678,12 +675,12 @@ const FarLights = ({ dim }: { dim: { value: number } }) => {
  * over one another as the view turns.
  */
 const NEAR_BANKS = [
-  { radius: 46, top: 3.4, light: 0.032, round: 9, seed: 0.13 },
-  { radius: 84, top: 5.6, light: 0.03, round: 8, seed: 0.57 },
+  { radius: 46, top: 3.4, light: 0.012, round: 9, seed: 0.13 },
+  { radius: 84, top: 5.6, light: 0.012, round: 8, seed: 0.57 },
 ] as const;
 const FAR_BANKS = [
-  { radius: 160, top: 12, light: 0.034, round: 7, seed: 0.31 },
-  { radius: 262, top: 22, light: 0.04, round: 6, seed: 0.79 },
+  { radius: 160, top: 12, light: 0.013, round: 7, seed: 0.31 },
+  { radius: 262, top: 22, light: 0.014, round: 6, seed: 0.79 },
 ] as const;
 type Bank = (typeof NEAR_BANKS | typeof FAR_BANKS)[number];
 
@@ -762,7 +759,7 @@ const bankVertex = /* glsl */ `
     vUp = aLayer.x;
     gl_Position = projectionMatrix * viewMatrix * w;
     // Into the tower's shade, and brighter toward the moon behind it
-    vLight = aLayer.y * uDim * (1.0 - 0.86 * airShadeOfClip(gl_Position));
+    vLight = aLayer.y * uDim * (1.0 - airShadeOfClip(gl_Position));
     vGlow = moonGlow(normalize(w.xyz - cameraPosition));
   }`;
 
@@ -825,72 +822,6 @@ const FarMist = ({ dim }: { dim: { value: number } }) => {
   );
 };
 
-// --- The haze behind the tower's top level -----------------------------------------
-
-/** Half its width and height round the top level (world units), and its light. */
-const HAZE = { across: 10, up: 4.6, light: 0.055 } as const;
-/** The top level's light when it is built (towerLight.ts). */
-const TOP_LIGHT = towerLight.value[14];
-
-/**
- * A low, cool glow in the air right behind the tower's highest level, facing
- * the camera wherever it stands, so the pieces there stand out against it
- * and not against the tower's shade; less of it from low down, where they
- * stand against the sky, none from high above, where it would only pale the glass, and none until that level is built.
- */
-const TowerHaze = ({ dim }: { dim: { value: number } }) => {
-  const parts = useMemo(
-    () => ({
-      geometry: new PlaneGeometry(2, 2),
-      material: new ShaderMaterial({
-        depthWrite: false,
-        blending: AdditiveBlending,
-        uniforms: {
-          uColor: { value: new Color(PALETTE.mist) },
-          uLevelLight: towerLight,
-          uDim: dim,
-        },
-        vertexShader: /* glsl */ `
-          uniform vec3 uLevelLight[5];
-          uniform float uDim;
-          varying vec2 vAt;
-          varying float vLight;
-          void main() {
-            vAt = position.xy;
-            // Upright on screen, across the view, about the top level
-            vec4 at = viewMatrix * vec4(0.0, ${(FRAME.levelY[4] + 0.75).toFixed(4)}, 0.0, 1.0);
-            at.xy += position.xy * vec2(${HAZE.across.toFixed(1)}, ${HAZE.up.toFixed(1)});
-            gl_Position = projectionMatrix * at;
-            float down = viewMatrix[1][2];
-            vLight = ${HAZE.light} * uDim * smoothstep(-0.05, 0.3, down) * (1.0 - smoothstep(0.42, 0.78, down))
-              * clamp(uLevelLight[4].z / ${TOP_LIGHT.toFixed(5)}, 0.0, 1.0);
-          }`,
-        fragmentShader: /* glsl */ `
-          uniform vec3 uColor;
-          varying vec2 vAt;
-          varying float vLight;
-          void main() {
-            float fall = max(1.0 - dot(vAt, vAt), 0.0);
-            gl_FragColor = vec4(uColor * (fall * fall * fall * vLight), 1.0);
-            #include <colorspace_fragment>
-          }`,
-      }),
-    }),
-    [dim],
-  );
-  useDisposeOnUnmount(parts);
-  return (
-    <mesh
-      name="horizon-haze"
-      geometry={parts.geometry}
-      material={parts.material}
-      renderOrder={ORDER.haze}
-      frustumCulled={false}
-      raycast={noRaycast}
-    />
-  );
-};
-
 /** The horizon and the far ground. */
 export const Horizon = ({ turn, dim }: GardenDetailProps) => {
   const quiet = useDim(dim);
@@ -904,7 +835,6 @@ export const Horizon = ({ turn, dim }: GardenDetailProps) => {
         <FarLights dim={quiet} />
         <OtherTower turn={turn} dim={quiet} />
       </group>
-      <TowerHaze dim={quiet} />
       <Lighthouse dim={quiet} />
     </>
   );

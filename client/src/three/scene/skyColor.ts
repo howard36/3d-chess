@@ -78,23 +78,6 @@ export const MOON_PATH = /* glsl */ `
     return across * across * exp(-down * 4.6);
   }`;
 
-/**
- * GLSL: `float moonGlint(vec3 view, vec2 slope, float gloss)`, the moon
- * caught by the wet stone where it slopes by `slope` (x, z): a broad sheen
- * on its rough face, the brighter the nearer the eye's ray bounces to the
- * moon, and a tight glint on what is wet or worn round toward it.
- */
-export const MOON_GLINT = /* glsl */ `
-  ${MOON_DIR}
-  float moonGlint(vec3 view, vec2 slope, float gloss) {
-    vec3 n = vec3(-slope.x, 1.0, -slope.y);
-    n *= inversesqrt(dot(n, n));
-    float m = max(1.0 - dot(reflect(view, n), MOON_DIR), 0.0);
-    float broad = 1.0 / (1.0 + m * 9.0);
-    float tight = 1.0 / (1.0 + m * 150.0);
-    return broad * broad * (0.12 + 1.5 * gloss * gloss) + tight * tight * gloss * 3.0;
-  }`;
-
 export const SKY_COLOR = /* glsl */ `
   uniform vec3 uTop;
   uniform vec3 uHorizon;
@@ -113,11 +96,11 @@ export const SKY_COLOR = /* glsl */ `
     float swell = 1.0 + 0.2 * sin(az * 2.0 + h * 4.0 + 0.4) + 0.12 * sin(az * 5.0 - h * 7.0 + 2.2);
     // Its height above the horizon, rounded there: no crease
     float low = sqrt(h * h + 0.0007);
-    vec3 add = uMist * (exp(-low / 0.055) * 0.044 + exp(-low / 0.2) * 0.024) * swell;
+    vec3 add = uMist * (exp(-low / 0.05) * 0.034 + exp(-low / 0.16) * 0.007) * swell;
     float arch = (h - 0.24) / 0.2;
-    add += uAir * exp(-arch * arch) * 0.011 * swell;
-    add += uMist * moonGlow(d) * exp(-low / 0.24) * 0.42;
-    return c + add * (1.0 - 0.9 * shade);
+    add += uAir * exp(-arch * arch) * 0.004 * swell;
+    add += uMist * moonGlow(d) * exp(-low / 0.2) * 0.12;
+    return c + add * (1.0 - shade);
   }`;
 
 /**
@@ -161,8 +144,8 @@ export const SKY_CLOUDS = /* glsl */ `
     float n = cloudNoise(vec2(turn * 14.0, lean * 13.0 + 3.0), 14.0) * 0.62
       + cloudNoise(vec2(turn * 37.0, lean * 34.0 + 11.0), 37.0) * 0.38;
     float veil = smoothstep(0.42, 0.86, n) * span;
-    return (uMist * (0.02 + moonGlow(d) * 0.5) + uAir * 0.012) * veil
-      + vec3(0.4, 0.475, 0.59) * disc * (1.0 - 0.7 * veil)
+    return (uMist * (0.006 + moonGlow(d) * 0.3) + uAir * 0.004) * veil
+      + vec3(0.085, 0.1, 0.13) * disc * (1.0 - 0.7 * veil)
       // Behind the mist where the garden is quieted, under the lobby's words
       * smoothstep(0.7, 1.0, uDim);
   }`;

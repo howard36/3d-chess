@@ -57,7 +57,7 @@ const BLOOM = 0.55;
 /** What each size gives the one above it: wide light falls off, tight light stays bright. */
 const BLOOM_SPREAD = 0.82;
 /** How far the corners fall off. */
-const VIGNETTE = 0.3;
+const VIGNETTE = 0.15;
 
 export interface FinishOptions {
   /** The vignette's strength (0: none, for a picture that is cropped and scaled to any window: the start page's). */

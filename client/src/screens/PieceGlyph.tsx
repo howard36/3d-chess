@@ -6,14 +6,14 @@ import { GLYPHS } from './glyphs';
 
 /**
  * A charcoal piece's edge, along the glyph's diagonal (offset, colour,
- * opacity): the light caught on its top-left edges, falling to a cooler rim on
- * the far side, as the black pieces on the board are cut out of the night by
- * theirs (three/scene/pieces.tsx).
+ * opacity): the light caught on its top-left edges, falling to a dimmer rim on
+ * the far side that still holds the outline against the night, so the piece
+ * reads as a dark solid rather than pale line work.
  */
 const CHARCOAL_RIM = [
-  ['0', '#eef4ff', 1],
-  ['0.4', '#cfdcf4', 0.92],
-  ['1', '#a9badb', 0.88],
+  ['0', '#c3cde0', 0.95],
+  ['0.4', '#c3cde0', 0.62],
+  ['1', '#8a95aa', 0.75],
 ] as const;
 
 /**

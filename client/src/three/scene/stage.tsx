@@ -15,8 +15,6 @@ import {
 } from 'three';
 import type { Camera } from 'three';
 import type { StageProps } from '../types';
-import { useIntro } from '../intro/clock';
-import { levelBuild } from '../intro/timeline';
 import { PieceType } from '../../engine/pieces';
 import { PROFILES } from '../pieces';
 import { noRaycast } from '../noRaycast';
@@ -45,14 +43,12 @@ import { KNIGHT_SEGMENTS, KnightLines, sculptureStrokes } from './sculptureStrok
 import type { Place } from './sculptureStrokes';
 import { boardGroundGlsl } from './boardGround';
 import { SkyDetail, skyAirUniforms } from './skyDetail';
-import { MOON_GLINT, MOON_PATH, SKY_CLOUDS, SKY_COLOR } from './skyColor';
+import { MOON_PATH, SKY_CLOUDS, SKY_COLOR } from './skyColor';
 import { BoardDetail } from './boardDetail';
-import { Court, COURT_REACH, COURT_GLSL, COURT_WET_GLSL, courtUniforms } from './court';
+import { Court, COURT_REACH, COURT_GLSL, courtUniforms } from './court';
 import { PAVING_GLSL, pavingMap } from './courtPaving';
-import { setTowerLight, TOWER_POOL } from './towerLight';
 import { Horizon } from './horizon';
 import { SculptureGlow } from './sculptureGlow';
-import { SculptureBodies } from './sculptureBodies';
 import { groundParts, VEIL_MIX, VEIL_VERTEX_GLSL } from './horizonGround';
 
 // The garden at night. The tower floats over an endless dark plain of
@@ -92,7 +88,7 @@ const SKY_FRAGMENT = /* glsl */ `
   void main() {
     vec3 d = normalize(vDir);
     vec3 col = skyColorShaded(d, vShade);
-    col += skyClouds(d) * (1.0 - 0.9 * vShade);
+    col += skyClouds(d) * (1.0 - vShade);
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }`;
@@ -173,16 +169,13 @@ const CLEAR = [17, 27] as const;
 const BOARD = 1.1;
 
 /** The light of the mist lying on the plain, where it is thickest (linear). */
-const MIST = 0.034;
+const MIST = 0.007;
 /** The moon's path on the wet plain, at its brightest (times the mist's colour). */
-const PATH = 0.3;
+const PATH = 0.12;
 /** ...and how much more of it the paving's wet stone gives back. */
 const PAVED_PATH = 2.4;
-/** The paving's own stone under the night (linear, times its sheen's colour), and the moon caught in it (times the mist's). */
-const STONE = 0.022;
-const GLINT = 0.13;
-/** The tower's colours pooled on the stone round its foot, as a share of towerLight.ts's. */
-const POOLED = 0.34;
+/** The paving's own stone under the night (linear, times its sheen's colour). */
+const STONE = 0.009;
 
 /** How far out from the board's edge its frame's band reaches (world units). */
 const FRAME_BAND = 6;
@@ -200,20 +193,7 @@ interface GroundPart {
   paved: boolean;
 }
 
-/**
- * GLSL: `float puddles(vec2 p, vec3 view)`, how wet the stone is at p: broad
- * shapes, 1 where water stands and 0 where it has dried to satin, their
- * edges soft and melting to an even half well before the eye grazes the
- * far plain (where they would draw out into stripes, and shimmer).
- */
-const PUDDLES = /* glsl */ `
-  float puddles(vec2 p, vec3 view) {
-    vec2 q = p * 0.24;
-    float n = sin(q.x + 1.6 * sin(q.y * 0.83 + 0.6)) + 0.62 * sin(q.y * 2.1 - q.x * 1.27 + 1.3 * sin(q.x * 0.9 + 2.0));
-    return mix(0.5, smoothstep(-0.8, 1.0, n), smoothstep(0.12, 0.42, -view.y));
-  }`;
-
-const groundVertex = ({ clear, court }: GroundPart) => /* glsl */ `
+const groundVertex = ({ clear }: GroundPart) => /* glsl */ `
   uniform float uTurn;
   varying vec2 vP;
   varying vec3 vWorld;
@@ -221,7 +201,6 @@ const groundVertex = ({ clear, court }: GroundPart) => /* glsl */ `
   ${SKY_COLOR}
   varying vec4 vVeil;
   ${clear ? 'varying float vLit;' : ''}
-  ${court ? `${TOWER_POOL}\n  varying vec3 vPool;` : ''}
   varying vec3 vSky;
   varying float vMist;
   varying float vAir;
@@ -236,7 +215,6 @@ const groundVertex = ({ clear, court }: GroundPart) => /* glsl */ `
       // vertex (the part's mesh is fine)
       clear ? 'vLit = 1.0 - shadeOfClip(gl_Position);' : ''
     }
-    ${court ? 'vPool = towerPool(vP);' : ''}
     // The sky the polish gives back, the moon's glow and all: smooth enough
     // to work out here
     vec3 back = normalize(w.xyz - cameraPosition);
@@ -247,7 +225,7 @@ const groundVertex = ({ clear, court }: GroundPart) => /* glsl */ `
     // Mist lying on the plain: thicker with distance, in slow drifts
     vec2 q = w.xz * 0.045;
     float drift = 1.0 + 0.32 * sin(q.x + 1.7 * sin(q.y * 0.7)) + 0.26 * sin(q.y * 1.6 - q.x * 0.6 + 2.0);
-    vMist = (1.0 - exp(-length(w.xyz - cameraPosition) / 85.0)) * drift * (1.0 - 0.84 * shade);
+    vMist = (1.0 - exp(-length(w.xyz - cameraPosition) / 85.0)) * drift * (1.0 - shade);
   }`;
 
 /**
@@ -270,16 +248,6 @@ const FAINT_TO_DISPLAY = /* glsl */ `
  * their own would.
  */
 const groundOutput = (court: boolean, courtLit: string) => /* glsl */ `
-    ${
-      // The tower on the wet stone: its colours pooled round its foot, held
-      // by each slab by its own tone and gloss, and its levels mirrored
-      court
-        ? `{
-      float lit = ${courtLit === 'vLit * uDim' ? 'vLit' : 'hidden'};
-      col += (vPool * ${POOLED.toFixed(2)} * mix(0.62, 1.0, lit) * (0.35 + 0.6 * pave.z + 0.6 * gloss) + courtWet(vP, r, view, slope, gloss, lit)) * uDim;
-    }`
-        : ''
-    }
     vec4 shown = linearToOutputTexel(vec4(col, 1.0));
     ${VEIL_MIX}
     ${
@@ -302,7 +270,7 @@ const FLOODED = /* glsl */ `{
       vec2 inside = 4.0 - abs(bp) / uSquare;
       float dry = smoothstep(0.0, 1.6, min(inside.x, inside.y));
       if (dry < 1.0)
-        col = mix(uGround + vSky * (0.03 + 0.1 * wet + fresnel * mix(0.8, 1.1, wet)) + uMist * (vMist * ${MIST} + moonPath(view) * vAir * mix(0.65, 1.35, wet) * ${PATH}), col, dry);
+        col = mix(uGround + vSky * (0.08 + fresnel * 0.95) + uMist * (vMist * ${MIST} + moonPath(view) * vAir * ${PATH}), col, dry);
     }`;
 
 /**
@@ -329,29 +297,26 @@ const groundFragment = ({ detail, court, clear, paved }: GroundPart) => {
   varying float vAir;
   uniform vec3 uMist;
   ${MOON_PATH}
-  ${PUDDLES}
-  ${paved ? `uniform vec3 uSheen;\n  ${PAVING_GLSL}\n  ${MOON_GLINT}` : ''}
-  ${court ? `${COURT_GLSL}\n  ${COURT_WET_GLSL}\n  varying vec3 vPool;\n  ${FAINT_TO_DISPLAY}` : ''}`;
+  ${paved ? `uniform vec3 uSheen;\n  ${PAVING_GLSL}` : ''}
+  ${court ? `${COURT_GLSL}\n  ${FAINT_TO_DISPLAY}` : ''}`;
   // The plain under the night, `lit` 1 less the tower's shade. Paved: each
-  // slab's own stone, the sky given back by its gloss and its lean, and the
-  // moon caught on its wet face and its worn edges. Past the board's frame:
+  // slab's own stone, the sky and the moon's path given back by its gloss
+  // and its lean. Past the board's frame:
   // still water, the sky and the moon's path on it.
   const surface = (lit: string) =>
     paved
       ? /* glsl */ `
-    float wet = puddles(vP, view);
     vec4 pave = pavingAt(bp, ${lit} * uDim);
     vec2 slope = pave.xy * uTurn;
-    float gloss = clamp(pave.w * mix(0.6, 1.45, wet), 0.0, 1.0);
+    float gloss = clamp(pave.w, 0.0, 1.0);
     float lean = clamp(1.0 - 5.0 * dot(slope, view.xz), 0.0, 2.5);
     vec3 col = uGround
-      + uSheen * (${STONE} * pave.z * mix(0.3, 1.0, ${lit}))
+      + uSheen * (${STONE} * pave.z * ${lit})
       + vSky * ((0.03 + 0.17 * gloss + fresnel * mix(0.55, 1.35, gloss)) * lean)
-      + uMist * (vMist * ${MIST} + (moonPath(view) * mix(0.35, 1.7, gloss) * lean * ${(PATH * PAVED_PATH).toFixed(2)} + moonGlint(view, slope, gloss) * ${GLINT}) * vAir);
+      + uMist * (vMist * ${MIST} + moonPath(view) * mix(0.35, 1.7, gloss) * lean * ${(PATH * PAVED_PATH).toFixed(2)} * vAir);
     ${clear ? '' : FLOODED}`
       : /* glsl */ `
-    float wet = puddles(vP, view);
-    vec3 col = uGround + vSky * (0.03 + 0.1 * wet + fresnel * mix(0.8, 1.1, wet)) + uMist * (vMist * ${MIST} + moonPath(view) * vAir * mix(0.65, 1.35, wet) * ${PATH});`;
+    vec3 col = uGround + vSky * (0.08 + fresnel * 0.95) + uMist * (vMist * ${MIST} + moonPath(view) * vAir * ${PATH});`;
   if (clear)
     return /* glsl */ `
   ${head}
@@ -744,7 +709,6 @@ const GardenUniforms = ({
   sides?: boolean;
 }) => {
   const invalidate = useThree((s) => s.invalidate);
-  const intro = useIntro();
   useEffect(() => invalidate(), [turn, shade, dim, sides, invalidate]);
   // Each canvas keeps its own figures shown or not (the lobby's and the game's)
   const figures = useMemo(() => (sides ? new GardenSides(GARDEN_FIGURES) : null), [sides]);
@@ -754,9 +718,6 @@ const GardenUniforms = ({
   useFrame(({ camera, size, gl }) => {
     gardenTurn.value = turn;
     gardenDim.value = dimNow(dim);
-    // The stone gives back each level as it is built (the entrance), and in
-    // the lobby (the only one that quiets the garden) the one it has, A
-    setTowerLight((z) => (dim === undefined || z === 0 ? levelBuild(intro.plan, z, intro.t) : 0));
     const aspect = size.width / Math.max(size.height, 1);
     updateTowerOutline(camera, aspect, shade);
     gl.getDrawingBufferSize(drawingBuffer);
@@ -876,7 +837,7 @@ const TUBES = {
   width: 0.5,
   core: 0.066,
   halo: 0.13,
-  intensity: 0.42,
+  intensity: 0.17,
   mirror: false,
   fade: 0,
   haze: PALETTE.haze,
@@ -886,7 +847,7 @@ const REFLECTION = {
   width: 0.5,
   core: 0.05,
   halo: 0.14,
-  intensity: 0.1,
+  intensity: 0.04,
   mirror: true,
   fade: 3.4,
   haze: PALETTE.haze,
@@ -1030,7 +991,6 @@ export const Stage = ({
       <Ground />
       <Sculptures turn={turn} shade={shade} dim={dim} sides />
       <SculptureGlow />
-      <SculptureBodies />
       <SkyDetail />
       <BoardDetail />
       <Court turn={turn} dim={dim} />

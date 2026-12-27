@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Color, DoubleSide, PlaneGeometry } from 'three';
+import { AdditiveBlending, Color, DoubleSide, PlaneGeometry } from 'three';
 import { Vector3 } from 'three';
 import type { Group, Mesh } from 'three';
 import { PieceType } from '../../engine/pieces';
@@ -19,7 +19,7 @@ import {
 } from './palette';
 import { easeOutCubic, easeOutQuad } from './ease';
 import { wholePiece } from './occlusion';
-import { ADDED, overlayMaterial } from './overlay';
+import { overlayMaterial } from './overlay';
 import { bodyMaterial } from './pieces';
 import { gardenBoost } from './stage';
 import { MATE_TUNING } from '../../lib/mate';
@@ -68,7 +68,7 @@ const useLife = (lifeMs: number, step: (ms: number) => void, tightUntil = 0) => 
 
 export const outlineMaterial = () =>
   overlayMaterial({
-    ...ADDED,
+    blending: AdditiveBlending,
     uniforms: { uColor: { value: new Color(PALETTE.neon) }, uOpacity: { value: 0 } },
     vertexShader: /* glsl */ `
       varying vec3 vN;
@@ -290,7 +290,7 @@ export const pulseSeconds = (x: number, z: number) =>
 export const pulseMaterial = (x = 0, z = 0, level = 0) =>
   overlayMaterial({
     side: DoubleSide,
-    ...ADDED,
+    blending: AdditiveBlending,
     uniforms: {
       uFront: { value: new Color(PALETTE.light) },
       uTint: { value: new Color(LEVEL_COLORS[level]) },

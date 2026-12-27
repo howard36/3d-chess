@@ -26,11 +26,11 @@ import { rng } from './textures';
 export const PAVING_TILE = 8;
 export const SLABS_ACROSS = 4;
 /** Texels along the tile's side. */
-const SIZE = 512;
+const SIZE = 256;
 /** How far the diamond at the slabs' corners reaches along each joint (half-slabs). */
 const DIAMOND = 0.2;
 /** Half a joint's width, and how far in from it the edge is worn round (world units). */
-const JOINT = 0.022;
+const JOINT = 0.032;
 const WORN = 0.075;
 /** The steepest slope the texture holds, either way (a byte's range). */
 export const PAVING_SLOPE = 0.3;
@@ -168,6 +168,9 @@ export const pavingMap = (): DataTexture => {
 /** The paving's tone and gloss on average. */
 export const PAVING_MEAN = { tone: 0.6, gloss: 0.45 } as const;
 
+/** How much of the paving shows: a murmur, so its joints never read as a second grid round the board. */
+const PAVING_SHOWN = 0.55;
+
 /**
  * GLSL: `vec4 pavingAt(vec2 p, float lit)`, the paving at a point of the
  * plain (in the garden's frame, before it turns for Black): its slope across
@@ -179,5 +182,5 @@ export const PAVING_GLSL = /* glsl */ `
   vec4 pavingAt(vec2 p, float lit) {
     vec4 t = texture2D(uPaving, p * ${(1 / PAVING_TILE).toFixed(4)});
     t.xy = (t.xy - 0.50196) * ${(PAVING_SLOPE * 2).toFixed(3)};
-    return mix(vec4(0.0, 0.0, ${PAVING_MEAN.tone.toFixed(2)}, ${PAVING_MEAN.gloss.toFixed(2)}), t, 0.1 + 0.9 * lit);
+    return mix(vec4(0.0, 0.0, ${PAVING_MEAN.tone.toFixed(2)}, ${PAVING_MEAN.gloss.toFixed(2)}), t, ${PAVING_SHOWN} * lit);
   }`;

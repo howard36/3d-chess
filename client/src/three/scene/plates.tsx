@@ -1,32 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
   BufferAttribute,
   BufferGeometry,
   Color,
-  DataTexture,
   DoubleSide,
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
-  RepeatWrapping,
   ShaderMaterial,
 } from 'three';
-import type { WebGLRenderer } from 'three';
 import { GRID_SIZE } from '../layout';
 import { LEVEL_FOCUS_MS, STEP_BACK, useLevelFocus } from './focus';
 import { LAYER } from './layers';
 import { noRaycast } from '../noRaycast';
 import { GRID_LINES } from './gridLines';
-import { SHEETS_GLSL } from './grounding';
-import { OVER } from './overlay';
-import { FRAME, GLASS_SHEEN, LEVEL_COLORS, LEVEL_EDGE_COLORS, MARGIN } from './palette';
+import { FRAME, LEVEL_COLORS, LEVEL_EDGE_COLORS, MARGIN } from './palette';
 import { useIntro } from '../intro/clock';
 import { levelBuild } from '../intro/timeline';
 import { retireMaterial } from './programs';
-import { rng } from './textures';
 
 // The levels: five sheets of clear glass, each edged by one thin square of
 // light in its level's colour. On the glass, the 3D chess checker (dark
@@ -65,59 +56,14 @@ const BUILD_GLSL = /* glsl */ `
     return clamp((b - from) / (to - from), 0.0, 1.0);
   }`;
 
-// --- The frost's grain ------------------------------------------------------------------
-
-const GRAIN_SIZE = 128;
-/** Copies of the grain to a square: finer than a pixel from the opening view, a crisp tooth up close. */
-const GRAIN_REPEAT = 2.6;
-
-/**
- * The frost's grain, a small tiling texture of even white noise, made once
- * and shared by every level: no larger shape in it to read as a stain. Its
- * mips average to 0.5, so from afar or at grazing it fades to plain frost.
- */
-let grain: DataTexture | null = null;
-const grainTexture = () => {
-  if (grain) return grain;
-  const random = rng(11);
-  const data = new Uint8Array(GRAIN_SIZE * GRAIN_SIZE * 4);
-  for (let k = 0; k < data.length; k += 4) data.fill(random() * 255, k, k + 4);
-  grain = new DataTexture(data, GRAIN_SIZE, GRAIN_SIZE);
-  grain.wrapS = grain.wrapT = RepeatWrapping;
-  grain.magFilter = LinearFilter;
-  grain.minFilter = LinearMipmapLinearFilter;
-  grain.generateMipmaps = true;
-  grain.needsUpdate = true;
-  return grain;
-};
-
-/** How much of a sheet's checker, lines and light each nearer sheet over it holds back. */
-const BEHIND = 0.92;
-
-/** The share of its own cover by which a sheet dims what lies behind it. */
-const HELD = 0.45;
-/** The same for its edge: a piece behind it shows through the line of light. */
-const EDGE_HELD = 0.42;
-
 const vertexShader = /* glsl */ `
   uniform float uHalf;
   uniform float uPitch;
   varying vec2 vCell;
   varying vec3 vWorld;
-  varying vec3 vAt;
-  varying vec3 vEye;
-  varying vec2 vAcross;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
     vWorld = w.xyz;
-    // The point and the eye in the glass's own frame (turned only about the
-    // tower's axis: the lobby's leaving), at their height in the tower
-    vAt = vec3(position.x, w.y, position.z);
-    vEye = transpose(mat3(modelMatrix)) * cameraPosition;
-    // Across the view (-1 at its left, the key light's side: pieces.tsx) and
-    // into it, on the sheet
-    vec2 right = normalize(vec2(viewMatrix[0][0], viewMatrix[2][0]));
-    vAcross = vec2(dot(w.xz, right), dot(w.xz, vec2(right.y, -right.x))) / uHalf;
     // Squares from the board's corner: lines fall on whole numbers, 0 to 5
     // (in the glass's own frame, so they turn with it: the lobby's leaving)
     vCell = (position.xz * vec2(1.0, -1.0) + uHalf) / uPitch;
@@ -140,18 +86,9 @@ const fragmentShader = /* glsl */ `
   uniform float uDim;
   uniform float uLead;
   uniform float uBuild;
-  uniform vec3 uSheen;
-  uniform sampler2D uGrain;
-  uniform float uSheets[${GRID_SIZE}];
   varying vec2 vCell;
   varying vec3 vWorld;
-  varying vec3 vAt;
-  varying vec3 vEye;
-  varying vec2 vAcross;
-  ${SHEETS_GLSL}
   #define STEP_BACK ${STEP_BACK.toFixed(3)}
-  #define BEHIND ${BEHIND.toFixed(3)}
-  #define HELD ${HELD.toFixed(3)}
   ${GRID_LINES}
   ${BUILD_GLSL}
 
@@ -195,51 +132,9 @@ const fragmentShader = /* glsl */ `
       flood = smoothstep(0.0, 0.3, k);
       floodFront = exp(-pow((k - 0.06) / 0.05, 2.0)) * (1.0 - buildPhase(uBuild, 0.85, 1.0));
     }
-    // Seen through nearer sheets, a sheet holds back: its checker, its lines
-    // and its light, so one checker reads at a time and their squares never
-    // add up to a plaid. The level attended to keeps its own through them
-    float seen = 1.0;
-    for (int k = 0; k < ${GRID_SIZE}; k++)
-      seen *= 1.0 - BEHIND * uSheets[k] * sheetBefore(vEye, vAt, k);
-    seen = mix(seen, 1.0, uFocus * 0.8);
     vec4 c = vec4(0.0);
-    // The frost's grain: a fine, even tooth etched into the light squares,
-    // hardly there in the frost itself and catching the light where the
-    // sheet gives the moon back (its mips smooth it away before it shimmers)
-    float tooth = texture2D(uGrain, uv * ${GRAIN_REPEAT.toFixed(2)}).r - 0.5;
-    c = over(c, uSmoke, (1.0 - light) * uSmokeA * inside * keep * attended * flood * seen);
-    c = over(c, frost, light * uFrostA * (1.0 + 0.1 * tooth) * inside * keep * focus * flood * seen);
-    // Edge-lit: the border's light runs in through the sheet, bright at the
-    // very edge and scattered away within a fraction of a square, further
-    // where the frost holds it; just inside it, the line of the slab's
-    // bevel, seen through its face
-    float rim = min(min(uv.x, uv.y), min(uCells - uv.x, uCells - uv.y)) + uFill;
-    float bevelW = max(0.006, fwidth(rim) * 0.7);
-    // (brightest along the near edges, where the eye looks down through the
-    // face to the slab's lower arris)
-    vec2 mid = uv - uCells * 0.5;
-    vec2 outward = abs(mid.x) > abs(mid.y) ? vec2(sign(mid.x), 0.0) : vec2(0.0, -sign(mid.y));
-    float nearEdge = smoothstep(-0.1, 0.5, dot(outward, vEye.xz / max(length(vEye.xz), 1e-3)));
-    float bevel = exp(-pow((rim - 0.05 - 0.012 * nearEdge) / bevelW, 2.0)) * 0.007 / bevelW;
-    float scatter = 0.22 * exp(-rim / 0.045) + (0.16 + 0.42 * nearEdge) * bevel + (0.075 + 0.04 * light) * exp(-rim / 0.24);
-    scatter *= (1.0 - 0.55 * above) * attended * (1.0 + 0.4 * uFocus) * mix(0.5, 1.0, seen);
-    c = over(c, uColor, scatter * inside * flood);
-    // Polished: the moon behind the key's shoulder lies across each sheet as
-    // a broad soft streak and a thin one beside it, riding the view and
-    // sliding along the sheet as the camera climbs; toward grazing the sheet
-    // gives back the night's horizon along a Fresnel ramp. The light squares
-    // take more of both, so the checker keeps its contrast at any angle
-    float ramp = clamp(1.0 - abs(v.y), 0.0, 1.0);
-    ramp *= ramp;
-    // (each sheet lies a hair off true, as real panes do, so it falls on each
-    // in its own place, wider on some, and never as one stripe down the tower)
-    float tilt = sin(uLevel * 2.4 + 0.6);
-    float band = vAcross.x + (0.55 + 0.22 * tilt) * vAcross.y + 0.95 - 0.9 * abs(v.y) + 0.5 * sin(uLevel * 4.1 + 1.0);
-    float moon = exp(-pow(band / (0.34 + 0.12 * tilt), 2.0)) + (0.45 - 0.4 * tilt) * exp(-pow((band - 0.55 - 0.15 * tilt) / 0.055, 2.0));
-    moon *= mix(0.13, 0.23, light) * (1.0 - 0.7 * above) * (1.0 - 0.25 * smoothstep(0.5, 1.3, abs(vAcross.y)));
-    float horizon = ramp * mix(0.17, 0.32, light) * mix(1.0, 0.5, clamp(vAcross.x * 0.5 + 0.5, 0.0, 1.0));
-    float sheen = (moon + horizon) * (1.0 + 0.38 * tooth * light);
-    c = over(c, uSheen, sheen * inside * attended * flood * seen);
+    c = over(c, uSmoke, (1.0 - light) * uSmokeA * inside * keep * attended * flood);
+    c = over(c, frost, light * uFrostA * inside * keep * focus * flood);
     c = over(c, mix(frost, vec3(1.0), 0.4), 0.09 * floodFront * inside);
 
     // Hairlines between the squares, running out to the edge of the light
@@ -274,37 +169,30 @@ const fragmentShader = /* glsl */ `
     }
     // The brighter of the two where they cross: an even line, never a dot
     float line = max(lines.x, lines.y) * uLine * (1.0 - 0.15 * above) * (1.0 - 0.5 * back);
-    // Fainter toward the middle, where the levels lie over each other
-    line *= mix(0.62, 1.0, exp(-max(rim, 0.0) / 0.5));
-    line *= (1.0 + 0.4 * uFocus) * attended * glow * seen;
+    line *= (1.0 + 0.4 * uFocus) * attended * glow;
     c = over(c, uColor, min(line, 1.0));
     c = over(c, vec3(1.0), min(hot, 1.0) * 0.85);
 
     if (c.a < 0.002) discard;
     gl_FragColor = vec4(c.rgb / c.a, c.a);
     #include <colorspace_fragment>
-    // Laid down by what lies under it (OVER): the light premultiplied, and
-    // what the sheet holds back of it
-    gl_FragColor = vec4(gl_FragColor.rgb * c.a, HELD * c.a);
   }`;
 
 const WHITE = new Color('#ffffff');
-const FROST = 0.165;
-const SMOKE = 0.1;
-const LINE = 0.46;
-const EDGE = 0.72;
+const FROST = 0.108;
+const SMOKE = 0.054;
+const LINE = 0.5;
+const EDGE = 0.8;
 /** The edge's brightness: the level attended to reaches past full opacity. */
 const EDGE_BRIGHT = 1.1;
-/** How bright the edge's top arris is (linear light, over 1: the bloom gathers round it). */
-const EDGE_HDR = 1.22;
 /**
  * The square of light widens outward from the glass's edge, never into the
  * squares, and deepens downward from it into a rim, never rising in front of
  * the pieces standing on the edge squares.
  */
 const EDGE_WIDTH = 0.0286;
-/** The edge's depth below the glass (labelAnchors.ts's RIM_DEPTH at most). */
-const EDGE_HEIGHT = 0.05;
+/** The edge's depth below the glass. */
+const EDGE_HEIGHT = 0.021;
 /** How far the glass runs in under the edge's light: half its width. */
 const FILL = EDGE_WIDTH / 2;
 /** The glass's half-side out to its edge's light. */
@@ -490,40 +378,8 @@ const rimShader = (m: MeshBasicMaterial, top: number, inner: boolean, build: { v
           : 'void main() {',
       )
       .replace(
-        '#include <premultiplied_alpha_fragment>',
-        `gl_FragColor = vec4(gl_FragColor.rgb * gl_FragColor.a, ${EDGE_HELD.toFixed(3)} * gl_FragColor.a);`,
-      )
-      .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        {
-          // The slab's edge in section, bevelled: its top arris takes the
-          // light, a crisp line; the body under it is dark glass with the
-          // light running inside it, and the lower arris catches a thread of
-          // it again. The top face falls from the arris in toward the sheet,
-          // and the corners gather light, as a polished slab's do
-          float t = clamp((uRimTop - vRim.y) / (uRimTop - uRimBottom), 0.0, 1.0);
-          vec2 q = abs(vRim.xz);
-          float in_ = clamp((uRimOuter - max(q.x, q.y)) / (uRimOuter - uRimInner), 0.0, 1.0);
-          float arris = exp(-t / 0.1) * mix(1.0, 0.62, smoothstep(0.25, 0.9, in_));
-          float core = exp(-pow((t - 0.56) / 0.17, 2.0));
-          float lower = exp(-(1.0 - t) / 0.07);
-          float corner = exp(-(uRimOuter - min(q.x, q.y)) / 0.22);
-          float body = 0.13 + 0.2 * core + 0.36 * lower;
-          // The key and the light behind it run along the polished edge as they
-          // do along a rod: bright where it turns them to the eye, so no edge
-          // is one even line of neon
-          vec3 along = max(abs(vRim.x), abs(vRim.z)) == abs(vRim.x) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-          vec3 eye = normalize(vRimCam - vRim);
-          float key = dot(normalize(eye + (vec4(-0.76, 0.54, 0.36, 0.0) * viewMatrix).xyz), along);
-          float moon = dot(normalize(eye + (vec4(0.7, 0.5, -0.5, 0.0) * viewMatrix).xyz), along);
-          float glint = pow(max(1.0 - key * key, 0.0), 26.0) + 0.7 * pow(max(1.0 - moon * moon, 0.0), 40.0);
-          arris *= 0.72 + 0.95 * glint;
-          lower *= 0.7 + 0.8 * glint;
-          body = 0.13 + 0.2 * core + 0.36 * lower;
-          diffuseColor.rgb *= max(body, ${EDGE_HDR.toFixed(2)} * arris) + 0.35 * corner;
-          diffuseColor.a *= 0.86 + 0.14 * max(arris, lower);
-        }
         if (uBuild < 1.0) {
           float k = buildPhase(uBuild, 0.0, EDGE_TO);
           k = 1.0 - (1.0 - k) * (1.0 - k);
@@ -541,36 +397,6 @@ const rimShader = (m: MeshBasicMaterial, top: number, inner: boolean, build: { v
       );
   };
 };
-
-/** How far a level's glass has flooded in at `build` (0 to 1): what lies behind it holds back as it does. */
-const smoothBuild = (build: number) =>
-  Math.min(Math.max((build - FILL_FROM) / (1 - FILL_FROM), 0), 1);
-
-/**
- * Drawn after the garden and before the tower, touching no colour: sets the
- * picture's alpha to 1, whatever the garden's lights added up to, so the
- * sheets over it lay their light down whole and only the pieces, which write
- * their own after it, take less (OVER).
- */
-const sealBackdrop = () => {
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
-  const seal = new Mesh(g, new MeshBasicMaterial({ depthTest: false, depthWrite: false }));
-  seal.name = 'backdrop-seal';
-  seal.renderOrder = SEAL;
-  seal.frustumCulled = false;
-  seal.raycast = noRaycast;
-  const clear = new Float32Array([0, 0, 0, 1]);
-  seal.onAfterRender = (renderer: WebGLRenderer) => {
-    const context = renderer.getContext() as WebGL2RenderingContext;
-    context.colorMask(false, false, false, true);
-    context.clearBufferfv(context.COLOR, 0, clear);
-    context.colorMask(true, true, true, true);
-  };
-  return seal;
-};
-/** Right after the garden and all that is made of it (backdropCache.tsx: BACKDROP_END and its blur). */
-const SEAL = -840;
 
 const ALL_LEVELS: readonly number[] = [0, 1, 2, 3, 4];
 
@@ -595,13 +421,6 @@ export const Levels = ({
   const edge = useMemo(() => rimGeometry(REACH, EDGE_WIDTH, EDGE_HEIGHT), []);
   useEffect(() => () => plane.dispose(), [plane]);
   useEffect(() => () => edge.dispose(), [edge]);
-  const seal = useMemo(sealBackdrop, []);
-  useEffect(() => () => seal.geometry.dispose(), [seal]);
-  // How far each level's glass is there (0: none, not drawn or not built yet),
-  // which every other's holds back behind (uSheets)
-  const [sheets] = useState(() => ({
-    value: LEVEL_COLORS.map((_, z): number => (levels.includes(z) ? 1 : 0)),
-  }));
   const materials = useMemo(
     () =>
       LEVEL_COLORS.map((hex, z) => {
@@ -613,7 +432,8 @@ export const Levels = ({
         const edgeColor = new Color(LEVEL_EDGE_COLORS[z]);
         return {
           glass: new ShaderMaterial({
-            ...OVER,
+            transparent: true,
+            depthWrite: false,
             side: DoubleSide,
             uniforms: {
               uColor: { value: tint.clone() },
@@ -636,9 +456,6 @@ export const Levels = ({
               uHalf: { value: FRAME.half },
               uPitch: { value: FRAME.pitch },
               uBuild: build,
-              uSheen: { value: new Color(GLASS_SHEEN) },
-              uGrain: { value: grainTexture() },
-              uSheets: sheets,
             },
             vertexShader,
             fragmentShader,
@@ -649,9 +466,10 @@ export const Levels = ({
           // the same: the inner sides skip what lies behind the others
           edge: [false, true].map((inner) => {
             const m = new MeshBasicMaterial({
-              ...OVER,
               color: edgeColor.clone(),
+              transparent: true,
               opacity: EDGE,
+              depthWrite: false,
               toneMapped: false,
               fog: false,
             });
@@ -661,7 +479,7 @@ export const Levels = ({
           build,
         };
       }),
-    [sheets],
+    [],
   );
   // Retired, not disposed: a board made again (each step of the tutorial, each
   // pass of the start page's demo) then links none of their programs again
@@ -717,13 +535,11 @@ export const Levels = ({
   useFrame(() => {
     materials.forEach((m, z) => {
       m.build.value = levelBuild(intro.plan, z, intro.t);
-      sheets.value[z] = levels.includes(z) ? smoothBuild(m.build.value) : 0;
     });
   });
 
   return (
     <group name="levels">
-      <primitive object={seal} />
       {levels.map((z) => (
         <group key={z} position={[0, FRAME.levelY[z], 0]}>
           <mesh

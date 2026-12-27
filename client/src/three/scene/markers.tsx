@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Box3, Color, DoubleSide, PlaneGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, Color, DoubleSide, PlaneGeometry, Vector3 } from 'three';
 import type { IUniform } from 'three';
 import type { DamageBox } from './damage';
 import { prefersReducedMotion } from '../motion';
@@ -13,10 +13,8 @@ import { claimed, heldAt, useClaim } from './claims';
 import type { ClaimKind } from './claims';
 import { clamp01, easeOutCubic, easeOutQuad, smooth, toward } from './ease';
 import { LEVEL_FOCUS_MS, STEP_BACK } from './focus';
-import { ADDED, OVER, overlayMaterial } from './overlay';
-import { SHEETS_GLSL } from './grounding';
+import { overlayMaterial } from './overlay';
 import {
-  FRAME,
   LEVEL_COLORS,
   levelAt,
   MARK_HOVER_GROW,
@@ -74,15 +72,10 @@ import { useRetireOnUnmount } from './programs';
 const KIND = { quiet: 0, capture: 1, trace: 2, check: 3 } as const;
 type Kind = keyof typeof KIND;
 
-/** How much of what lies under a mark its light holds back. */
-const MARK_HELD = 0.85;
-
 const vertexShader = /* glsl */ `
   uniform float uQuad;
   varying vec2 vP;
-  varying vec3 vAt;
   void main() {
-    vAt = (modelMatrix * vec4(position, 1.0)).xyz;
     vP = (uv - 0.5) * uQuad;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
@@ -111,10 +104,8 @@ const fragmentShader = /* glsl */ `
   uniform float uOpacity;
   uniform float uSettle;
   varying vec2 vP;
-  varying vec3 vAt;
 
   const float TAU = 6.2831853;
-  ${SHEETS_GLSL}
 
   // A line of half-width w at signed distance d: crisp, never thinner than
   // about a pixel (fainter instead)
@@ -177,18 +168,9 @@ const fragmentShader = /* glsl */ `
         lineColor = mix(uColor, HOVER_GOLD, uHover);
       }
       // A halo of its colour on the glass round it
-      c = over(c, uFill, exp(-max(r - R, 0.0) / (0.17 * R)) * (1.0 - inside) * uFillA * 0.6
+      c = over(c, uFill, exp(-max(r - R, 0.0) / (0.17 * R)) * (1.0 - inside) * uFillA * 0.5
         * (1.0 - smoothstep(R * 1.35, R * 1.6, r)));
       c = over(c, lineColor, line * uOpacity);
-      // Tied to its level: quieter through a nearer sheet (never lost), as the
-      // level itself is, so marks of two levels that cross on screen are told
-      // apart (never under the pointer, nor a capture, which has its victim)
-      if (!capture) {
-        float seen = 1.0;
-        for (int k = 0; k < ${FRAME.levelY.length}; k++)
-          seen *= 1.0 - 0.5 * sheetBefore(cameraPosition, vAt, k);
-        c *= mix(0.42 + 0.58 * seen, 1.0, uHover);
-      }
     } else if (uKind == 2) {
       // The last move: a thin circle with a faint fill, drawn in round from
       // its far side
@@ -236,9 +218,6 @@ const fragmentShader = /* glsl */ `
     if (c.a < 0.003) discard;
     gl_FragColor = vec4(c.rgb / c.a, c.a);
     #include <colorspace_fragment>
-    // Laid over a piece seen through the glass as the glass is (OVER): the
-    // piece, and the light round its foot, stay clear of a nearer level's mark
-    gl_FragColor = vec4(gl_FragColor.rgb * c.a, ${MARK_HELD.toFixed(2)} * c.a);
   }`;
 
 const planes = new Map<number, PlaneGeometry>();
@@ -294,7 +273,6 @@ const CHECK_PULSE = 0.9;
 /** A mark's material (Mark), with these uniforms. */
 export const markMaterial = (uniforms: Record<string, IUniform> = {}) =>
   overlayMaterial({
-    ...OVER,
     side: DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -506,8 +484,8 @@ export const Quiet = ({ floor, hovered, dim }: MarkerProps) => {
       color={levelLive[level]}
       fill={LEVEL_COLORS[level]}
       deep={levelDeep[level]}
-      fillA={0.6}
-      washA={0.3}
+      fillA={0.2}
+      washA={0.22}
       radius={QUIET_RADIUS}
       width={0.012}
       opacity={0.95}
@@ -526,7 +504,7 @@ export const Capture = ({ floor, hovered = false, dim }: MarkerProps) => {
       color={PALETTE.capture}
       fill={PALETTE.capture}
       deep="#8a1712"
-      fillA={0.42}
+      fillA={0.14}
       washA={0.2}
       radius={CAPTURE_RADIUS}
       width={0.008}
@@ -675,7 +653,7 @@ export const SHIMMER_GLOW = { falloff: 4, cut: 0.002 };
 
 export const shimmerMaterial = () =>
   overlayMaterial({
-    ...ADDED,
+    blending: AdditiveBlending,
     uniforms: {
       uColor: { value: new Color(SHIMMER_MINT) },
       uTime: { value: 0 },

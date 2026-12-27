@@ -14,8 +14,7 @@ import { towerFrame, towerLayout } from '../layout';
 //   night (2–6%) < ground and its colossal board (a murmur of light, none of
 //   it under the tower) < the neon sculptures (a dim white line with a soft
 //   halo, never behind the tower) < the level veils (a frosted checker)
-//   < the charcoal army (a black polished body, ~5–15%, a bright cool edge
-//   round it, silver at its collar and crown)
+//   < the charcoal army (a slate matte body, ~20–35%, a cool edge round it)
 //   < level hairlines and edges < the porcelain army (~80–92%, satin).
 // Hue plan: the scene is white light on black; the five levels are the only
 // colours, a spectral run from rose at the base to sky at the top. Every marker is white light
@@ -24,8 +23,8 @@ import { towerFrame, towerLayout } from '../layout';
 
 export const PALETTE = {
   // The night, blue-black, a breath of mist at the horizon
-  skyTop: '#03050c',
-  skyHorizon: '#0f1626',
+  skyTop: '#010205',
+  skyHorizon: '#0a0d15',
   skyBottom: '#030408',
   ground: '#030409',
   /** The neon of the sculptures and the colossal board: a cool white. */
@@ -33,28 +32,24 @@ export const PALETTE = {
   /** What the neon's faint light is tinted by, in the air round a tube and on the stone. */
   haze: '#bccaf2',
   /** The mist along the horizon. */
-  mist: '#7388b4',
+  mist: '#7d8aa6',
 
   // The armies (pieces.tsx)
-  porcelain: '#fbefd9',
-  porcelainBase: '#ecdec4',
-  /** Porcelain's metal (its collars, and the parts that name a piece): gold. */
-  porcelainAccent: '#f4bf60',
-  /** Charcoal: black marble, drawn by what its polish reflects. */
-  jet: '#1b202b',
-  jetBase: '#141821',
-  /** ...and what its image in the glass is drawn with (standing.tsx). */
-  charcoal: '#262c39',
-  /** Charcoal's metal, the same parts: a bright cool silver. */
-  charcoalAccent: '#c6d2e6',
+  porcelain: '#f0ede7',
+  porcelainBase: '#d2cdc4',
+  /** Porcelain's accent (the parts that name a piece): a warm grey. */
+  porcelainAccent: '#a8a298',
+  /** Charcoal: a lifted slate, clearly the dark army, light enough to model. */
+  charcoal: '#3d4353',
+  charcoalBase: '#262a35',
+  /** Charcoal's accent: a lighter satin pewter that catches the key. */
+  charcoalAccent: '#8f97a8',
   /** The floor of the rook's well, each army's own value (from above it is most of a rook). */
   porcelainWell: '#d6d1c8',
-  charcoalWell: '#14171f',
-  /** The marbles' veins: a warm grey in the porcelain, a pale smoke in the charcoal. */
+  charcoalWell: '#2c2f36',
+  /** The stones' veins, seen close up: a warm grey in the porcelain, a pale smoke in the charcoal. */
   porcelainVein: '#86705a',
   charcoalVein: '#8f9ab2',
-  /** The charcoal army's rim, all round: dim and cool, so it never reads as white. */
-  charcoalRim: '#8fa3c6',
   /** The moonlight down both armies' far edges. */
   moonRim: '#a5c0f0',
   /**
@@ -194,9 +189,6 @@ export const layout = { ...tower, frameRings: towerFrameRings(tower) };
  */
 export const CAMERA_FOV = 36;
 export const FRAME = towerFrame(layout);
-
-/** The night's horizon as the polished glass gives it back toward grazing (plates.tsx): a cool grey-blue. */
-export const GLASS_SHEEN = '#a4b4d6';
 
 /** How far each level's glass reaches past its outer squares. */
 export const MARGIN = 0.05;

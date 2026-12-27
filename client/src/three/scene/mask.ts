@@ -226,5 +226,5 @@ export const SHADE_AT_VERTEX = `${TOWER_SHADE.replace(/\n\s*float towerShade\(\)
     vec2 p = clip.xy / clip.w;
     p.x *= uShadeViewport.z;
     float wide = clamp(uShadeViewport.z * ${AIR_WIDTH.share.toFixed(2)}, ${AIR_WIDTH.least.toFixed(2)}, ${AIR_WIDTH.most.toFixed(2)});
-    return 1.0 - smoothstep(-0.3 * wide, wide, towerDistance(p));
+    return 1.0 - smoothstep(0.08, wide + 0.08, towerDistance(p));
   }`;

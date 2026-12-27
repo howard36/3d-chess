@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
+  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -19,7 +20,7 @@ import { dotTexture, rng } from './textures';
 import type { MarkerProps } from '../types';
 import { claimed, useHoldAt } from './claims';
 import { clamp01, easeOutCubic, smooth } from './ease';
-import { ADDED, overlayMaterial } from './overlay';
+import { overlayMaterial } from './overlay';
 import { PALETTE, RING_RADIUS } from './palette';
 import { useRetireOnUnmount } from './programs';
 
@@ -284,7 +285,7 @@ const at = new Vector3();
 export const selectionMaterials = (color: Color) => {
   const columnMaterial = overlayMaterial({
     side: DoubleSide,
-    ...ADDED,
+    blending: AdditiveBlending,
     uniforms: {
       uColor: { value: color },
       uTime: { value: 0 },
@@ -295,7 +296,7 @@ export const selectionMaterials = (color: Color) => {
     fragmentShader: columnFragment,
   });
   const floorMaterial = overlayMaterial({
-    ...ADDED,
+    blending: AdditiveBlending,
     uniforms: {
       uColor: { value: color },
       uRadius: { value: RING_RADIUS },
@@ -314,7 +315,7 @@ export const selectionMaterials = (color: Color) => {
     vertexColors: true,
     transparent: true,
     depthWrite: false,
-    ...ADDED,
+    blending: AdditiveBlending,
     sizeAttenuation: true,
   });
   return { columnMaterial, floorMaterial, moteMaterial };
