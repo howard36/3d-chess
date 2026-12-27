@@ -23,7 +23,7 @@
   /* Dialogs */
   --modal-bg: linear-gradient(180deg, rgba(14, 16, 22, 0.97), rgba(5, 6, 10, 0.98));
   --modal-fg: #eef1f7;
-  --modal-backdrop: rgba(1, 2, 5, 0.55);
+  --modal-backdrop: rgba(3, 5, 12, 0.55);
   --modal-radius: 6px;
   --modal-shadow: 0 0 0 1px rgba(236, 241, 255, 0.14), 0 24px 60px rgba(0, 0, 0, 0.6);
   /* The five level colours, sky (E, the top) to rose (A, the base), as every gradient of them
@@ -32,9 +32,9 @@
   /* The night round the tower: the garden's sky at its top (palette.ts, skyTop), which the
      start page's pictures fade into at their edges; index.html's theme-color and the rgba()
      fades copy it (stylesheets.test.ts) */
-  --night: #010205;
+  --night: #03050c;
   /* The start and waiting pages */
-  --page-bg: radial-gradient(ellipse at 50% 60%, #0a0d15 0%, #04050a 60%, var(--night) 100%);
+  --page-bg: radial-gradient(ellipse at 50% 60%, #0f1626 0%, #070a14 60%, var(--night) 100%);
   --page-fg: #eef1f7;
 }
 
@@ -1671,11 +1671,11 @@ body {
   background:
     linear-gradient(
       90deg,
-      rgba(1, 2, 5, 0.94) 0,
-      rgba(1, 2, 5, 0.7) calc(var(--landing-gutter) + var(--landing-column) * 0.7),
-      rgba(1, 2, 5, 0) calc(var(--landing-gutter) + var(--landing-column) + 160px)
+      rgba(3, 5, 12, 0.94) 0,
+      rgba(3, 5, 12, 0.7) calc(var(--landing-gutter) + var(--landing-column) * 0.7),
+      rgba(3, 5, 12, 0) calc(var(--landing-gutter) + var(--landing-column) + 160px)
     ),
-    radial-gradient(ellipse at 60% 50%, rgba(1, 2, 5, 0) 55%, rgba(1, 2, 5, 0.45) 100%);
+    radial-gradient(ellipse at 60% 50%, rgba(3, 5, 12, 0) 55%, rgba(3, 5, 12, 0.45) 100%);
 }
 .landing-menu {
   position: absolute;
@@ -2961,11 +2961,11 @@ body {
     background:
       linear-gradient(
         0deg,
-        rgba(1, 2, 5, 0.92) 0,
-        rgba(1, 2, 5, 0.66) 220px,
-        rgba(1, 2, 5, 0) 380px
+        rgba(3, 5, 12, 0.92) 0,
+        rgba(3, 5, 12, 0.66) 220px,
+        rgba(3, 5, 12, 0) 380px
       ),
-      linear-gradient(180deg, rgba(1, 2, 5, 0.6) 0, rgba(1, 2, 5, 0) 120px);
+      linear-gradient(180deg, rgba(3, 5, 12, 0.6) 0, rgba(3, 5, 12, 0) 120px);
   }
   .landing-menu {
     top: max(24px, var(--landing-gutter));
@@ -3001,11 +3001,11 @@ body {
     background:
       linear-gradient(
         0deg,
-        rgba(1, 2, 5, 0.94) 0,
-        rgba(1, 2, 5, 0.7) 260px,
-        rgba(1, 2, 5, 0) 440px
+        rgba(3, 5, 12, 0.94) 0,
+        rgba(3, 5, 12, 0.7) 260px,
+        rgba(3, 5, 12, 0) 440px
       ),
-      linear-gradient(180deg, rgba(1, 2, 5, 0.5) 0, rgba(1, 2, 5, 0) 100px);
+      linear-gradient(180deg, rgba(3, 5, 12, 0.5) 0, rgba(3, 5, 12, 0) 100px);
   }
   .landing-menu {
     top: auto;
