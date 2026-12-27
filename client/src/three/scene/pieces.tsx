@@ -281,8 +281,6 @@ const glazeFragment = /* glsl */ `
     // (its side only: the cap under the foot, seen from below, stays the
     // body's, never a coloured disc under the piece)
     bool band = vPart > 3.5 && vUp > -0.5;
-    // (the metal let into a cut or a hollow shows from the depth of it)
-    float ao = mix(1.0, clamp(vAo, 0.0, 1.0), vPart > 1.5 && accent ? 0.3 * uOcc : uOcc);
     float facing = min(abs(dot(n, v)), 1.0);
     // How fast the surface turns under each pixel: the carving's own relief
     // (rounded edges catch a little more light, coves a little less, so the
@@ -300,6 +298,10 @@ const glazeFragment = /* glsl */ `
     // shows one broad light, one body and one edge
     float texel = sqrt(max(min(dot(px, px), dot(py, py)), 0.0)) / length(modelViewMatrix[1].xyz);
     float far = smoothstep(0.004, 0.015, texel);
+    // (the metal let into a cut or a hollow shows from the depth of it, and
+    // drawn small, the locks of the mane run together rather than into dots)
+    float ao = mix(1.0, clamp(vAo, 0.0, 1.0),
+      vPart > 1.5 && accent ? (0.3 - 0.22 * far) * uOcc : uOcc);
     float relief = 1.0 + uRelief * (1.0 - 0.6 * far) * clamp(curve * 0.012, -0.7, 0.7);
     // (a pearl or a lock of the mane a pixel across, many turns in one, is
     // fine: its highlights spread widest, and its edge light goes soft)
@@ -367,7 +369,7 @@ const glazeFragment = /* glsl */ `
     // and its level faces, which would mirror the sky, go dark
     float deep = uDeep * (1.0 + 2.0 * far);
     vec3 seenWide = deepen(studioLight(r, wide), deep * (1.0 - metal))
-      + metal * (0.16 * gathered + mix(0.08, uShine * lit.g, far) * lit) + floorLight;
+      + metal * ((0.16 + 0.5 * fine) * gathered + mix(0.08, uShine * mix(lit.g, 0.5, fine), far) * lit) + floorLight;
     vec3 base = seenWide * (f0 * ab.x + ab.y) * (1.0 - 0.7 * far * (1.0 - metal));
     float edgeOn = 1.0 - facing;
     float schlick = edgeOn * edgeOn;
