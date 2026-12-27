@@ -77,6 +77,8 @@ const check = async (
       frames: number;
       /** Of them, frames the board drew in two passes or more. */
       multiPass: number;
+      /** The moves are played: every frame is compared from now on. */
+      played: boolean;
       notWhole: number;
       differ: number[];
       /** The board's own frames (PaceOnGpu's): the share of the canvas each redrew. */
@@ -93,6 +95,7 @@ const check = async (
     const check: Check = (w.__damageCheck = {
       frames: 0,
       multiPass: 0,
+      played: false,
       notWhole: 0,
       differ: [],
       shares: [],
@@ -107,6 +110,7 @@ const check = async (
     // The passes of one frame (renders in one task) count as one share
     let sameFrame = false;
     let passes = 0;
+    let nextTurn = 0;
     // (getScissor copies into a Vector4, in CSS px; its width and height are z and w)
     const box = { z: 0, w: 0 };
     const target = { copy: (v: { z: number; w: number }): unknown => Object.assign(box, v) };
@@ -125,6 +129,13 @@ const check = async (
       // Only a frame whose garden came from its copy (left shown by its last pass)
       const copy = scene.getObjectByName('backdrop-copy');
       if (copy?.visible !== true) return;
+      // Comparing takes a slow page seconds, and the last move's shimmer draws
+      // without end: while the moves are played a frame waits its turn, twice
+      // as long as the last comparison took, so the game can go on. The first
+      // ten of several passes are compared whenever they come.
+      const began = performance.now();
+      const paced = !check.played && (passes === 1 || check.multiPass >= 10);
+      if (paced && began < nextTurn) return;
       const ctx = gl.getContext() as WebGL2RenderingContext;
       const size = ctx.drawingBufferWidth * ctx.drawingBufferHeight * 4;
       const inPart = new Uint8Array(size);
@@ -145,6 +156,8 @@ const check = async (
       check.frames++;
       if (passes > 1) check.multiPass++;
       if (n) check.differ.push(n);
+      const ended = performance.now();
+      nextTurn = ended + 2 * (ended - began);
     };
     gl.render = function (...args) {
       render.apply(this, args);
@@ -196,6 +209,9 @@ const check = async (
       { timeout: 60000 },
     );
   }
+  await page.evaluate(() => {
+    (window as unknown as { __damageCheck: { played: boolean } }).__damageCheck.played = true;
+  });
   await page.waitForTimeout(1500);
   // On a loaded machine the game is over in fewer frames: the last move's
   // shimmer, travelling at rest, gives the frames still to compare
@@ -206,7 +222,7 @@ const check = async (
       return c.frames > 20 && c.shares.length > 20;
     },
     null,
-    { timeout: 60000 },
+    { timeout: 120000 },
   );
   const result = await page.evaluate(
     () =>
