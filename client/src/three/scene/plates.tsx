@@ -231,8 +231,11 @@ const fragmentShader = /* glsl */ `
     // take more of both, so the checker keeps its contrast at any angle
     float ramp = clamp(1.0 - abs(v.y), 0.0, 1.0);
     ramp *= ramp;
-    float band = vAcross.x + 0.55 * vAcross.y + 0.95 - 0.9 * abs(v.y);
-    float moon = exp(-pow(band / 0.34, 2.0)) + 0.85 * exp(-pow((band - 0.62) / 0.055, 2.0));
+    // (each sheet lies a hair off true, as real panes do, so it falls on each
+    // in its own place, wider on some, and never as one stripe down the tower)
+    float tilt = sin(uLevel * 2.4 + 0.6);
+    float band = vAcross.x + (0.55 + 0.22 * tilt) * vAcross.y + 0.95 - 0.9 * abs(v.y) + 0.5 * sin(uLevel * 4.1 + 1.0);
+    float moon = exp(-pow(band / (0.34 + 0.12 * tilt), 2.0)) + (0.45 - 0.4 * tilt) * exp(-pow((band - 0.55 - 0.15 * tilt) / 0.055, 2.0));
     moon *= mix(0.13, 0.23, light) * (1.0 - 0.7 * above) * (1.0 - 0.25 * smoothstep(0.5, 1.3, abs(vAcross.y)));
     float horizon = ramp * mix(0.17, 0.32, light) * mix(1.0, 0.5, clamp(vAcross.x * 0.5 + 0.5, 0.0, 1.0));
     float sheen = (moon + horizon) * (1.0 + 0.38 * tooth * light);

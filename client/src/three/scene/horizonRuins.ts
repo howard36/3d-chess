@@ -147,8 +147,9 @@ export const ruinsGeometry = () => {
   // A bay's kind says how tall the piers at its two ends must stand
   const needs = (kind: string | undefined, end: 'left' | 'right') => {
     if (kind === 'A' || kind === 'T') return wall;
-    if (kind === 'L') return end === 'left' ? wall : spring * 0.55;
-    if (kind === 'R') return end === 'right' ? wall : spring * 0.8;
+    // (the far pier of a broken bay is gone: a lone stump reads as nothing)
+    if (kind === 'L') return end === 'left' ? wall : 0;
+    if (kind === 'R') return end === 'right' ? wall : 0;
     return kind === 'P' ? spring + 0.6 : 0;
   };
 
@@ -161,7 +162,7 @@ export const ruinsGeometry = () => {
       const top = Math.max(needs(bays[i - 1], 'right'), needs(bays[i], 'left'));
       const whole = top >= wall;
       const slant = whole ? 0 : 0.4 * (i % 2 ? 1 : -1);
-      if (bays[i - 1] !== 'T' && bays[i] !== 'T') {
+      if (top > 0 && bays[i - 1] !== 'T' && bays[i] !== 'T') {
         front(s - pier / 2, s + pier / 2, 0, 0, top - slant, top + slant);
         sides(s - pier / 2, s + pier / 2, 0, top - Math.abs(slant));
       }

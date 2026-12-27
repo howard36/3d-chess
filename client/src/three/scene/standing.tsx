@@ -268,9 +268,9 @@ const IMAGE = {
   },
   black: {
     color: PALETTE.charcoal,
-    key: 5,
-    ambient: 3.2,
-    rim: 0.3,
+    key: 9,
+    ambient: 5.5,
+    rim: 0.55,
   },
 } as const;
 

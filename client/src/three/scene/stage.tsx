@@ -295,6 +295,17 @@ const groundOutput = (court: boolean, courtLit: string) => /* glsl */ `
     gl_FragColor = shown;`;
 
 /**
+ * The paving goes under the still water it stands in over the board's last
+ * squares, so it ends in no line against the mist: `col` there is the plain's.
+ */
+const FLOODED = /* glsl */ `{
+      vec2 inside = 4.0 - abs(bp) / uSquare;
+      float dry = smoothstep(0.0, 1.6, min(inside.x, inside.y));
+      if (dry < 1.0)
+        col = mix(uGround + vSky * (0.03 + 0.1 * wet + fresnel * mix(0.8, 1.1, wet)) + uMist * (vMist * ${MIST} + moonPath(view) * vAir * mix(0.65, 1.35, wet) * ${PATH}), col, dry);
+    }`;
+
+/**
  * The ground's shader for one part of the plain: with the colossal board's
  * detail that lies in that part (boardGround.ts), the court's stone and
  * inlay in the court's parts (court.tsx), and the veil that thickens the far
@@ -336,7 +347,8 @@ const groundFragment = ({ detail, court, clear, paved }: GroundPart) => {
     vec3 col = uGround
       + uSheen * (${STONE} * pave.z * mix(0.3, 1.0, ${lit}))
       + vSky * ((0.03 + 0.17 * gloss + fresnel * mix(0.55, 1.35, gloss)) * lean)
-      + uMist * (vMist * ${MIST} + (moonPath(view) * mix(0.35, 1.7, gloss) * lean * ${(PATH * PAVED_PATH).toFixed(2)} + moonGlint(view, slope, gloss) * ${GLINT}) * vAir);`
+      + uMist * (vMist * ${MIST} + (moonPath(view) * mix(0.35, 1.7, gloss) * lean * ${(PATH * PAVED_PATH).toFixed(2)} + moonGlint(view, slope, gloss) * ${GLINT}) * vAir);
+    ${clear ? '' : FLOODED}`
       : /* glsl */ `
     float wet = puddles(vP, view);
     vec3 col = uGround + vSky * (0.03 + 0.1 * wet + fresnel * mix(0.8, 1.1, wet)) + uMist * (vMist * ${MIST} + moonPath(view) * vAir * mix(0.65, 1.35, wet) * ${PATH});`;
