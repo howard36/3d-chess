@@ -22,6 +22,28 @@ const check = async (
 ) => {
   const game = await startGame(browser, { motion: 'full', device });
   const page = game.white;
+  // Once the board has warmed its marks up (scene/warm.tsx) every piece changes
+  // its material, in one frame over the whole tower: a pick made in it would be
+  // no frame of its own. So wait for that, then for the board to rest: a frame
+  // asked for is drawn within PACE_MAX_SKIPS (60) of the display's.
+  await page.locator('canvas[data-warm="done"]').waitFor({ state: 'attached', timeout: 120_000 });
+  await page.evaluate(
+    () =>
+      new Promise<void>((rested) => {
+        const { gl } = (window as unknown as { __r3fState: { gl: import('three').WebGLRenderer } })
+          .__r3fState;
+        let last = -1;
+        let still = 0;
+        const look = () => {
+          const { frame } = gl.info.render;
+          still = frame === last ? still + 1 : 0;
+          last = frame;
+          if (still > 70) rested();
+          else requestAnimationFrame(look);
+        };
+        look();
+      }),
+  );
   const afterCapture = await page.evaluate(() => {
     const { gl, scene, camera } = (
       window as unknown as {
