@@ -6,7 +6,7 @@ import { linkBeforeFirstFrame, setUpRenderer } from './rendererSetup';
 import { GPU_WAIT_MAX } from './scene/programs';
 import { installPipeline } from './post/pipeline';
 
-vi.mock('./post/pipeline', () => ({ installPipeline: vi.fn() }));
+vi.mock('./post/pipeline', () => ({ installPipeline: vi.fn(), pipelineOf: () => null }));
 
 const renderer = () =>
   ({
