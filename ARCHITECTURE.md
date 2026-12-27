@@ -768,7 +768,8 @@ round a capture's victim, a mint line from the last
 move's source to its destination (in a finished game's review, where the move shown is
 marked, a still amber line beside it, the better move, from a small circle to a circle
 just outside a piece's ring: `Better` in `scene/markers.tsx`, drawn by the last move's own
-programs, so it links none and asks for no frames), and a king in check is lit red, rays of red light rising round him from the glass,
+programs, so it links none and asks for no frames), and a king in check is lit red: the edge of light round him burns red over his own stone, on a soft red
+pool with a low glow rising behind him (`checkLight.tsx`),
 with a thin, dim red line running to him from each piece giving check (`Board.checkers()` in
 the engine), drawn in from the checker as the check strikes, a soft glow of bright red
 travelling along it to him, so a check from another level, or one the moving piece uncovered
@@ -900,9 +901,13 @@ few lights: the studio the pieces stand in, the levels' own colours, and the moo
 - **The pieces** (`scene/pieces.tsx`) are physically based: image-based lighting by the
   split sum from a small HDR studio (`scene/environment.ts`: a 64-pixel octahedral map with
   five levels of roughness, and nine irradiance colours), a clear coat over stone, metal
-  accents, and one small tile holding the stone's slope, roughness and veins
+  accents (gold on ivory, silver on black), and one small tile holding the stone's slope, roughness and veins
   (`scene/glazeDetail.ts`). The studio rides with the camera, so both armies look the same
-  from both seats. It is authored in `scene/environmentBake.ts` and shipped baked
+  from both seats; its key also lights the stone directly, from high on the left of the
+  board however high the eye is, so every piece has a lit side and a shaded one. The black
+  army is black stone, drawn by its edges: moonlight from behind down both sides and round
+  the head, widest at the size it is played at (`far` in the shader), its collar and crown
+  silver. It is authored in `scene/environmentBake.ts` and shipped baked
   (`npm run bake:environment` writes `scene/environment.studio.ts`;
   `environmentData.test.ts` fails while it is stale).
 - **The glass** (`scene/plates.tsx`, `scene/standing.tsx`): each level is a lit slab with a
@@ -1162,7 +1167,9 @@ until the row fits the width).
   king has formed (CSS, held until the scene's first frame sets `data-scene` on the layout,
   or 1.5 s).
 - **Choosing a side** (`/new`, `screens/lobby/ChooseSide.tsx`). "Choose your side" over
-  three kings, porcelain, one split porcelain and charcoal for Random, and charcoal, with a
+  three kings, porcelain, one split porcelain and charcoal for Random, and charcoal (drawn
+  some 300 px tall, so their turned parts get three times the game's sides, worked out from
+  the game's king as the lobby opens: `three/pieces/round.ts`), with a
   button under each named only "White", "Random" or "Black" (sized with the kings as
   they stand on screen, `--king-height`: word, height and width all scale, from 15 px text
   in a 92 by 46 px button under a phone's small kings to 200 by 60 px with 20 px text under

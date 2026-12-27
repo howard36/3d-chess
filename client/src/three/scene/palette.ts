@@ -14,7 +14,8 @@ import { towerFrame, towerLayout } from '../layout';
 //   night (2–6%) < ground and its colossal board (a murmur of light, none of
 //   it under the tower) < the neon sculptures (a dim white line with a soft
 //   halo, never behind the tower) < the level veils (a frosted checker)
-//   < the charcoal army (a black polished body, ~8–30%, a cool moonlit edge)
+//   < the charcoal army (a black polished body, ~5–15%, a bright cool edge
+//   round it, silver at its collar and crown)
 //   < level hairlines and edges < the porcelain army (~80–92%, satin).
 // Hue plan: the scene is white light on black; the five levels are the only
 // colours, a spectral run from rose at the base to sky at the top. Every marker is white light

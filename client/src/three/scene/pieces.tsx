@@ -46,19 +46,20 @@ import { GRAIN_TILE, grainMap } from './glazeDetail';
 // The stone (glazeDetail.ts) is never quite flat nor evenly polished, and
 // veins run through it: seen close up, gone at a distance.
 //
-// One key makes the form: each army has a lit side and a shaded one, and
-// moonlight from behind draws a cool edge down the far side, so a piece forty
-// pixels tall still has its outline over the night.
+// One key makes the form, high on the left whatever the eye's height: each
+// army has a lit side and a shaded one, warm against cool. Moonlight from
+// behind draws a cool edge down both sides and round the head, so a piece
+// forty pixels tall still has its whole outline over the night.
 //
 // At the size it is played at a piece goes from polished to satin (`far`): one
-// broad light, one body, one edge. White is near white, warm where the light
-// comes through it, its veins a warm grey. Black is black
-// between its highlights (the dim parts of what it reflects are taken down,
-// `deepen`): the softbox down its lit side, the moonlight down the other.
+// broad light, one body, one edge. White is ivory, its shade cool, its veins
+// a warm grey. Black is black between its highlights (the dim parts of what
+// it reflects are taken down, `deepen`): the softbox down its lit side, the
+// moon's edge round it.
 // The collars and the parts that name a piece (its accent: the rook's sills,
 // the bishop's cut, the unicorn's spiral, the queen's pearls, the king's
-// cross, the knight's mane and eye) are metal: a pale champagne gold on
-// white, a cool bright steel on black.
+// cross, the knight's mane and eye) are metal: gold on white,
+// a cool bright silver on black, brighter than anything else of the piece's.
 //
 // Colours leave the shader as light (linear, past 1 in a highlight): the
 // picture is toned once, whole, after the scene is drawn.
@@ -79,7 +80,8 @@ import { GRAIN_TILE, grainMap } from './glazeDetail';
 // stays on the glass when the piece lifts: ON_FLOOR).
 // Picked up, it lifts only a little more into its column of light
 // (selection.tsx), lit faintly from below by it. In check, the king keeps his
-// stone, with an ember rising in him from the foot and a red edge all round.
+// stone and his metal: the edge of light round him burns red instead of cool,
+// over an ember in his foot.
 
 // Built and baked while the browser is idle, before the first board needs them
 preloadBakedSet();
@@ -145,7 +147,7 @@ const unit = (x: number, y: number, z: number) => {
  * polish's roughness.
  */
 const glazeStone = /* glsl */ `
-  #define KEY ${unit(-0.8, 0.54, 0.27)}
+  #define KEY ${unit(-0.78, 0.52, 0.36)}
   #define KICK ${unit(0.86, 0.24, -0.34)}
   #define GRAIN_U ${unit(-0.8455, 0.3013, 0.4408)}
   #define GRAIN_V ${unit(0.1137, -0.705, 0.7001)}
@@ -319,7 +321,9 @@ const glazeFragment = /* glsl */ `
     // The matt light: the studio's whole, and its key again for form, the
     // light carried a little way round into the shade as stone lets it
     float upward = dot(n, up);
-    float kd = dot(m, KEY);
+    // (the key keeps its height over the board however high the eye is, so a
+    // flank turned to the viewer is as light from above as from the side)
+    float kd = dot(m, vec3(KEY.x, KEY.y * up.y - KEY.z * up.z, KEY.y * up.z + KEY.z * up.y));
     vec3 lit = max((kd + uWrap) / (1.0 + uWrap), 0.0);
     vec3 gathered = studioIrradiance(m);
     // Under the pointer the key turns up on it
@@ -356,7 +360,7 @@ const glazeFragment = /* glsl */ `
     // and its level faces, which would mirror the sky, go dark
     float deep = uDeep * (1.0 + 2.0 * far);
     vec3 seenWide = deepen(studioLight(r, wide), deep * (1.0 - metal))
-      + metal * (0.3 * gathered + (0.2 + 0.4 * far) * lit * uShine) + floorLight;
+      + metal * mix(0.16 * gathered + 0.08 * lit, 0.3 * gathered + 0.6 * uShine * lit, far) + floorLight;
     vec3 base = seenWide * (f0 * ab.x + ab.y) * (1.0 - 0.7 * far * (1.0 - metal));
     float edgeOn = 1.0 - facing;
     float schlick = edgeOn * edgeOn;
@@ -375,13 +379,15 @@ const glazeFragment = /* glsl */ `
     // the key the brighter, wide enough to draw a piece forty pixels tall
     // whole against the night. On the level pointed at, a little brighter.
     // In check it burns red
-    // (his head's top too, so a crown is whole; a flat flank, all of which
-    // would catch it at once, takes a share)
-    float top = max(upward, 0.0) * smoothstep(0.5, 0.62, h);
+    // (the head's top too, so a crown's outline is whole, and wider on every
+    // head but a pawn's ball; a flat flank, all of which would catch it at
+    // once, takes a share)
+    float head = smoothstep(0.5, 0.62, h);
+    float top = max(upward, 0.0) * head;
     float back = dot(vec3(abs(n.x), n.yz), KICK)
-      + 0.62 * top * edgeOn;
+      + 0.62 * top * edgeOn + 0.1 * far * head * step(0.56, uTop);
     float rim = smoothstep(0.42 - 0.05 * far, 0.92 - 0.22 * far, back) * (0.85 + 0.15 * n.x);
-    rim *= uKick * (1.0 + uFocusEdge * uFocus) * mix(ao, 1.0, 0.6) * fromAbove
+    rim *= uKick * (1.0 + 0.3 * far) * (1.0 + uFocusEdge * uFocus) * mix(ao, 1.0, 0.6) * fromAbove
       * mix(0.3, 1.0, smoothstep(0.0, 3.0, max(curve, 5.0 * top)));
     col += mix(uMoon, uCheckColor * 2.2, uCheck) * rim * (1.0 + 0.9 * uCheck);
     // Where the stone meets the band, a dark line
@@ -475,7 +481,7 @@ const GLAZE: Record<PieceColor, Glaze> = {
     veins: 0.78,
     key: 1.35,
     ambient: 0.045,
-    wrap: [0.06, 0.035, 0.015],
+    wrap: [0.05, 0.05, 0.06],
     kick: 0.25,
     rough: 0.36,
     spec: 0.035,

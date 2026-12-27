@@ -121,7 +121,7 @@ export const checkLightMaterial = (life: Uniforms) =>
           float side = max(1.0 - x * x, 0.0);
           float tongue = 0.5 + 0.25 * sin(x * 7.0 + h * 2.0 + uTime * 0.5)
             + 0.25 * sin(x * 11.0 - h * 3.0 - uTime * 0.37 + 1.7);
-          float reach = max((0.18 + 0.34 * tongue) * (0.35 + 0.65 * side) * on, 1e-3);
+          float reach = max((0.26 + 0.2 * tongue) * (0.35 + 0.65 * side) * on, 1e-3);
           light = exp(-h / reach) * side * side * side * (1.0 - h) * smoothstep(0.0, 0.1, h);
           // From above, where it would only stand as a line across him, it
           // gives way
