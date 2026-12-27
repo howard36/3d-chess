@@ -4,20 +4,15 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
-  CustomBlending,
   DataTexture,
   DoubleSide,
-  DstAlphaFactor,
   LinearFilter,
   LinearMipmapLinearFilter,
   Mesh,
   MeshBasicMaterial,
-  OneFactor,
-  OneMinusSrcAlphaFactor,
   PlaneGeometry,
   RepeatWrapping,
   ShaderMaterial,
-  ZeroFactor,
 } from 'three';
 import type { WebGLRenderer } from 'three';
 import { GRID_SIZE } from '../layout';
@@ -26,6 +21,7 @@ import { LAYER } from './layers';
 import { noRaycast } from '../noRaycast';
 import { GRID_LINES } from './gridLines';
 import { SHEETS_GLSL } from './grounding';
+import { OVER } from './overlay';
 import { FRAME, GLASS_SHEEN, LEVEL_COLORS, LEVEL_EDGE_COLORS, MARGIN } from './palette';
 import { useIntro } from '../intro/clock';
 import { levelBuild } from '../intro/timeline';
@@ -102,22 +98,6 @@ const BEHIND = 0.92;
 const HELD = 0.45;
 /** The same for its edge: a piece behind it shows through the line of light. */
 const EDGE_HELD = 0.42;
-
-/**
- * How the sheets and their edges go down: their light by the alpha of what is
- * under them (1 for the night, THROUGH_GLASS for a piece: grounding.ts), so
- * the frost of the levels in front veils the night and never a piece. They
- * leave that alpha as it is, for the next sheet.
- */
-const OVER = {
-  transparent: true,
-  depthWrite: false,
-  blending: CustomBlending,
-  blendSrc: DstAlphaFactor,
-  blendDst: OneMinusSrcAlphaFactor,
-  blendSrcAlpha: ZeroFactor,
-  blendDstAlpha: OneFactor,
-} as const;
 
 const vertexShader = /* glsl */ `
   uniform float uHalf;

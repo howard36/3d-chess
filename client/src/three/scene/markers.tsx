@@ -13,7 +13,7 @@ import { claimed, heldAt, useClaim } from './claims';
 import type { ClaimKind } from './claims';
 import { clamp01, easeOutCubic, easeOutQuad, smooth, toward } from './ease';
 import { LEVEL_FOCUS_MS, STEP_BACK } from './focus';
-import { ADDED, overlayMaterial } from './overlay';
+import { ADDED, OVER, overlayMaterial } from './overlay';
 import { SHEETS_GLSL } from './grounding';
 import {
   FRAME,
@@ -73,6 +73,9 @@ import { useRetireOnUnmount } from './programs';
 
 const KIND = { quiet: 0, capture: 1, trace: 2, check: 3 } as const;
 type Kind = keyof typeof KIND;
+
+/** How much of what lies under a mark its light holds back. */
+const MARK_HELD = 0.85;
 
 const vertexShader = /* glsl */ `
   uniform float uQuad;
@@ -233,6 +236,9 @@ const fragmentShader = /* glsl */ `
     if (c.a < 0.003) discard;
     gl_FragColor = vec4(c.rgb / c.a, c.a);
     #include <colorspace_fragment>
+    // Laid over a piece seen through the glass as the glass is (OVER): the
+    // piece, and the light round its foot, stay clear of a nearer level's mark
+    gl_FragColor = vec4(gl_FragColor.rgb * c.a, ${MARK_HELD.toFixed(2)} * c.a);
   }`;
 
 const planes = new Map<number, PlaneGeometry>();
@@ -288,6 +294,7 @@ const CHECK_PULSE = 0.9;
 /** A mark's material (Mark), with these uniforms. */
 export const markMaterial = (uniforms: Record<string, IUniform> = {}) =>
   overlayMaterial({
+    ...OVER,
     side: DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -2,
