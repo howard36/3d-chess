@@ -104,7 +104,7 @@ const SKY_VERTEX = /* glsl */ `
   void main() {
     vDir = normalize(position);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    vShade = shadeOfClip(gl_Position);
+    vShade = airShadeOfClip(gl_Position);
   }`;
 
 /**
@@ -191,6 +191,19 @@ interface GroundPart {
   clear: boolean;
 }
 
+/**
+ * GLSL: `float puddles(vec2 p, vec3 view)`, how wet the stone is at p: broad
+ * shapes, 1 where water stands and 0 where it has dried to satin, their
+ * edges soft and melting to an even half well before the eye grazes the
+ * far plain (where they would draw out into stripes, and shimmer).
+ */
+const PUDDLES = /* glsl */ `
+  float puddles(vec2 p, vec3 view) {
+    vec2 q = p * 0.24;
+    float n = sin(q.x + 1.6 * sin(q.y * 0.83 + 0.6)) + 0.62 * sin(q.y * 2.1 - q.x * 1.27 + 1.3 * sin(q.x * 0.9 + 2.0));
+    return mix(0.5, smoothstep(-0.8, 1.0, n), smoothstep(0.12, 0.42, -view.y));
+  }`;
+
 const groundVertex = ({ clear, court }: GroundPart) => /* glsl */ `
   uniform float uTurn;
   varying vec2 vP;
@@ -202,6 +215,7 @@ const groundVertex = ({ clear, court }: GroundPart) => /* glsl */ `
   ${court ? `${TOWER_POOL}\n  varying vec3 vPool;` : ''}
   varying vec3 vSky;
   varying float vMist;
+  varying float vAir;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
     vP = w.xz;
@@ -218,12 +232,13 @@ const groundVertex = ({ clear, court }: GroundPart) => /* glsl */ `
     // to work out here
     vec3 back = normalize(w.xyz - cameraPosition);
     back.y = abs(back.y);
-    float shade = shadeOfClip(gl_Position);
+    float shade = airShadeOfClip(gl_Position);
+    vAir = 1.0 - shade;
     vSky = skyColorShaded(back, shade);
     // Mist lying on the plain: thicker with distance, in slow drifts
     vec2 q = w.xz * 0.045;
     float drift = 1.0 + 0.32 * sin(q.x + 1.7 * sin(q.y * 0.7)) + 0.26 * sin(q.y * 1.6 - q.x * 0.6 + 2.0);
-    vMist = (1.0 - exp(-length(w.xyz - cameraPosition) / 130.0)) * drift * (1.0 - 0.9 * shade);
+    vMist = (1.0 - exp(-length(w.xyz - cameraPosition) / 85.0)) * drift * (1.0 - 0.84 * shade);
   }`;
 
 /**
@@ -252,7 +267,7 @@ const groundOutput = (court: boolean, courtLit: string) => /* glsl */ `
       court
         ? `{
       float lit = ${courtLit === 'vLit * uDim' ? 'vLit' : 'hidden'};
-      col += (vPool * mix(0.62, 1.0, lit) + courtWet(vP, r, view, lit)) * uDim;
+      col += (vPool * mix(0.62, 1.0, lit) * mix(0.78, 1.3, wet) + courtWet(vP, r, view, lit)) * uDim;
     }`
         : ''
     }
@@ -291,8 +306,10 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
   varying vec4 vVeil;
   varying vec3 vSky;
   varying float vMist;
+  varying float vAir;
   uniform vec3 uMist;
   ${MOON_PATH}
+  ${PUDDLES}
   ${court ? `${COURT_GLSL}\n  ${COURT_WET_GLSL}\n  varying vec3 vPool;\n  ${FAINT_TO_DISPLAY}` : ''}`;
   if (clear)
     return /* glsl */ `
@@ -306,7 +323,8 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
     // are nothing here (each fades in with uClear, from 0 at its start),
     // the polish alone is left
     float fresnel = pow(1.0 - abs(view.y), 5.0);
-    vec3 col = uGround + vSky * (0.04 + fresnel * 0.96) + uMist * (vMist * ${MIST} + moonPath(view) * vLit * ${PATH});
+    float wet = puddles(vP, view);
+    vec3 col = uGround + vSky * (0.03 + 0.1 * wet + fresnel * mix(0.8, 1.1, wet)) + uMist * (vMist * ${MIST} + moonPath(view) * vAir * mix(0.65, 1.35, wet) * ${PATH});
     ${groundOutput(court, 'vLit * uDim')}
   }`;
   return /* glsl */ `
@@ -347,7 +365,8 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
     lit += glow * far * hidden;
     // Polished: toward the horizon it gives back the sky
     float fresnel = pow(1.0 - abs(view.y), 5.0);
-    vec3 col = uGround + uLine * lit + vSky * (0.04 + fresnel * 0.96) + uMist * (vMist * ${MIST} + moonPath(view) * hidden * ${PATH});
+    float wet = puddles(vP, view);
+    vec3 col = uGround + uLine * lit + vSky * (0.03 + 0.1 * wet + fresnel * mix(0.8, 1.1, wet)) + uMist * (vMist * ${MIST} + moonPath(view) * vAir * mix(0.65, 1.35, wet) * ${PATH});
     ${detail?.polish ?? ''}
     ${groundOutput(court, 'hidden * uDim')}
   }`;
@@ -602,6 +621,30 @@ export const gardenView = (camera: Camera, aspect: number, turn = 1): SculptureV
   });
 };
 
+/**
+ * How much of a sculpture the tower stands in front of (the shade over it,
+ * from its foot to its crown) before it fades, and when it is gone: one all
+ * but hidden would only show its head as a scribble behind the back rank.
+ */
+const BEHIND = { from: 0.5, gone: 0.8 } as const;
+const HEIGHTS = [0.12, 0.5, 0.95];
+
+/** How far each sculpture stands behind the tower on screen, 0 to 1 (pure, for tests). */
+export const behindTower = (camera: Camera, aspect: number, turn = 1): number[] => {
+  const hull = towerOutlineOnScreen(camera, aspect);
+  return SIZES.map(({ at, height }) => {
+    let sum = 0;
+    for (const share of HEIGHTS) {
+      corner.set(at[0] * turn, GROUND_Y + height * share, at[2] * turn);
+      corner.applyMatrix4(camera.matrixWorldInverse);
+      if (corner.z > -0.1) return 0;
+      corner.applyMatrix4(camera.projectionMatrix);
+      sum += shadeAt(hull, [corner.x * aspect, corner.y]);
+    }
+    return sum / HEIGHTS.length;
+  });
+};
+
 /** The fallen pieces' outlines on the ground, as points round them (boardFallen.ts). */
 const FALLEN_BODIES = fallenBodies(SCALE, GROUND_Y);
 
@@ -696,6 +739,9 @@ const GardenUniforms = ({
       figures.update(camera, turn);
       figures.shown.forEach((shown, i) => {
         w[i] = shown;
+      });
+      behindTower(camera, aspect, turn).forEach((share, i) => {
+        w[i] *= 1 - MathUtils.smoothstep(share, BEHIND.from, BEHIND.gone);
       });
     }
   });

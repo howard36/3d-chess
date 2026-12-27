@@ -153,7 +153,7 @@ const hillVertex = /* glsl */ `
     vWorld = w.xyz;
     gl_Position = projectionMatrix * viewMatrix * w;
     // The tower's shade per vertex (a ridge's columns are 0.4° apart)
-    vLit = 1.0 - shadeOfClip(gl_Position);
+    vLit = 1.0 - 0.8 * airShadeOfClip(gl_Position);
   }`;
 
 const hillFragment = /* glsl */ `
@@ -295,8 +295,9 @@ const towerFragment = /* glsl */ `
   varying float vY;
   varying float vLit;
   void main() {
-    float amount = smoothstep(0.0, 1.2, vY);
-    if (vMirror > 0.5) amount *= 0.4 * (1.0 - 0.6 * smoothstep(0.0, 8.0, vY));
+    // The mist thickens smoothly toward its foot, never hiding it, and its
+    // twin in the stone takes up from there, fading with its depth
+    float amount = vMirror > 0.5 ? 0.5 * exp(-vY / 2.6) : mix(0.5, 1.0, smoothstep(0.0, 4.2, vY));
     amount *= vLit * mix(0.5, 1.0, uDim);
     gl_FragColor = vec4(mix(vec3(1.0), uShadow, amount), 1.0);
   }`;
@@ -732,7 +733,7 @@ const bankVertex = /* glsl */ `
     vLayer = aLayer.xy;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     // Its light in banks and gaps round the plain, into the tower's shade
-    vLight = aLayer.z * uDim * (1.0 - shadeOfClip(gl_Position));
+    vLight = aLayer.z * uDim * (1.0 - 0.86 * airShadeOfClip(gl_Position));
   }`;
 
 const bankFragment = /* glsl */ `
