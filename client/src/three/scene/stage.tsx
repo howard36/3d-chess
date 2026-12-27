@@ -174,12 +174,14 @@ const BOARD = 1.1;
 /** The light of the mist lying on the plain, where it is thickest (linear). */
 const MIST = 0.034;
 /** The moon's path on the wet plain, at its brightest (times the mist's colour). */
-const PATH = 0.24;
+const PATH = 0.3;
+/** ...and how much more of it the paving's wet stone gives back. */
+const PAVED_PATH = 2.4;
 /** The paving's own stone under the night (linear, times its sheen's colour), and the moon caught in it (times the mist's). */
 const STONE = 0.022;
 const GLINT = 0.13;
 /** The tower's colours pooled on the stone round its foot, as a share of towerLight.ts's. */
-const POOLED = 0.42;
+const POOLED = 0.34;
 
 /** How far out from the board's edge its frame's band reaches (world units). */
 const FRAME_BAND = 6;
@@ -326,14 +328,14 @@ const groundFragment = ({ detail, court, clear, paved }: GroundPart) => {
     paved
       ? /* glsl */ `
     float wet = puddles(vP, view);
-    vec4 pave = pavingAt(bp);
+    vec4 pave = pavingAt(bp, ${lit} * uDim);
     vec2 slope = pave.xy * uTurn;
     float gloss = clamp(pave.w * mix(0.6, 1.45, wet), 0.0, 1.0);
     float lean = clamp(1.0 - 5.0 * dot(slope, view.xz), 0.0, 2.5);
     vec3 col = uGround
       + uSheen * (${STONE} * pave.z * mix(0.3, 1.0, ${lit}))
       + vSky * ((0.03 + 0.17 * gloss + fresnel * mix(0.55, 1.35, gloss)) * lean)
-      + uMist * (vMist * ${MIST} + (moonPath(view) * mix(0.35, 1.5, gloss) * lean * ${PATH} + moonGlint(view, slope, gloss) * ${GLINT}) * vAir);`
+      + uMist * (vMist * ${MIST} + (moonPath(view) * mix(0.35, 1.7, gloss) * lean * ${(PATH * PAVED_PATH).toFixed(2)} + moonGlint(view, slope, gloss) * ${GLINT}) * vAir);`
       : /* glsl */ `
     float wet = puddles(vP, view);
     vec3 col = uGround + vSky * (0.03 + 0.1 * wet + fresnel * mix(0.8, 1.1, wet)) + uMist * (vMist * ${MIST} + moonPath(view) * vAir * mix(0.65, 1.35, wet) * ${PATH});`;
@@ -370,7 +372,8 @@ const groundFragment = ({ detail, court, clear, paved }: GroundPart) => {
     vec2 lines = gridLines(uv, 0.006);
     float onBoard = step(-0.02, uv.x) * step(uv.x, 8.02) * step(-0.02, uv.y) * step(uv.y, 8.02);
     vec2 span = vec2(step(-0.01, uv.y) * step(uv.y, 8.01), step(-0.01, uv.x) * step(uv.x, 8.01));
-    lines *= span;
+    // The board's own lines, none carried on past its edge
+    lines *= span * onBoard;
     // The board's own edge a little brighter than its inner lines
     vec2 edge = step(3.5, abs(floor(uv + 0.5) - 4.0));
     float line = max(lines.x * mix(1.0, 1.7, edge.x), lines.y * mix(1.0, 1.7, edge.y));

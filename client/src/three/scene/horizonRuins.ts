@@ -32,8 +32,9 @@ export const RUIN = {
 /**
  * A length of the arcade: where it starts (degrees round the plain) and its
  * bays, one letter each, on from there: `A` a whole arch, `L` and `R` the
- * half of one that still hangs from its left or right pier, `P` piers
- * alone, `T` the square tower. The pier between two bays is as tall as the
+ * half of one that still hangs from its left or right pier (always one a
+ * whole arch stands on, so no pier is left holding half an arch alone), `P`
+ * piers alone, `T` the square tower. The pier between two bays is as tall as the
  * taller of them needs.
  */
 interface Length {
@@ -43,18 +44,18 @@ interface Length {
 
 /** The lengths each seat sees from its opening view, from its line of sight on round. */
 const beside = (look: number): Length[] => [
-  { from: look + 5.5, bays: 'PLAAAATAAARL' },
-  { from: look - 28.5, bays: 'ARPLAAR' },
+  { from: look + 1, bays: 'RAAAAAATAAL' },
+  { from: look - 27, bays: 'RAALRAAL' },
 ];
 
 export const RUINS: readonly Length[] = [
   ...beside(WHITE_LOOK),
   ...beside(BLACK_LOOK),
   // The sides of the world, further gone
-  { from: 62, bays: 'LAARP' },
-  { from: 100, bays: 'PLAAATAR' },
-  { from: 246, bays: 'LAAARPLA' },
-  { from: 290, bays: 'RLAAAR' },
+  { from: 62, bays: 'RAALP' },
+  { from: 100, bays: 'PRAATAAL' },
+  { from: 246, bays: 'RAALPRAL' },
+  { from: 290, bays: 'RAAAALP' },
 ];
 
 /** Steps along half an arch. */

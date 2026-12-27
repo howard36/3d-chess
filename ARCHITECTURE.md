@@ -1003,8 +1003,10 @@ the lobby's dimming (`gardenDetail.ts`):
   is, square slabs with their corners cut round a small dark diamond, four slabs to a square
   of the board. One tile of it (slope, tone and gloss) is worked out once as a texture and
   read once a pixel, so its mipmaps fade it into plain wet stone with distance, with no
-  shimmer, and it costs less than working a slab out in the shader did. Past the frame the
-  plain is still water.
+  shimmer, and it costs less than working a slab out in the shader did. Its joints and
+  slopes smooth out in the tower's shade, so none reads through the glass as a crack, and
+  wherever the garden is dimmed (the lobby, the start page). Past the frame the plain is
+  still water.
 - **The court** (`court.tsx`, `courtLayout.ts`): the near ground round the tower's foot: two
   whole rings of light with spokes pointing the knight's eight ways, and stepping stones a
   knight's jump apart.
@@ -1013,7 +1015,8 @@ the lobby's dimming (`gardenDetail.ts`):
   sky's own colour, so it meets the night at a level horizon with no edge; between the
   giants and the hills stands a ruined arcade, a length to either side of the tower from
   each seat's opening view and none behind it, with a square tower whose one warm window
-  goes dark once a game is won; banks of mist lie in front of it and behind it, broken into
+  goes dark once a game is won (the moon and two whole arches stand near enough the tower to
+  show in a phone's narrow view); banks of mist lie in front of it and behind it, broken into
   billows, so they slide over one another as the view turns; then two ranges of hills, moonlit
   along their ridges and dipping under the moon, a few crags among them a chess piece's
   silhouette; a few far lights; and on Black's side another game's tower, five plates of

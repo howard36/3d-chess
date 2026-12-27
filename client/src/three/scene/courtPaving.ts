@@ -165,15 +165,19 @@ export const pavingMap = (): DataTexture => {
   return map;
 };
 
+/** The paving's tone and gloss on average. */
+export const PAVING_MEAN = { tone: 0.6, gloss: 0.45 } as const;
+
 /**
- * GLSL: `vec4 pavingAt(vec2 p)`, the paving at a point of the plain (in the
- * garden's frame, before it turns for Black): its slope across x and z, its
- * tone and its gloss.
+ * GLSL: `vec4 pavingAt(vec2 p, float lit)`, the paving at a point of the
+ * plain (in the garden's frame, before it turns for Black): its slope across
+ * x and z, its tone and its gloss, smoothed toward plain stone as `lit`
+ * falls to 0, so no joint shows through the tower's glass.
  */
 export const PAVING_GLSL = /* glsl */ `
   uniform sampler2D uPaving;
-  vec4 pavingAt(vec2 p) {
+  vec4 pavingAt(vec2 p, float lit) {
     vec4 t = texture2D(uPaving, p * ${(1 / PAVING_TILE).toFixed(4)});
     t.xy = (t.xy - 0.50196) * ${(PAVING_SLOPE * 2).toFixed(3)};
-    return t;
+    return mix(vec4(0.0, 0.0, ${PAVING_MEAN.tone.toFixed(2)}, ${PAVING_MEAN.gloss.toFixed(2)}), t, 0.1 + 0.9 * lit);
   }`;

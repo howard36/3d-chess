@@ -211,7 +211,7 @@ const hillFragment = /* glsl */ `
     float spur = sin(run + down * 0.55 + 1.6 * sin(run * 0.37)) * sin(run * 0.61 - down * 0.24 + 2.0);
     float form = smoothstep(-0.1, 0.9, spur) * exp(-down * 0.2) * smoothstep(0.0, 1.2, down);
     float rim = exp(-down * 1.7);
-    vec3 rock = uBody + uMoonlight * (rim * (0.13 + 0.85 * vGlow) + form * (0.045 + 0.2 * vGlow));
+    vec3 rock = uBody + uMoonlight * (rim * (0.22 + 0.8 * vGlow) + form * (0.07 + 0.2 * vGlow));
     // The display's own values, their share of what is behind (premultiplied)
     gl_FragColor = vec4(rock * amount, amount * 0.88);
   }`;
@@ -284,7 +284,8 @@ const ruinVertex = /* glsl */ `
     // The moon on what faces it: the most on a pier's side turned to it, less
     // on the weathered fronts across the plain from it, some on every top
     float fronts = max(-dot(n.xz, normalize(w.xz)), 0.0);
-    vMoon = max(dot(n.xz, MOON_WAY), 0.0) * mix(0.8, 0.24, fronts) + max(n.y, 0.0) * 0.5 + fronts * 0.04;
+    vMoon = max(dot(n.xz, MOON_WAY), 0.0) * mix(0.5, 0.24, fronts) + max(n.y, 0.0) * 0.6 
+      + fronts * (0.05 + 0.1 * (1.0 - max(dot(normalize(w.xz), MOON_WAY), 0.0)));
     if (aMirror > 0.5) w.y = 2.0 * uGround - w.y;
     gl_Position = projectionMatrix * viewMatrix * w;
     vLit = 1.0 - 0.8 * airShadeOfClip(gl_Position);
@@ -302,9 +303,9 @@ const ruinFragment = /* glsl */ `
     // Mist lies at its foot, and takes it by degrees; its twin in the wet
     // plain takes up from there, fading with its depth
     float amount = vMirror > 0.5
-      ? 0.34 * exp(-vY / 3.6)
+      ? 0.4 * exp(-vY / 2.4)
       : smoothstep(-2.2, 2.6, vY);
-    amount *= vLit * mix(0.5, 1.0, uDim);
+    amount *= vLit * mix(0.12, 1.0, uDim);
     float worn = 0.9 + 0.1 * sin(vY * 7.5);
     vec3 stone = uBody + uMoonlight * (vMoon * worn * (0.35 + 0.65 * smoothstep(0.5, 6.5, vY)));
     // The display's own values, its share of what is behind it (premultiplied)
@@ -677,7 +678,7 @@ const FarLights = ({ dim }: { dim: { value: number } }) => {
  * over one another as the view turns.
  */
 const NEAR_BANKS = [
-  { radius: 46, top: 3.4, light: 0.026, round: 9, seed: 0.13 },
+  { radius: 46, top: 3.4, light: 0.032, round: 9, seed: 0.13 },
   { radius: 84, top: 5.6, light: 0.03, round: 8, seed: 0.57 },
 ] as const;
 const FAR_BANKS = [
@@ -780,7 +781,7 @@ const bankFragment = /* glsl */ `
     float body = smoothstep(0.0, 0.34, under) * smoothstep(0.0, 0.5, vUp);
     // Its crest catches the moon behind it
     float crest = body * (1.0 - smoothstep(0.12, 0.5, under));
-    float a = (body * (0.55 + 0.8 * vGlow) + crest * (0.3 + 1.7 * vGlow)) * vLight;
+    float a = (body * (0.6 + 0.8 * vGlow) + crest * (0.8 + 1.5 * vGlow)) * vLight;
     if (a < 0.0008) discard;
     gl_FragColor = vec4(uColor * a, 1.0);
     #include <colorspace_fragment>
@@ -827,7 +828,7 @@ const FarMist = ({ dim }: { dim: { value: number } }) => {
 // --- The haze behind the tower's top level -----------------------------------------
 
 /** Half its width and height round the top level (world units), and its light. */
-const HAZE = { across: 10, up: 4.6, light: 0.07 } as const;
+const HAZE = { across: 10, up: 4.6, light: 0.055 } as const;
 /** The top level's light when it is built (towerLight.ts). */
 const TOP_LIGHT = towerLight.value[14];
 
@@ -861,7 +862,7 @@ const TowerHaze = ({ dim }: { dim: { value: number } }) => {
             at.xy += position.xy * vec2(${HAZE.across.toFixed(1)}, ${HAZE.up.toFixed(1)});
             gl_Position = projectionMatrix * at;
             float down = viewMatrix[1][2];
-            vLight = ${HAZE.light} * uDim * smoothstep(-0.2, 0.3, down) * (1.0 - smoothstep(0.42, 0.78, down))
+            vLight = ${HAZE.light} * uDim * smoothstep(-0.05, 0.3, down) * (1.0 - smoothstep(0.42, 0.78, down))
               * clamp(uLevelLight[4].z / ${TOP_LIGHT.toFixed(5)}, 0.0, 1.0);
           }`,
         fragmentShader: /* glsl */ `

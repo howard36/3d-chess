@@ -21,7 +21,7 @@ import { BufferAttribute, BufferGeometry } from 'three';
 //      are not the same from every side: the bishop's cut, the unicorn's
 //      spiral, the knights' eyes), so it never turns with the view;
 //   2  a drawing turned about its own `axis` to face the camera (x across, y
-//      along the axis): a fallen piece's outline.
+//      along the axis); no figure has one at present.
 // Each segment also carries the figure it belongs to (`sculpt`, whose light
 // the tower's shade can take as a whole: gardenWhole) and its own share of
 // the tube's light. A fixed stroke may carry a normal per point: the way the

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pavingTexels, SLABS_ACROSS } from './courtPaving';
+import { PAVING_MEAN, pavingTexels, SLABS_ACROSS } from './courtPaving';
 
 // The paving's tile (courtPaving.ts): one square of the colossal board, its
 // slabs met by dark joints, closing up where one tile meets the next.
@@ -29,15 +29,14 @@ describe('the paving', () => {
     expect(worst).toBeLessThan(60);
   });
 
-  it('lies level on average, so far off it is plain still stone', () => {
-    let x = 0;
-    let z = 0;
-    for (let k = 0; k < data.length; k += 4) {
-      x += data[k];
-      z += data[k + 1];
-    }
-    const n = data.length / 4;
-    expect(Math.abs(x / n - 128)).toBeLessThan(2);
-    expect(Math.abs(z / n - 128)).toBeLessThan(2);
+  it('lies level on average, so far off it is plain still stone, as under the tower', () => {
+    const sum = [0, 0, 0, 0];
+    for (let k = 0; k < data.length; k++) sum[k % 4] += data[k];
+    const mean = sum.map((s) => s / (data.length / 4));
+    expect(Math.abs(mean[0] - 128)).toBeLessThan(2);
+    expect(Math.abs(mean[1] - 128)).toBeLessThan(2);
+    // What the shader puts in its place in the tower's shade
+    expect(mean[2] / 255).toBeCloseTo(PAVING_MEAN.tone, 1);
+    expect(mean[3] / 255).toBeCloseTo(PAVING_MEAN.gloss, 1);
   });
 });

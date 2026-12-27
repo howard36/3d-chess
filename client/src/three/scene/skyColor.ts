@@ -18,14 +18,18 @@
 const DEG = Math.PI / 180;
 
 /**
- * Where the moon stands (degrees): low over the far hills, left of the
+ * Where the moon stands (degrees): at the height of the camera's own eye,
+ * just over the far hills (the plain's rim lies about a degree lower from the
+ * opening's height, whose view shows little above the horizon), left of the
  * tower in white's opening view (WHITE_LOOK, horizonSkyline.ts) and the same
- * in Black's, as the sky does not turn. Its glow backs the ruined arcade, and the hills dip under it (horizonSkyline.ts).
+ * in Black's, as the sky does not turn: clear of the turn pill on a wide
+ * window, and near enough the tower to stand in a phone's narrow one. Its glow
+ * backs the ruined arcade, and the hills dip under it (horizonSkyline.ts).
  */
-export const MOON = { azimuth: 211, elevation: 0.95 } as const;
+export const MOON = { azimuth: 204.4, elevation: 0.05 } as const;
 
 /** The moon's own disc: its radius (degrees), and how soft its edge is (a share of it). */
-const DISC = { radius: 1.2, soft: 0.07 } as const;
+const DISC = { radius: 0.92, soft: 0.08 } as const;
 
 /** The unit vector toward the moon. */
 export const moonDirection = (): [number, number, number] => {
@@ -145,8 +149,8 @@ export const SKY_CLOUDS = /* glsl */ `
     float off = length(d - MOON_DIR) * ${(180 / Math.PI / DISC.radius).toFixed(4)};
     float disc = 1.0 - smoothstep(${(1 - DISC.soft).toFixed(3)}, 1.0, off);
     if (disc > 0.0) {
-      float seas = cloudNoise(d.xy * 88.0 + 4.0, 512.0) * 0.68 + cloudNoise(d.xy * 210.0 + 9.0, 512.0) * 0.32;
-      disc *= (1.0 - 0.52 * smoothstep(0.36, 0.62, seas)) * (1.0 - 0.3 * off * off);
+      float seas = cloudNoise(vec2(d.x * 1.0 + d.y * 0.6, d.y - d.x * 0.6) * 118.0 + 6.3, 512.0) * 0.6 + cloudNoise(vec2(d.x * 0.4 - d.y, d.x + d.y * 0.4) * 246.0 + 9.0, 512.0) * 0.4;
+      disc *= (1.0 - 0.4 * smoothstep(0.34, 0.68, seas)) * (1.0 - 0.3 * off * off);
     }
     float h = d.y;
     float span = smoothstep(0.026, 0.11, h) * (1.0 - smoothstep(0.24, 0.52, h));

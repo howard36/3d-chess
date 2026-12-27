@@ -67,9 +67,9 @@ const WET = {
   /** How much of the paving's own slope tips the mirror. */
   relief: 0.55,
   /** Its reflectance looking straight down (over water's 0.02, so the mirror shows from above). */
-  f0: 0.042,
+  f0: 0.036,
   /** ...and how fast that grows toward grazing. */
-  grazing: 0.6,
+  grazing: 0.5,
   /** How much of the mirror is left where the tower's shade is full. */
   behind: 0.07,
 } as const;
