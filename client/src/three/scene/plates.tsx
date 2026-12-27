@@ -254,7 +254,7 @@ const fragmentShader = /* glsl */ `
     float band = vAcross.x + 0.55 * vAcross.y + 0.95 - 0.9 * abs(v.y);
     float moon = exp(-pow(band / 0.34, 2.0)) + 0.6 * exp(-pow((band - 0.62) / 0.08, 2.0));
     moon *= mix(0.085, 0.15, light) * (1.0 - 0.7 * above) * (1.0 - 0.25 * smoothstep(0.5, 1.3, abs(vAcross.y)));
-    float horizon = ramp * mix(0.12, 0.3, light) * mix(1.0, 0.5, clamp(vAcross.x * 0.5 + 0.5, 0.0, 1.0));
+    float horizon = ramp * mix(0.24, 0.46, light) * mix(1.0, 0.5, clamp(vAcross.x * 0.5 + 0.5, 0.0, 1.0));
     float sheen = (moon + horizon) * (1.0 + 0.38 * tooth * light);
     c = over(c, uSheen, sheen * inside * attended * flood * seen);
     c = over(c, mix(frost, vec3(1.0), 0.4), 0.09 * floodFront * inside);
@@ -527,6 +527,17 @@ const rimShader = (m: MeshBasicMaterial, top: number, inner: boolean, build: { v
           float lower = exp(-(1.0 - t) / 0.07);
           float corner = exp(-(uRimOuter - min(q.x, q.y)) / 0.22);
           float body = 0.13 + 0.2 * core + 0.36 * lower;
+          // The key and the light behind it run along the polished edge as they
+          // do along a rod: bright where it turns them to the eye, so no edge
+          // is one even line of neon
+          vec3 along = max(abs(vRim.x), abs(vRim.z)) == abs(vRim.x) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+          vec3 eye = normalize(vRimCam - vRim);
+          float key = dot(normalize(eye + (vec4(-0.76, 0.54, 0.36, 0.0) * viewMatrix).xyz), along);
+          float moon = dot(normalize(eye + (vec4(0.7, 0.5, -0.5, 0.0) * viewMatrix).xyz), along);
+          float glint = pow(max(1.0 - key * key, 0.0), 26.0) + 0.7 * pow(max(1.0 - moon * moon, 0.0), 40.0);
+          arris *= 0.72 + 0.95 * glint;
+          lower *= 0.7 + 0.8 * glint;
+          body = 0.13 + 0.2 * core + 0.36 * lower;
           diffuseColor.rgb *= max(body, ${EDGE_HDR.toFixed(2)} * arris) + 0.35 * corner;
           diffuseColor.a *= 0.86 + 0.14 * max(arris, lower);
         }

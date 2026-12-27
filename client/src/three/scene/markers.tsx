@@ -177,14 +177,14 @@ const fragmentShader = /* glsl */ `
       c = over(c, uFill, exp(-max(r - R, 0.0) / (0.17 * R)) * (1.0 - inside) * uFillA * 0.6
         * (1.0 - smoothstep(R * 1.35, R * 1.6, r)));
       c = over(c, lineColor, line * uOpacity);
-      // Tied to its level: a step quieter through each nearer sheet, as the
+      // Tied to its level: quieter through a nearer sheet (never lost), as the
       // level itself is, so marks of two levels that cross on screen are told
       // apart (never under the pointer, nor a capture, which has its victim)
       if (!capture) {
         float seen = 1.0;
         for (int k = 0; k < ${FRAME.levelY.length}; k++)
-          seen *= 1.0 - 0.2 * sheetBefore(cameraPosition, vAt, k);
-        c *= mix(seen, 1.0, uHover);
+          seen *= 1.0 - 0.5 * sheetBefore(cameraPosition, vAt, k);
+        c *= mix(0.42 + 0.58 * seen, 1.0, uHover);
       }
     } else if (uKind == 2) {
       // The last move: a thin circle with a faint fill, drawn in round from
@@ -649,7 +649,7 @@ const BETTER_RADIUS = 0.011;
  * as the check's line (also at half strength) under its glow; as thick as
  * the better move's, thinner than the check's.
  */
-const TRACE_LINE = { opacity: 0.5, radius: BETTER_RADIUS };
+const TRACE_LINE = { opacity: 0.78, radius: BETTER_RADIUS };
 
 // The shimmer on the last-move line: a soft glow of the line's own mint at
 // full strength, a little wider than the line, travelling along it from
