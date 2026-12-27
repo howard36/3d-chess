@@ -249,7 +249,7 @@ const imageFragment = /* glsl */ `
     float polish = mix(1.0, 0.6, mod(cell.x + cell.y + uLevel, 2.0));
     float height = clamp(vShown / uEnd, 0.0, 1.0);
     float off = max(uPlane - vWorld.y - vShown * ${f(PIECE_SCALE)}, 0.0);
-    float shown = exp(-off / 0.3) * (1.0 - smoothstep(0.0, 1.0, height));
+    float shown = exp(-off / 0.3) * pow(1.0 - height, 1.7);
     vec3 col = vImage * back * polish * shown * smoothstep(0.55, 1.0, uForm) * (1.0 - 0.4 * uHaze) * uFade * (1.0 - uGone);
     if (max(col.r, max(col.g, col.b)) < 0.0005) discard;
     gl_FragColor = vec4(col, 1.0);

@@ -89,7 +89,7 @@ const grainTexture = () => {
 };
 
 /** How much of a sheet's checker, lines and light each nearer sheet over it holds back. */
-const BEHIND = 0.58;
+const BEHIND = 0.8;
 
 const vertexShader = /* glsl */ `
   uniform float uHalf;

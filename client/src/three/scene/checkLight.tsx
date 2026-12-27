@@ -24,7 +24,7 @@ import { useRetireOnUnmount } from './programs';
 /** Where the points of the crown on the glass reach (markers.tsx, Check). */
 const CROWN_TIPS = RING_RADIUS * PIECE_SCALE + 0.01 + 0.085;
 /** How high the tallest rays reach. */
-const HEIGHT = 0.5;
+const HEIGHT = 0.44;
 /** How long the check's strike lasts (markers.tsx). */
 const STRIKE_S = 0.95;
 /** How long the light takes to rise out of the glass. */
@@ -119,7 +119,7 @@ export const checkLightMaterial = (life: Uniforms) =>
         // its walls would only ring him, it gives way
         vec3 v = normalize(cameraPosition - vW);
         float facing = abs(dot(normalize(vN + vec3(0.0, 1e-5, 0.0)), v));
-        float edge = (0.3 + 0.9 * (1.0 - facing)) * smoothstep(0.0, 0.45, facing);
+        float edge = (0.06 + 1.2 * (1.0 - facing)) * smoothstep(0.0, 0.65, facing);
         float side = 1.0 - 0.85 * smoothstep(0.6, 0.9, abs(v.y));
         light *= edge * side * (0.9 + 1.1 * uFlare);
         if (light < 0.003) discard;

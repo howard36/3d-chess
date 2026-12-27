@@ -60,7 +60,7 @@ export const SHEETS_GLSL = /* glsl */ `
 export const COARSE = 0.014;
 
 /** The share of a piece's height its image shows, fading to nothing by there: its head and cross never do. */
-export const MIRRORED = 0.58;
+export const MIRRORED = 0.72;
 
 /**
  * The lower `share` of a geometry, coarsened for its reflection: every vertex

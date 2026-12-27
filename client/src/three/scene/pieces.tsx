@@ -413,11 +413,11 @@ const glazeFragment = /* glsl */ `
     if (uCheck > 0.0) {
       lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(col, uCheckColor * (lum * 1.5 + 0.02), 0.12 * uCheck);
-      col *= mix(vec3(1.0), vec3(1.0, 0.5, 0.48), uCheck);
+      col *= mix(vec3(1.0), vec3(1.0, 0.62, 0.6), uCheck);
       float ember = 1.0 - smoothstep(0.0, 0.75, h);
       ember *= ember * (0.4 + 0.6 * facing);
       float burnt = edgeOn * edgeOn * edgeOn * max(fromAbove, 0.6);
-      if (!band) col += uCheckColor * uCheck * (0.32 * ember * ao + 1.9 * burnt);
+      if (!band) col += uCheckColor * uCheck * (0.22 * ember * ao + 1.9 * burnt);
     }
     // Just formed: the level's light, cooling as the edge rises on
     col = mix(col, uBand * 1.5 + 0.1, clamp(formed * 0.8, 0.0, 1.0));
