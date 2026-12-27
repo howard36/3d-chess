@@ -914,8 +914,8 @@ veil of bloom.) Round it, the garden is a misty night court of dark stone under 
 - **The glass** (`scene/plates.tsx`): a faint frosted checker in a lit edge, and nothing else,
   so the squares of the lowest level still show through four sheets.
 - **The garden** (`scene/court.tsx`, `scene/courtPaving.ts`, `scene/skyColor.ts`,
-  `scene/horizonRuins.ts`): a palace court's paving; a low moon at the left of either seat's
-  opening view, over a ruined arcade and banks of mist, lighting the edges that face it. All
+  `scene/horizonRuins.ts`): a palace court's paving; a low, dim moon at the left of either seat's
+  opening view (well clear of the turn pill, whose white disc it could be taken for), over a ruined arcade and banks of mist, lighting the edges that face it. All
   of it sinks to nothing behind the tower (`airShadeOfClip` and `towerShade`,
   `scene/mask.ts`).
 
@@ -993,7 +993,7 @@ the lobby's dimming (`gardenDetail.ts`):
 - **The paving** (`courtPaving.ts`): the board out to its frame is laid as a palace court
   is, square slabs with their corners cut round a small dark diamond, four slabs to a square
   of the board. One tile of it (slope, tone and gloss) is worked out once as a texture and
-  read once a pixel, so its mipmaps fade it into plain wet stone with distance, with no
+  read once a pixel, so its mipmaps fade it into plain stone with distance, with no
   shimmer, and it costs less than working a slab out in the shader did. Its joints and
   slopes smooth out in the tower's shade, so none reads through the glass as a crack, and
   in the lobby, which dims the garden (and hides the moon's disc, leaving its glow, behind
@@ -1007,8 +1007,8 @@ the lobby's dimming (`gardenDetail.ts`):
   sky's own colour, so it meets the night at a level horizon with no edge; between the
   giants and the hills stands a ruined arcade, a length to either side of the tower from
   each seat's opening view and none behind it, with a square tower whose one warm window
-  goes dark once a game is won (the moon and two whole arches stand near enough the tower to
-  show in a phone's narrow view); banks of mist lie in front of it and behind it, broken into
+  goes dark once a game is won (two whole arches stand near enough the tower to show in a
+  phone's narrow view); banks of mist lie in front of it and behind it, broken into
   billows, so they slide over one another as the view turns; then two ranges of hills, moonlit
   along their ridges and dipping under the moon, a few crags among them a chess piece's
   silhouette; a few far lights; and on Black's side another game's tower, five plates of

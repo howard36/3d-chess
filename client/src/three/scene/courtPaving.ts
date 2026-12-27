@@ -14,13 +14,13 @@ import { rng } from './textures';
 // the board's own lines. It is worked out once, here, as one tile of a
 // texture the size of a square, and read once a pixel by the ground's shader
 // (stage.tsx): the texture's mipmaps are what makes it fade smoothly into
-// plain wet stone with distance, with no shimmer and no moire, and one read
+// plain stone with distance, with no shimmer and no moire, and one read
 // is cheaper than working out a slab's tilt and ripples in the shader.
 //
 // Its four numbers: the stone's slope across x and z (each slab laid a hair
 // off level, its face worn into shallow hollows, its edges rounded down into
 // the joints), its tone (each slab's own, clouded, the joints dark) and its
-// gloss (wet and worn in the hollows, drier at the edges, none in a joint).
+// gloss (worn smooth in the hollows, less at the edges, none in a joint).
 
 /** The tile's side: one square of the colossal board (world units), and its slabs across. */
 export const PAVING_TILE = 8;
