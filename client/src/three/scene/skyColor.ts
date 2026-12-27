@@ -131,7 +131,7 @@ export const SKY_CLOUDS = /* glsl */ `
       + cloudNoise(vec2(turn * 37.0, lean * 34.0 + 11.0), 37.0) * 0.38;
     float veil = smoothstep(0.42, 0.86, n) * span;
     return (uMist * (0.006 + moonGlow(d) * 0.3) + uAir * 0.004) * veil
-      + vec3(0.085, 0.1, 0.13) * disc * (1.0 - 0.7 * veil)
+      + vec3(0.06, 0.071, 0.092) * disc * (1.0 - 0.7 * veil)
       // Behind the mist where the garden is quieted, under the lobby's words
       * smoothstep(0.7, 1.0, uDim);
   }`;

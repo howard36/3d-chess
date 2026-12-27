@@ -325,9 +325,10 @@ const glazeFragment = /* glsl */ `
     // the key the brighter, that draws a piece forty pixels tall whole
     // against the night. On the level pointed at, a little brighter
     float back = dot(vec3(abs(n.x), n.yz), KICK) + 0.5 * max(upward, 0.0) * smoothstep(0.5, 0.62, h) * (1.0 - facing);
-    // (an edge, never a whole flat side turned that way: the knight's cheek)
+    // (an edge, never a whole flat side turned that way: the knight's cheek;
+    // nor much of one in a carving, where it would be a glint: the bishop's cut)
     float rim = smoothstep(0.42, 0.95, back) * smoothstep(0.1, 0.75, 1.0 - facing) * (0.8 + 0.2 * n.x) * uKick
-      * (1.0 + uFocusEdge * uFocus) * mix(ao, 1.0, 0.4) * fromAbove;
+      * (1.0 + uFocusEdge * uFocus) * mix(ao, 1.0, 0.4) * fromAbove * (accent ? 0.35 : 1.0);
     col += uMoon * rim;
     // (its own light never blooms: only what gives light does)
     col = min(col, vec3(0.94));
@@ -414,9 +415,9 @@ const GLAZE: Record<PieceColor, Glaze> = {
     well: PALETTE.porcelainWell,
     vein: PALETTE.porcelainVein,
     veins: 0.4,
-    key: 0.82,
-    wrap: 0.25,
-    ambient: 0.32,
+    key: 0.79,
+    wrap: 0.42,
+    ambient: 0.4,
     kick: 0.12,
     rough: 0.55,
     spec: 0.04,
@@ -501,15 +502,15 @@ export const bodyMaterial = (
   variant: GlazeVariant = 'form',
 ) => {
   const g = GLAZE[color];
-  // The charcoal knight's accent is its whole carved mane, many small faces
-  // turned to the key: a shade deeper, so it stays pewter, its flat cheeks
-  // out of the moon's light, so it shows against them
+  // The charcoal knight's accent is its whole carved mane, all that tells it
+  // from a bishop end on: a shade lighter than the others' small accents, and
+  // its flat cheeks half out of the moon's light, so it shows against them
   const mane = color === 'black' && type === PieceType.Knight;
   return new ShaderMaterial({
     uniforms: {
       uColor: { value: new Color(g.color) },
       uBase: { value: new Color(g.base) },
-      uAccent: { value: new Color(g.accent).multiplyScalar(mane ? 0.9 : 1) },
+      uAccent: { value: new Color(g.accent).multiplyScalar(mane ? 1.4 : 1) },
       uWell: { value: new Color(g.well) },
       uVein: { value: new Color(g.vein) },
       uMoon: { value: new Color(PALETTE.moonRim) },

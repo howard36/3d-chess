@@ -468,9 +468,9 @@ const isStacked = (a: Vec3, b: Vec3) =>
 
 const levelDeep = LEVEL_COLORS.map((c) => `#${new Color(c).multiplyScalar(0.62).getHexString()}`);
 
-/** A destination's circle: its level's colour, lifted toward white into a live light. */
+/** A destination's circle: its level's colour, lifted a little toward white: any more, and D's blue and C's violet look alike. */
 const levelLive = LEVEL_COLORS.map(
-  (c) => `#${new Color(c).lerp(new Color('#ffffff'), 0.38).getHexString()}`,
+  (c) => `#${new Color(c).lerp(new Color('#ffffff'), 0.14).getHexString()}`,
 );
 
 export const Quiet = ({ floor, hovered, dim }: MarkerProps) => {
@@ -484,8 +484,8 @@ export const Quiet = ({ floor, hovered, dim }: MarkerProps) => {
       color={levelLive[level]}
       fill={LEVEL_COLORS[level]}
       deep={levelDeep[level]}
-      fillA={0.2}
-      washA={0.22}
+      fillA={0.18}
+      washA={0.12}
       radius={QUIET_RADIUS}
       width={0.012}
       opacity={0.95}
@@ -504,8 +504,8 @@ export const Capture = ({ floor, hovered = false, dim }: MarkerProps) => {
       color={PALETTE.capture}
       fill={PALETTE.capture}
       deep="#8a1712"
-      fillA={0.14}
-      washA={0.2}
+      fillA={0.08}
+      washA={0.1}
       radius={CAPTURE_RADIUS}
       width={0.008}
       opacity={0.92}

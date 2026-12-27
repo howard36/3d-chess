@@ -42,8 +42,8 @@ export const PALETTE = {
   /** Charcoal: a lifted slate, clearly the dark army, light enough to model. */
   charcoal: '#3d4353',
   charcoalBase: '#262a35',
-  /** Charcoal's accent: a lighter satin pewter that catches the key. */
-  charcoalAccent: '#8f97a8',
+  /** Charcoal's accent: a matt pewter, lighter than the body but never so light it reads as a glint. */
+  charcoalAccent: '#6a7180',
   /** The floor of the rook's well, each army's own value (from above it is most of a rook). */
   porcelainWell: '#d6d1c8',
   charcoalWell: '#2c2f36',
