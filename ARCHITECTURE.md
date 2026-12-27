@@ -1005,8 +1005,8 @@ the lobby's dimming (`gardenDetail.ts`):
   read once a pixel, so its mipmaps fade it into plain wet stone with distance, with no
   shimmer, and it costs less than working a slab out in the shader did. Its joints and
   slopes smooth out in the tower's shade, so none reads through the glass as a crack, and
-  wherever the garden is dimmed (the lobby, the start page). Past the frame the plain is
-  still water.
+  in the lobby, which dims the garden (and hides the moon's disc, leaving its glow, behind
+  its words). Past the frame the plain is still water.
 - **The court** (`court.tsx`, `courtLayout.ts`): the near ground round the tower's foot: two
   whole rings of light with spokes pointing the knight's eight ways, and stepping stones a
   knight's jump apart.

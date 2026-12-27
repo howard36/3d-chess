@@ -137,6 +137,7 @@ const Sky = () => {
           uHorizon: { value: new Color(PALETTE.skyHorizon) },
           uBottom: { value: new Color(PALETTE.skyBottom) },
           uMist: { value: new Color(PALETTE.mist) },
+          uDim: gardenDim,
           ...skyAirUniforms(),
         },
         vertexShader: SKY_VERTEX,

@@ -127,6 +127,7 @@ export const SKY_COLOR = /* glsl */ `
  * plain's veil, which stops at the horizon, needs none.
  */
 export const SKY_CLOUDS = /* glsl */ `
+  uniform float uDim;
   float cloudHash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
     q += dot(q, q.yzx + 33.33);
@@ -161,5 +162,7 @@ export const SKY_CLOUDS = /* glsl */ `
       + cloudNoise(vec2(turn * 37.0, lean * 34.0 + 11.0), 37.0) * 0.38;
     float veil = smoothstep(0.42, 0.86, n) * span;
     return (uMist * (0.02 + moonGlow(d) * 0.5) + uAir * 0.012) * veil
-      + vec3(0.4, 0.475, 0.59) * disc * (1.0 - 0.7 * veil);
+      + vec3(0.4, 0.475, 0.59) * disc * (1.0 - 0.7 * veil)
+      // Behind the mist where the garden is quieted, under the lobby's words
+      * smoothstep(0.7, 1.0, uDim);
   }`;
