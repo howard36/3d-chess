@@ -961,8 +961,8 @@ rest is still drawn in part: the target keeps the scene's last picture, and the 
 run once, after the frame's last pass, over what each of its changes can reach through the
 bloom, to the texel (`reach.ts`): two far apart, a move's two ends, are finished each by
 itself. The garden's copy is a blit out of the target in the middle of the draw
-(`copyScene`). On a real GPU the target's samples and depth are let go as soon as they are
-resolved (`discardSamples`), so one that draws by tiles need not store them.
+(`copyScene`). On a GPU that draws by tiles (a phone's, `drawsByTiles`) the target's samples
+and depth are let go as soon as they are resolved (`discardSamples`), so it need not store them.
 
 Software rendering (a browser with no GPU, CI) gets the same picture without the motion
 blur and the refining (`quality.ts`); in development `?fx=full` in the address turns them on

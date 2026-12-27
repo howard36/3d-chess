@@ -15,7 +15,7 @@ import {
 } from 'three';
 import type { Camera, Object3D, WebGLRenderer } from 'three';
 import type { Rect } from '../scene/damage';
-import { hasFastGpu } from './quality';
+import { drawsByTiles, hasFastGpu } from './quality';
 import { reachesOf } from './reach';
 import {
   BLEND_FRAGMENT,
@@ -149,8 +149,9 @@ export const copyScene = (gl: WebGLRenderer, to: WebGLRenderTarget) => {
  * resolved by three.js) are done with: every frame draws its own, a frame
  * drawn in part as well, whose resolve keeps to its scissor. A GPU that draws
  * by tiles (a phone's) need then neither write them out nor read them back.
- * Never in software: the browser clears what was let go before it is drawn
- * again, all of it, which there took longer than most frames drawn in part.
+ * For such a GPU alone (drawsByTiles): the browser clears what was let go
+ * before it is drawn again, all of it, which costs a tile next to nothing but
+ * took software longer than most frames drawn in part.
  */
 const discardSamples = (gl: WebGLRenderer, target: WebGLRenderTarget) => {
   const context = gl.getContext() as WebGL2RenderingContext;
@@ -331,7 +332,7 @@ export const installPipeline = (gl: WebGLRenderer): Pipeline => {
     gl.setRenderTarget(target);
     try {
       draw.call(gl, scene, camera);
-      if (hasFastGpu(gl)) discardSamples(gl, target);
+      if (drawsByTiles(gl)) discardSamples(gl, target);
     } finally {
       gl.setRenderTarget(null);
     }

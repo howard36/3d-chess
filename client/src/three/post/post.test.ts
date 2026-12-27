@@ -3,7 +3,7 @@ import { Matrix4, PerspectiveCamera } from 'three';
 import type { WebGLRenderer } from 'three';
 import { reachesOf, reachOf } from './reach';
 import { TAPS } from './shaders';
-import { isSoftwareRenderer, hasFastGpu } from './quality';
+import { drawsByTiles, hasFastGpu, isSoftwareRenderer, isTiledGpu } from './quality';
 import { halton, jitterAt, REFINE_STEPS } from './refine';
 import { aimMotionBlur, cornerTravel, motionBlurMaterial, worldToClip } from './motionBlur';
 
@@ -112,11 +112,24 @@ describe('what a machine is spared', () => {
     expect(isSoftwareRenderer('Adreno (TM) 740')).toBe(false);
   });
 
+  it('knows the GPUs that draw by tiles', () => {
+    [
+      'Adreno (TM) 740',
+      'Mali-G78',
+      'Apple GPU',
+      'ANGLE (Apple, ANGLE Metal Renderer: Apple M2)',
+    ].forEach((name) => expect(isTiledGpu(name)).toBe(true));
+    ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11)', 'llvmpipe', ''].forEach((name) =>
+      expect(isTiledGpu(name)).toBe(false),
+    );
+  });
+
   it('asks a renderer once, and takes one that won’t say for a real GPU', () => {
     const getContext = vi.fn(() => ({ getExtension: () => null }));
     const gl = { getContext } as unknown as WebGLRenderer;
     expect(hasFastGpu(gl)).toBe(true);
     expect(hasFastGpu(gl)).toBe(true);
+    expect(drawsByTiles(gl)).toBe(false);
     expect(getContext).toHaveBeenCalledOnce();
   });
 });
