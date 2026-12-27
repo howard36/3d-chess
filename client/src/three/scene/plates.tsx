@@ -255,7 +255,7 @@ const fragmentShader = /* glsl */ `
     float moon = exp(-pow(band / 0.34, 2.0)) + 0.6 * exp(-pow((band - 0.62) / 0.08, 2.0));
     moon *= mix(0.085, 0.15, light) * (1.0 - 0.7 * above) * (1.0 - 0.25 * smoothstep(0.5, 1.3, abs(vAcross.y)));
     float horizon = ramp * mix(0.12, 0.3, light) * mix(1.0, 0.5, clamp(vAcross.x * 0.5 + 0.5, 0.0, 1.0));
-    float sheen = (moon + horizon) * (1.0 + 0.75 * tooth * light);
+    float sheen = (moon + horizon) * (1.0 + 0.38 * tooth * light);
     c = over(c, uSheen, sheen * inside * attended * flood * seen);
     c = over(c, mix(frost, vec3(1.0), 0.4), 0.09 * floodFront * inside);
 
