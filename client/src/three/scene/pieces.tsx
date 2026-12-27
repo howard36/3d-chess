@@ -154,6 +154,7 @@ const glazeFragment = /* glsl */ `
   uniform vec3 uColor;
   uniform vec3 uBase;
   uniform vec3 uAccent;
+  uniform float uAccentAbove;
   uniform vec3 uWell;
   uniform vec3 uVein;
   uniform vec3 uMoon;
@@ -287,8 +288,12 @@ const glazeFragment = /* glsl */ `
     vec3 tilt = mat3(modelViewMatrix) * (GRAIN_U * slope.x + GRAIN_V * slope.y);
     vec3 m = normalize(n - (tilt - n * dot(n, tilt)));
     float vein = accent || well ? 0.0 : stone.a * uVeins * (1.0 - far);
+    // From straight above, all that names a dark piece is its accent (the
+    // king's cross, the bishop's cut, the rook's sills): it stands out there
+    float above = smoothstep(0.55, 0.95, abs(dot(v, up)));
     // A touch deeper toward the foot
-    vec3 albedo = accent ? uAccent : well ? uWell : mix(uBase, uColor, smoothstep(0.02, 0.42, y));
+    vec3 albedo = accent ? uAccent * mix(1.0, uAccentAbove, above)
+      : well ? uWell : mix(uBase, uColor, smoothstep(0.02, 0.42, y));
     albedo = mix(albedo, uVein, vein);
     float rough = clamp(uRough + (stone.b - 0.5) * GRAIN_ROUGH * (1.0 - far), 0.3, 1.0);
 
@@ -317,7 +322,7 @@ const glazeFragment = /* glsl */ `
     // less of it
     vec2 ab = envBrdf(rough, facing);
     // Seen from above, a piece is almost all edge: the edges give way there
-    float fromAbove = mix(1.0, 0.3, smoothstep(0.55, 0.95, abs(dot(v, up))));
+    float fromAbove = mix(1.0, 0.3, above);
     col += studioLight(reflect(-v, m), sqrt(sqrt(rough * rough * rough * rough + spread)))
       * (uSpec * ab.x + ab.y * uGraze * fromAbove) * ao * (1.0 + 0.25 * uHover);
 
@@ -378,6 +383,8 @@ interface Glaze {
   base: string;
   /** The parts that name a piece (the rook's sills, the bishop's cut, the king's cross, the knight's mane). */
   accent: string;
+  /** How much lighter its accent is seen from straight above. */
+  accentAbove: number;
   /** The floor of the rook's well. */
   well: string;
   /** Its stone's veins, seen only close up, and how much of their colour shows. */
@@ -412,6 +419,7 @@ const GLAZE: Record<PieceColor, Glaze> = {
     color: PALETTE.porcelain,
     base: PALETTE.porcelainBase,
     accent: PALETTE.porcelainAccent,
+    accentAbove: 1,
     well: PALETTE.porcelainWell,
     vein: PALETTE.porcelainVein,
     veins: 0.4,
@@ -431,6 +439,7 @@ const GLAZE: Record<PieceColor, Glaze> = {
     color: PALETTE.charcoal,
     base: PALETTE.charcoalBase,
     accent: PALETTE.charcoalAccent,
+    accentAbove: 2.2,
     well: PALETTE.charcoalWell,
     vein: PALETTE.charcoalVein,
     veins: 0.35,
@@ -511,6 +520,7 @@ export const bodyMaterial = (
       uColor: { value: new Color(g.color) },
       uBase: { value: new Color(g.base) },
       uAccent: { value: new Color(g.accent).multiplyScalar(mane ? 1.4 : 1) },
+      uAccentAbove: { value: mane ? 1.3 : g.accentAbove },
       uWell: { value: new Color(g.well) },
       uVein: { value: new Color(g.vein) },
       uMoon: { value: new Color(PALETTE.moonRim) },
