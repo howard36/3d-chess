@@ -761,7 +761,8 @@ no depth and are drawn before the labels, so they never hide or tint one.
 `scene/labelSweep.test.ts` checks every label at every pose the orbit reaches, from both
 seats, and that at the side post no letter stands on the tower on screen.
 
-Play is marked in light on the glass: a thin gold circle round each square the selected
+Play is marked in light on the glass: a thin circle in the level's colour (gold under the
+pointer) round each square the selected
 piece can reach (fuller under the pointer), red round a capture (four arcs turning slowly round the victim), a mint line from the last
 move's source to its destination (in a finished game's review, where the move shown is
 marked, a still amber line beside it, the better move, from a small circle to a circle
@@ -1549,7 +1550,7 @@ unicorn three, and the ways out of a square are counted as lines ("12 lines"). O
 its top, the lesson (the unicorn's badged as the new piece; the pawn's step named beside its
 name, with a dot for each step at the right, the current one a longer bar, a tap on one going
 to it), and Next. Each lesson stands the piece alone on Cc3, the middle of the board,
-picked up, every square it can reach ringed in gold, beside a little cube with its lines
+picked up, every square it can reach ringed, beside a little cube with its lines
 drawn from the middle (a rook's to the faces, a bishop's to the edges, a unicorn's to the
 corners) and how many moves it has from where it stands. A tapped ring plays the move (the
 glide, the last move's line): the piece is picked up again where it lands and the count follows
