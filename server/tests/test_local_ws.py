@@ -883,20 +883,30 @@ def test_automatic_rejoin_does_not_take_the_seat_from_another_tab(client, creato
                 assert closed.value.code == modal_app.SEAT_REPLACED_CLOSE_CODE
 
 
-def test_automatic_rejoin_replaces_its_own_stale_socket(client, creator_is_white):
-    """After a drop the server may still hold the tab's old, half-open socket;
-    the tab's automatic rejoin must not be refused because of it."""
-    with client.websocket_connect("/ws") as ws1:
-        gid, _ = create_game(ws1)
-        with client.websocket_connect("/ws") as stale:
-            assert rejoin_as(stale, gid, "white", "tab-a")["type"] == "game_state"
-            with client.websocket_connect("/ws") as fresh:
-                state = rejoin_as(fresh, gid, "white", "tab-a", takeover=False)
-                assert state["type"] == "game_state"
-                with pytest.raises(WebSocketDisconnect) as closed:
-                    while True:
-                        stale.receive_json()
-                assert closed.value.code == modal_app.SEAT_REPLACED_CLOSE_CODE
+@pytest.mark.parametrize("seated_by", ["create_game", "join_game", "rejoin_game"])
+def test_automatic_rejoin_replaces_its_own_stale_socket(client, creator_is_white, seated_by):
+    """After a drop the server may still hold the tab's old, half-open socket,
+    whichever message seated it; the tab's automatic rejoin must not be
+    refused because of it."""
+    with client.websocket_connect("/ws") as other, client.websocket_connect("/ws") as stale:
+        if seated_by == "create_game":
+            stale.send_json({"type": "create_game", "clientId": "tab-a"})
+            created = stale.receive_json()
+            gid, color = created["gameId"], created["color"]
+        else:
+            gid, color = create_game(other)
+            if seated_by == "join_game":
+                stale.send_json({"type": "join_game", "gameId": gid, "clientId": "tab-a"})
+                color = stale.receive_json()["color"]
+            else:
+                assert rejoin_as(stale, gid, color, "tab-a")["type"] == "game_state"
+        with client.websocket_connect("/ws") as fresh:
+            state = rejoin_as(fresh, gid, color, "tab-a", takeover=False)
+            assert state["type"] == "game_state"
+            with pytest.raises(WebSocketDisconnect) as closed:
+                while True:
+                    stale.receive_json()
+            assert closed.value.code == modal_app.SEAT_REPLACED_CLOSE_CODE
 
 
 def test_repeated_join_before_the_game_starts_waits_for_the_opponent(client, creator_is_white):
