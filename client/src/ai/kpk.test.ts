@@ -138,6 +138,34 @@ it('calls the reported position a draw, and a win with the defending king elsewh
   expect(kpkWins(sq('De4'), WHITE_SIDE, sq('Cd4'), sq('Ee3'), true)).toBe(true);
 });
 
+it('scores a race to promote by whose move it is and whose pawn it is', () => {
+  // One move deep the search sees no pawn promote: only a win it knows scores far above a pawn up
+  const score = (pieces: [string, number][], side: number) =>
+    new Searcher(setup(pieces, side)).search({
+      maxDepth: 1,
+      timeMs: 1e9,
+      margin: 0,
+      endgames: true,
+    }).score;
+  // White's pawn is three moves from Ec5. A king four moves away catches it only by moving first
+  const race = (king: string): [string, number][] => [
+    ['Aa1', KING],
+    ['Dc3', PAWN],
+    [king, KING | BLACK],
+  ];
+  expect(score(race('Aa3'), WHITE_SIDE)).toBeGreaterThan(500);
+  expect(score(race('Aa3'), BLACK_SIDE)).toBe(0);
+  // Three moves away, it catches the pawn either way
+  expect(score(race('Ba3'), WHITE_SIDE)).toBe(0);
+  // Black's pawn is two moves from Ac1, White's king four: lost, even moving first
+  const lost: [string, number][] = [
+    ['Ea3', KING],
+    ['Bc2', PAWN | BLACK],
+    ['Ee5', KING | BLACK],
+  ];
+  expect(score(lost, WHITE_SIDE)).toBeLessThan(-500);
+});
+
 it('finds the lone pawn only in king and pawn against king', () => {
   expect(Position.start().lonePawn()).toBe(-1);
   expect(
