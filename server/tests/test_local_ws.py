@@ -525,6 +525,27 @@ def test_a_take_back_asked_for_and_granted(client, store):
         assert both_receive(white_ws, black_ws)["type"] == "move_made"
 
 
+def test_a_move_that_crosses_the_granting_of_a_take_back_is_not_played(client, store):
+    with client.websocket_connect("/ws") as ws1, client.websocket_connect("/ws") as ws2:
+        gid, white_ws, black_ws = start_game(ws1, ws2)
+        white_ws.send_json({"type": "move", "from": "Aa2", "to": "Aa3"})
+        both_receive(white_ws, black_ws)
+        black_ws.send_json({"type": "move", "from": "Ea4", "to": "Ea3"})
+        both_receive(white_ws, black_ws)
+        white_ws.send_json({"type": "request_takeback"})
+        both_receive(white_ws, black_ws)
+        black_ws.send_json({"type": "accept_takeback"})
+        assert black_ws.receive_json()["moves"] == []
+        # White plays on, the game_state still unread
+        white_ws.send_json({"type": "move", "from": "Aa3", "to": "Aa4", "ply": 2})
+        assert white_ws.receive_json()["moves"] == []
+        assert white_ws.receive_json()["code"] == "invalid_move"
+        assert store[gid]["moves"] == []
+        # Black heard nothing of it, and White moves again
+        white_ws.send_json({"type": "move", "from": "Ab2", "to": "Ab3"})
+        assert both_receive(white_ws, black_ws)["type"] == "move_made"
+
+
 def test_a_take_back_declined_and_play_goes_on(client, store):
     with client.websocket_connect("/ws") as ws1, client.websocket_connect("/ws") as ws2:
         gid, white_ws, black_ws = start_game(ws1, ws2)

@@ -321,7 +321,13 @@ const GameScreen: React.FC<GameScreenProps> = ({
     // Marked in flight at once: boardDisabled only follows on the next
     // render, and a second call before it must not send the move again.
     moveInFlight.current = true;
-    gameSocket.send(moveToMessage(move));
+    // While the player's own request to take back a move stands, the opponent
+    // may grant it before this move arrives, and it would be recorded on the
+    // board taken back to: the ply lets the server refuse it. Only then, so
+    // every other move is one that a server without the field still takes
+    // (the page deploys some minutes before the server).
+    const ply = takebackRequest.standing === color ? history.moveRecords.length : undefined;
+    gameSocket.send({ ...moveToMessage(move), ply });
     setMoveSent({ sessionId, index: messages.length });
   };
 
