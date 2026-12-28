@@ -104,15 +104,20 @@ function App() {
       <Route path="/" element={<StartScreen />} />
       <Route path="/learn/:lesson?" element={<LearnRoute />} />
       {/* The lobby's stage stays up from choosing a side to the game's
-          first frame, across the move from /new to the game's page */}
+          first frame, across the move from /new to the game's page. The two
+          side choices are keyed apart: browser history can jump straight from
+          one to the other too, and a side picked in one is not the other's */}
       <Route element={<LobbyLayout />}>
-        <Route path="/new" element={<ChooseSide gameSocket={gameSocket} />} />
+        <Route path="/new" element={<ChooseSide key="friend" gameSocket={gameSocket} />} />
         <Route
           path="/game/:gameId"
           element={<GameRoute gameSocket={gameSocket} readyGameId={readyGameId} />}
         />
         {/* Against the computer: no server, the game kept in the browser */}
-        <Route path="/computer" element={<ChooseSide gameSocket={gameSocket} computer />} />
+        <Route
+          path="/computer"
+          element={<ChooseSide key="computer" gameSocket={gameSocket} computer />}
+        />
         <Route path="/computer/:gameId" element={<ComputerGameRoute />} />
       </Route>
       {/* Any other address, /game/ with no game among them */}

@@ -194,3 +194,26 @@ test('a new game goes from the start screen through the side choice to its invit
   await new Promise((r) => setTimeout(r, 20));
   expect(server.messages).toHaveLength(1);
 });
+
+test.each([
+  ['/computer', '/new', 'Choose difficulty'],
+  ['/new', '/computer', 'You play White'],
+])('jumping from %s, a side picked, to %s offers the sides afresh', async (from, to, picked) => {
+  render(
+    <MemoryRouter initialEntries={[from]}>
+      <App />
+      <Navigator />
+    </MemoryRouter>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'White' }));
+  expect(await screen.findByRole('heading', { name: picked })).toBeInTheDocument();
+  const stage = await screen.findByTestId('lobby-canvas');
+
+  act(() => go(to));
+  expect(screen.getByRole('heading', { name: 'Choose your side' })).toBeInTheDocument();
+  for (const name of ['White', 'Random', 'Black']) {
+    expect(screen.getByRole('button', { name })).toBeEnabled();
+  }
+  // On the same stage, which would play its entrance again if it were remounted
+  expect(screen.getByTestId('lobby-canvas')).toBe(stage);
+});
