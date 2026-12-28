@@ -10,17 +10,36 @@ test('the start page leads to the tutorial, which draws its board and walks the 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   // Shader programs linked: each step makes the board again, and its
-  // materials are retired, not disposed, so a step links none
+  // materials are retired, not disposed, so a step links none. And the view
+  // matrix last drawn with, which three.js hands every program: the only sight
+  // of the camera from here, as this canvas publishes no __r3fState.
   await page.addInitScript(() => {
-    const w = window as unknown as { __links: number };
+    const w = window as unknown as { __links: number; __view: number[] };
     w.__links = 0;
-    const link = WebGL2RenderingContext.prototype.linkProgram;
-    WebGL2RenderingContext.prototype.linkProgram = function (program: WebGLProgram) {
+    const gl = WebGL2RenderingContext.prototype;
+    const { linkProgram, getUniformLocation, uniformMatrix4fv } = gl;
+    gl.linkProgram = function (program: WebGLProgram) {
       w.__links++;
-      return link.call(this, program);
+      return linkProgram.call(this, program);
+    };
+    const views = new WeakSet<WebGLUniformLocation>();
+    gl.getUniformLocation = function (program: WebGLProgram, name: string) {
+      const location = getUniformLocation.call(this, program, name);
+      if (location && name === 'viewMatrix') views.add(location);
+      return location;
+    };
+    gl.uniformMatrix4fv = function (location, transpose, data, ...rest) {
+      if (location && views.has(location)) w.__view = Array.from(data);
+      return uniformMatrix4fv.call(this, location, transpose, data, ...rest);
     };
   });
   const links = () => page.evaluate(() => (window as unknown as { __links: number }).__links);
+  // The side of the tower the camera stands at, in degrees round its axis
+  const heading = () =>
+    page.evaluate(() => {
+      const view = (window as unknown as { __view: number[] }).__view;
+      return (Math.atan2(view[2], view[10]) * 180) / Math.PI;
+    });
   // The count once it has held still for a second (software rendering links slowly)
   const settledLinks = async () => {
     let last = -1;
@@ -61,13 +80,15 @@ test('the start page leads to the tutorial, which draws its board and walks the 
   await page.getByRole('button', { name: 'Next: Capture' }).click();
   await expect(page.getByTestId('learn-count')).toHaveAttribute('data-count', '7');
 
-  // A drag turns the view: the board takes it, the page does not move
+  // A drag turns the view
+  const before = await heading();
   const canvas = page.getByTestId('learn-canvas');
   const box = (await canvas.boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.5);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.45, { steps: 10 });
   await page.mouse.up();
+  await expect.poll(async () => Math.abs((await heading()) - before)).toBeGreaterThan(5);
 
   // Five steps later (each a board made again), no program linked anew
   expect(await settledLinks()).toBe(linked);
