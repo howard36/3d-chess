@@ -1083,7 +1083,11 @@ body {
 }
 .hud-counts {
   display: grid;
-  grid-template-columns: 24px repeat(3, 1fr);
+  /* The stone's column, then an even one for each count: three, or four
+     once either side has a brilliant move */
+  grid-template-columns: 24px;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   align-items: center;
   /* The row, the stone and each count (below) sized from the capitals'
      height rounded to the pixel (C): the row C + 12 px, the stone C + 2 px,

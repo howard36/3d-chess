@@ -12,6 +12,9 @@ import { openStandInGame } from './helpers/standIn';
 
 const MATE = ['Ad1-Ac3', 'Ec4-Cc2', 'Ac2-Ad1', 'Cc2-Bb1'];
 
+// Black's second move, a sacrifice on another level, is brilliant
+const BRILLIANT = ['Ab1-Bb3', 'Ea4-Db3', 'Be2-Ce2', 'Db3-Ca4'];
+
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 /** Whether the board draws the better move (a mark in its decoration). */
@@ -105,4 +108,44 @@ test('a finished game is reviewed on asking: its blunders marked, the better mov
   await page.keyboard.press('End');
   await expect(history).not.toHaveAttribute('data-review');
   expect(await shown.evaluate((el) => getComputedStyle(el).color)).toBe(earlier);
+});
+
+test('a brilliant move adds its count to each side’s row beside the tower', async ({ page }) => {
+  await openStandInGame(page, 'white', 'BRILLIANT', BRILLIANT, {
+    result: 'resignation',
+    winner: 'white',
+  });
+  await waitForIntro(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Review' }).click();
+  const history = page.getByTestId('move-history');
+  await expect(history).toHaveAttribute('data-analysis', 'done', { timeout: 30_000 });
+  await expect(page.locator('[data-ply="4"]')).toHaveAttribute('data-grade', 'brilliant');
+  // A window with the record beside the tower, and a phone on its side, the
+  // narrowest record of all
+  for (const [width, height] of [
+    [1280, 720],
+    [568, 320],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const rows = await page.evaluate(() =>
+      [...document.querySelectorAll('.hud-counts')].map((row) => {
+        const mid = (el: Element) => {
+          const r = el.getBoundingClientRect();
+          return (r.top + r.bottom) / 2;
+        };
+        return {
+          grades: [...row.querySelectorAll<HTMLElement>('.hud-count')].map((c) => c.dataset.grade),
+          // Each count's middle from its stone's (review.spec.ts, on a phone upright)
+          off: [...row.querySelectorAll('.hud-count')].map((c) =>
+            Math.abs(mid(c) - mid(row.querySelector('.hud-stone')!)),
+          ),
+        };
+      }),
+    );
+    expect(rows).toHaveLength(2);
+    for (const { grades, off } of rows) {
+      expect(grades).toEqual(['brilliant', 'inaccuracy', 'mistake', 'blunder']);
+      expect(Math.max(...off)).toBeLessThanOrEqual(0.5);
+    }
+  }
 });
