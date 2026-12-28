@@ -359,6 +359,24 @@ describe('deriveHistory: the work a landing move costs', () => {
     applied.mockRestore();
     legal.mockRestore();
   });
+
+  it('applies only the moves a reconnect brings that it did not have', () => {
+    const moves: MoveRecord[] = [
+      { by: 'white', from: 'Ba1', to: 'Ca1' },
+      { by: 'black', from: 'Dd5', to: 'Cd5' },
+    ];
+    const prev = deriveHistory([snapshot(moves)]);
+    const landed: MoveRecord = { by: 'white', from: 'Ca1', to: 'Da1' };
+    const rejoined = snapshot([...moves, landed].map((r) => ({ ...r })));
+    const applied = vi.spyOn(Board.prototype, 'applyMove');
+    const next = deriveHistory([snapshot(moves), rejoined], prev);
+    const replayed = applied.mock.calls.length;
+    applied.mockRestore();
+    expect(replayed).toBe(1);
+    expect(next.snapshot).toBe(rejoined);
+    expect(next.appliedMoveCount).toBe(3);
+    expect(next.board.getPiece(fromZXY('Da1'))).toEqual({ type: PieceType.Pawn, color: 'white' });
+  });
 });
 
 describe('deriveHistory: the notation', () => {
