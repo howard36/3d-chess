@@ -31,7 +31,7 @@ const FOCUS_MS = 150;
 /**
  * How labels keep legible as the camera zooms: 0 keeps their world size
  * (they shrink with distance like everything else), 1 keeps their size on
- * screen. In between grows them part of the way, from the opening view's
+ * screen. In between grows them part of the way, from the fitted view's
  * distance.
  */
 const DISTANCE_SCALING = 0.5;
@@ -200,7 +200,6 @@ export const SmartLabels = ({
   );
   const slots = useRef(new Map<string, Slot>());
   const state = useRef<AnchorState | null>(null);
-  const reference = useRef<number | null>(null);
   // Eased emphasis per level letter, and how much any level is focused
   const emphasis = useRef<number[]>([0, 0, 0, 0, 0]);
   const anyFocus = useRef(0);
@@ -222,9 +221,10 @@ export const SmartLabels = ({
     state.current = next;
     if (group.current) group.current.userData.anchors = next;
     const distance = camera.position.distanceTo(target);
-    // The view as fitted, even while the entrance's camera is still far out
-    reference.current ??= (camera.userData.fitDistance as number | undefined) ?? distance;
-    const grow = Math.min(Math.max((distance / reference.current) ** DISTANCE_SCALING, 0.6), 2);
+    // The view as fitted (FitCameraToBoard), even while the entrance's camera
+    // is still far out; read every frame, as a resized window is fitted anew
+    const fitted = (camera.userData.fitDistance as number | undefined) ?? distance;
+    const grow = Math.min(Math.max((distance / fitted) ** DISTANCE_SCALING, 0.6), 2);
     const step = Math.min(delta, 1 / 20) / (FADE_MS / 1000);
     let moving = false;
     const focusStep = Math.min(delta, 1 / 20) / (FOCUS_MS / 1000);
