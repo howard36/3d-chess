@@ -1076,3 +1076,41 @@ def test_client_gone_before_game_joined_is_a_normal_disconnect(
     assert app_logs(caplog, logging.ERROR) == []
     # The seat stays claimed, so the joiner can rejoin
     assert store[gid]["seats"] == ["white", "black"]
+
+
+def test_a_player_plays_on_while_the_opponents_socket_is_dead(
+    client, store, monkeypatch, creator_is_white
+):
+    """An opponent who has just left stays in the live map until their own
+    handler hears of it; what the other player does meanwhile must not fail."""
+
+    # What Starlette's send raises once the client has gone; the TestClient's never fails
+    async def fail(message):
+        raise WebSocketDisconnect(1006)
+
+    with client.websocket_connect("/ws") as ws1, client.websocket_connect("/ws") as ws2:
+        gid, white_ws, black_ws = start_game(ws1, ws2)
+        white_ws.send_json({"type": "move", "from": "Aa2", "to": "Aa3"})
+        both_receive(white_ws, black_ws)
+        white_ws.send_json({"type": "request_takeback"})
+        both_receive(white_ws, black_ws)
+        monkeypatch.setattr(modal_app.connections[gid]["white"], "send", fail)
+
+        with client.websocket_connect("/ws") as back:
+            # Each request shows in the store only if the connection outlived
+            # the one before it. Read the store first: nothing closes a
+            # connection that ended this way, so receiving would wait for ever.
+            back.send_json({"type": "rejoin_game", "gameId": gid, "color": "black"})
+            back.send_json({"type": "accept_takeback"})
+            assert wait_until(lambda: store[gid]["moves"] == []), "ended by the rejoin"
+            back.send_json({"type": "resign"})
+            assert wait_until(lambda: "ending" in store[gid]), "ended by the take-back"
+            back.send_json({"type": "offer_rematch"})
+            assert wait_until(lambda: "rematch" in store[gid]), "ended by the resignation"
+            assert [back.receive_json()["type"] for _ in range(5)] == [
+                "game_state",
+                "presence",
+                "game_state",
+                "game_ended",
+                "rematch_offered",
+            ]
