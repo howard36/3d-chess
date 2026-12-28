@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { deriveHistory } from './history';
 import type { Turn } from './history';
-import { PieceType } from '../engine';
+import { Board, PieceType } from '../engine';
 import { fromZXY } from '../engine/coords';
 import type { MoveRecord, WebSocketMessage } from '../types/messages';
 
@@ -130,6 +130,45 @@ describe('deriveHistory: identity', () => {
     expect(next).not.toBe(first);
     expect(next.moveRecords).toMatchObject([{ by: 'white', from: 'Ba1', to: 'Ca1' }]);
     expect(next.board.getPiece(fromZXY('Ca1'))).toEqual({ type: PieceType.Pawn, color: 'white' });
+  });
+
+  it('keeps its board and its end when a reconnect brings the same moves again', () => {
+    // The knights out and back twice: the start stands for the third time
+    const shuffle = ['Ab1-Cc1', 'Ed5-Cc5', 'Cc1-Ab1', 'Cc5-Ed5'];
+    // Each snapshot parsed anew, as off the socket: no record is the same object
+    const rejoined = () =>
+      snapshot(
+        [...shuffle, ...shuffle].map((m, i) => {
+          const [from, to] = m.split('-');
+          return { by: i % 2 ? 'black' : 'white', from, to };
+        }),
+      );
+    const log = [rejoined()];
+    const first = deriveHistory(log);
+    expect(first.gameOver).toEqual({ result: 'repetition' });
+    const applied = vi.spyOn(Board.prototype, 'applyMove');
+    log.push(rejoined());
+    const next = deriveHistory(log, first);
+    const replayed = applied.mock.calls.length;
+    applied.mockRestore();
+    expect(replayed).toBe(0);
+    expect(next.snapshot).toBe(log[1]);
+    expect(next.board).toBe(first.board);
+    expect(next.gameOver).toBe(first.gameOver);
+    // ...and nothing more changes until the record does
+    expect(deriveHistory([...log, { type: 'presence', color: 'black', online: true }], next)).toBe(
+      next,
+    );
+  });
+
+  it('starts over when a snapshot brings other moves, or fewer', () => {
+    const first = deriveHistory([snapshot([{ by: 'white', from: 'Ba1', to: 'Ca1' }])]);
+    const other = snapshot([{ by: 'white', from: 'Bb1', to: 'Cb1' }]);
+    const next = deriveHistory([other], first);
+    expect(next.board.getPiece(fromZXY('Ca1'))).toBeNull();
+    expect(next.board.getPiece(fromZXY('Cb1'))).toEqual({ type: PieceType.Pawn, color: 'white' });
+    // A move taken back: the record is shorter
+    expect(deriveHistory([other, snapshot([])], next).appliedMoveCount).toBe(0);
   });
 
   it('carries on from the previous history as moves land, as a full replay would', () => {
