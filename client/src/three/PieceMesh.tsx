@@ -138,9 +138,9 @@ const proxyGeometry = (body: NonNullable<ReturnType<typeof measureBody>>) => {
 
 // --- The piece --------------------------------------------------------------------
 
-// Memoized: a piece is up to 13 meshes, and the board re-renders on every
-// selection change and incoming message. Board passes referentially stable
-// position arrays and handlers so the shallow comparison actually skips.
+// Memoized: the board re-renders on every selection change and incoming
+// message. Board passes referentially stable position arrays and handlers so
+// the shallow comparison actually skips.
 export const PieceMesh: React.FC<PieceMeshProps> = React.memo(function PieceMesh({
   type,
   color,

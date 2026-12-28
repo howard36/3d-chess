@@ -332,9 +332,9 @@ const ASSESS_MS = 400;
 
 /**
  * What the search makes of the position after `records`, in centipawns for
- * the side to move: a plain look at it, as Hard would see it in a moment,
- * without any level's misjudgements or blind spots (the computer weighing up
- * a draw offered to it).
+ * the side to move: a plain look at it, as the engine (ENGINE, levels.ts)
+ * sees it in a moment, without any level's misjudgements or blind spots (the
+ * computer weighing up a draw offered to it).
  */
 export function assessPosition(
   records: readonly WireMove[],

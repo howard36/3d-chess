@@ -153,8 +153,8 @@ export const promotes = (cell: number, side: number) =>
 // piece-square tables and how near each cell is to a king. The board keeps
 // these sums as each move is played (Position.terms), so a position is
 // judged without visiting its pieces. Here, beside the board, so its hot
-// loops read them as its own. Two sets of numbers (numbers.ts): the levels'
-// and the expert's; a position is judged by the set it was made with.
+// loops read them as its own. There is a set of numbers for each player's
+// knowledge (numbers.ts); a position is judged by the set it was made with.
 
 /** Each piece's weight in the game's phase: the opening's 24 down to the endgame's 0. */
 const PHASE = [0, 0, 1, 1, 1, 1, 4, 0];
@@ -197,7 +197,7 @@ export interface Weights {
   /**
    * Whether the board keeps the expert's terms too: each side's pieces and
    * queens (the king's danger), its pawns beside its king, and the enemy
-   * pieces its pawns attack. The levels' numbers leave them at nothing.
+   * pieces its pawns attack. The other sets leave them at nothing.
    */
   readonly extended: boolean;
 }
@@ -356,7 +356,7 @@ export const TERMS = 19;
 const HISTORY_PLIES = 256;
 
 export class Position {
-  /** The numbers this position is judged by: the levels' (the default) or the expert's. */
+  /** The numbers this position is judged by: the hand-set ones unless it is given others. */
   readonly w: Weights;
   /** The piece code on each cell (0 for empty). */
   readonly board = new Uint8Array(CELLS);
