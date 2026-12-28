@@ -1844,18 +1844,30 @@ describe("Board: a finger's taps", () => {
     expect(onMove).toHaveBeenCalledTimes(1);
   });
 
-  it('lets the empty squares act once, after the click has passed everything behind them', async () => {
+  it('lets the empty squares act only on a click nothing behind them took', async () => {
     const board = await tapBoard();
     await press(findPiece(board.renderer, PieceType.Pawn, 'white', LEVEL_B_PAWN));
     const grid = gridOf(board.renderer);
-    const mouse = {
+    const knight = findPiece(board.renderer, PieceType.Knight, 'white', { x: 1, y: 0, z: 0 });
+    const mouse = () => ({
       stopPropagation: () => {},
       delta: 0,
       nativeEvent: { type: 'click', button: 0 },
-    };
+    });
+    // Through two empty squares to another of the player's pieces: the player
+    // holds that one now, where the squares would have left them holding nothing
+    const through = mouse();
     await act(async () => {
-      grid.props.onClick(mouse);
-      grid.props.onClick(mouse);
+      grid.props.onClick(through);
+      grid.props.onClick(through);
+      knight.props.onClick(through);
+    });
+    expect(destinationsOf(board.renderer)).toEqual(['Aa3', 'Ac3', 'Bb3', 'Ca1', 'Cb2', 'Cc1']);
+    // Through them to nothing: the held piece goes down
+    const past = mouse();
+    await act(async () => {
+      grid.props.onClick(past);
+      grid.props.onClick(past);
     });
     expect(highlightedCells(board.renderer)).toHaveLength(0);
   });
