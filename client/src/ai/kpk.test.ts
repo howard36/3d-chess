@@ -1,3 +1,4 @@
+import { analysePosition, assessPosition, chooseMove, recheckPosition } from './choose';
 import { kpkWins } from './kpk';
 import {
   BLACK,
@@ -213,17 +214,19 @@ it('finds the lone pawn only in king and pawn against king', () => {
   ).toBe(-1);
 });
 
+/** A drawn ending, White to move. */
+const drawn = () =>
+  setup(
+    [
+      ['Cd4', KING],
+      ['De4', PAWN],
+      ['Ee4', KING | BLACK],
+    ],
+    WHITE_SIDE,
+  );
+
 it('scores a drawn ending a draw with `endgames`, and a won one as a win', () => {
   const limits = { maxDepth: 40, timeMs: 1e9, maxNodes: 60_000, margin: 0, quiescence: 64 };
-  const drawn = () =>
-    setup(
-      [
-        ['Cd4', KING],
-        ['De4', PAWN],
-        ['Ee4', KING | BLACK],
-      ],
-      WHITE_SIDE,
-    );
   // Without it, the search sees a pawn up however deep it looks
   expect(new Searcher(drawn()).search(limits).score).toBeGreaterThan(200);
   expect(new Searcher(drawn()).search({ ...limits, endgames: true }).score).toBe(0);
@@ -246,6 +249,19 @@ it('scores a drawn ending a draw with `endgames`, and a won one as a win', () =>
     WHITE_SIDE,
   );
   expect(new Searcher(won).search({ ...limits, endgames: true }).score).toBeGreaterThan(700);
+});
+
+it('is known to the review, to Hard and to the computer weighing up a draw offer', () => {
+  // Each makes its position from the game's moves: a game that has come to the drawn ending
+  const game = vi.spyOn(Position, 'fromRecords').mockImplementation(drawn);
+  const scores = {
+    review: analysePosition([]).score,
+    recheck: recheckPosition([], 9).score,
+    hard: chooseMove([], 'hard', 1)!.score,
+    drawOffer: assessPosition([]),
+  };
+  game.mockRestore();
+  expect(scores).toEqual({ review: 0, recheck: 0, hard: 0, drawOffer: 0 });
 });
 
 function nameOf(c: number): string {
