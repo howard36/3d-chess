@@ -184,14 +184,24 @@ const GameScreen: React.FC<GameScreenProps> = ({
   const rematch = selectRematch(messages);
 
   // The mate plays out (the king topples) before the result covers the
-  // board, while the pulse runs on behind it — when the mate was just played
-  // (or the game resigned or agreed drawn), not when a finished game is reopened.
-  const lastWord = [...messages]
-    .reverse()
-    .find(
-      (m) => m.type === 'move_made' || m.type === 'game_ended' || m.type === 'game_state',
-    )?.type;
-  const endedLive = lastWord === 'move_made' || lastWord === 'game_ended';
+  // board, while the pulse runs on behind it — when the page had the game
+  // under way as its end came (a move, a resignation, an agreed draw, or a
+  // reconnect's snapshot holding one), not when a finished game is reopened.
+  // Judged once, as each end comes, from what the page showed before it.
+  const seenRef = React.useRef<{ started: boolean; gameOver: GameOver | null; live: boolean }>({
+    started: false,
+    gameOver: null,
+    live: false,
+  });
+  const seen = seenRef.current;
+  if (seen.started !== seat.started || seen.gameOver !== gameOver) {
+    seenRef.current = {
+      started: seat.started,
+      gameOver,
+      live: seen.started && !seen.gameOver,
+    };
+  }
+  const endedLive = seenRef.current.live;
   const showEndModal = useEndCard(gameOver, endedLive);
 
   const awaitingMove =
