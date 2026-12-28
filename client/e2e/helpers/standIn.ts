@@ -1,4 +1,5 @@
 import type { Page, WebSocketRoute } from '@playwright/test';
+import type { Ending } from '../../src/types/messages';
 
 /** The wire records of `moves` (`'Ab2-De5'`), White first. */
 const records = (moves: string[]) =>
@@ -10,16 +11,18 @@ const records = (moves: string[]) =>
 /**
  * Opens game `gameId` on `page`, seated as `seat`, against a stand-in for the
  * server: the page's socket is routed here, and on joining it is sent a
- * snapshot of the game at `moves` and its opponent online. The returned
- * handles change what the next snapshot holds (`setMoves`, taken by a
- * reload) and whether the opponent is online (`presence`, pushed at once).
- * Resolves once the page has been navigated to the game.
+ * snapshot of the game at `moves` (with an `ending`, resigned or agreed drawn
+ * there) and its opponent online. The returned handles change what the next
+ * snapshot holds (`setMoves`, taken by a reload) and whether the opponent is
+ * online (`presence`, pushed at once). Resolves once the page has been
+ * navigated to the game.
  */
 export async function openStandInGame(
   page: Page,
   seat: 'white' | 'black',
   gameId: string,
   moves: string[] = [],
+  ending?: Ending,
 ) {
   const opponent = seat === 'white' ? 'black' : 'white';
   let socket: WebSocketRoute | null = null;
@@ -29,7 +32,13 @@ export async function openStandInGame(
     ws.onMessage((raw) => {
       if (JSON.parse(String(raw)).type !== 'rejoin_game') return;
       ws.send(
-        JSON.stringify({ type: 'game_state', color: seat, started: true, moves: records(record) }),
+        JSON.stringify({
+          type: 'game_state',
+          color: seat,
+          started: true,
+          moves: records(record),
+          ending,
+        }),
       );
       ws.send(JSON.stringify({ type: 'presence', color: opponent, online: true }));
     });
