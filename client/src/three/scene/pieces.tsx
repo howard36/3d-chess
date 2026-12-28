@@ -689,8 +689,8 @@ const footingFragment = /* glsl */ `
     float w = max(fwidth(side), 1e-4);
     float shape = 1.0 - smoothstep(0.5, 0.5 + w, side);`
         : `
-    // A square with round, soft corners, out to its edge
-    float shape = 1.0 - smoothstep(0.2, 1.0, length(max(abs(vAt) - 0.18, 0.0)) / 0.32);`
+    // A square with round, soft corners, inside the circle its edges touch
+    float shape = 1.0 - smoothstep(0.15, 1.0, length(max(abs(vAt) - 0.14, 0.0)) / 0.3);`
     }
     float window = vCovered * vStands * uShow * uOpen * shape;
     vec4 c = vec4(mix(uDark, uLight, vLight), 1.0) * window * ${WINDOW.toFixed(2)};
@@ -703,10 +703,14 @@ const footingFragment = /* glsl */ `
     #include <colorspace_fragment>
   }`;
 
-/** Wide enough for the whole square however the piece is turned (piece units). */
-const footingPlane = new PlaneGeometry(1.42 / PIECE_SCALE, 1.42 / PIECE_SCALE).rotateX(
-  -Math.PI / 2,
-);
+/**
+ * As wide as a square (piece units): the patch and the pool stay in the circle
+ * its edges touch, so they fit however the piece is turned, and no wider, as a
+ * frame that moves a piece redraws its rect (damage.ts). A whole square needs
+ * its corners' room.
+ */
+const FOOTING_SIZE = (BOARD_LOOK.wholeSquares ? 1.42 : 1) / PIECE_SCALE;
+const footingPlane = new PlaneGeometry(FOOTING_SIZE, FOOTING_SIZE).rotateX(-Math.PI / 2);
 
 const footingMaterial = () =>
   new ShaderMaterial({
