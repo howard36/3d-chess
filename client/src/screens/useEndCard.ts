@@ -10,6 +10,13 @@ const MATE_FALLBACK_MS = 12000;
  * has landed and a moment more.
  */
 const DRAW_WAIT_MS = 600;
+/**
+ * The most one frame adds to the wait, as to the king's fall (pieceMotion's
+ * Topple). A tab out of sight draws no frames, so the scene stands still in
+ * it: the wait must not run out while the player is away, or the card comes
+ * before the end has played.
+ */
+const MAX_STEP_MS = 125;
 
 /**
  * Whether the result card is up. A game that ended while the page was open
@@ -17,7 +24,7 @@ const DRAW_WAIT_MS = 600;
  * has struck the floor (on its own clock, so a slow device never covers the
  * fall early) and then a hold on the final board (lib/mate.ts), with a generous fallback in case frames stop; at
  * a draw, a moment. A finished game reopened shows the card at once.
- * Timed on animation frames, the clock the scene runs on.
+ * Timed on animation frames, as the scene is: only time it could play counts.
  */
 export const useEndCard = (gameOver: GameOver | null, endedLive: boolean) => {
   // The game end whose wait is over (the replay keeps the same object while
@@ -26,18 +33,21 @@ export const useEndCard = (gameOver: GameOver | null, endedLive: boolean) => {
   React.useEffect(() => {
     if (!gameOver || !endedLive) return;
     const mate = gameOver.result === 'checkmate';
-    const start = performance.now();
+    let last = performance.now();
+    let played = 0;
     let fellAt: number | null = null;
     const unsubscribe = mate
       ? onToppled(() => {
-          fellAt ??= performance.now();
+          fellAt ??= played;
         })
       : () => {};
     let frame = requestAnimationFrame(function tick() {
       const now = performance.now();
+      played += Math.min(now - last, MAX_STEP_MS);
+      last = now;
       const waited = mate
-        ? (fellAt !== null && now - fellAt >= MATE_HOLD_MS) || now - start >= MATE_FALLBACK_MS
-        : now - start >= DRAW_WAIT_MS;
+        ? (fellAt !== null && played - fellAt >= MATE_HOLD_MS) || played >= MATE_FALLBACK_MS
+        : played >= DRAW_WAIT_MS;
       if (waited) setEndShown(gameOver);
       else frame = requestAnimationFrame(tick);
     });
