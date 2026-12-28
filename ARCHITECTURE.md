@@ -116,7 +116,8 @@ Key decisions:
   both clients in lockstep and makes rejoin trivial. The replay hands back the same
   result object while the move record is unchanged, so a presence or error message
   neither replays the game nor resets the 3D board (which would drop the player's
-  selection).
+  selection). A reconnect's snapshot of the same moves keeps the same board and game end
+  too, so a result card put away stays away.
 - **Server = relay + durable move log.** Per game the server stores `{seats, moves}` (plus
   `claimants`, which client id claimed each seat, and once there are any, `ending`, a
   resignation or an agreed draw, `drawOffer`, the latest draw offer, `takebackRequest`,
