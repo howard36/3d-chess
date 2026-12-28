@@ -234,6 +234,14 @@ it('plays Hard on a budget of positions the same on any machine, and the expert 
   expect(choice.nodes).toBeLessThanOrEqual(20_000 + 1024);
 }, 30_000);
 
+it('follows captures only as far as the level does', () => {
+  // The same one-ply look at the same position: the further, the more positions
+  const nodes = (quiescence: number) =>
+    chooseMove(demo.slice(0, 8), 'easy', 1, { game: 1, level: { quiescence } })!.nodes;
+  expect(nodes(0)).toBeLessThan(nodes(1));
+  expect(nodes(1)).toBeLessThan(nodes(LEVELS.easy.quiescence));
+});
+
 it('calls a long move across levels, or a knight changing level, hard to see', () => {
   const move = (from: number, to: number, piece: number) => from | (to << 7) | (piece << 21);
   // A knight's jump on its own level, and to the next

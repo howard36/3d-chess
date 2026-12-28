@@ -139,13 +139,41 @@ it('does not see a hidden move, so walks into it', () => {
   );
   const pawnMove = (r: { scores: { move: number; score: number }[] }) =>
     r.scores.find((s) => Position.record(s.move).from === 'De5')!.score;
-  const all = { maxDepth: 2, timeMs: 1e9, margin: INF };
-  const seeing = new Searcher(pos).search(all);
-  const blind = new Searcher(pos).search({
-    ...all,
-    hidden: (m) => (m & 127) === cellOf(2, 2, 1),
-  });
-  expect(pawnMove(blind) - pawnMove(seeing)).toBeGreaterThan(600);
+  // Two plies deep the knight's reply is searched as any move; one ply deep
+  // (all Easy looks) it comes up in the search of captures
+  for (const maxDepth of [2, 1]) {
+    const all = { maxDepth, timeMs: 1e9, margin: INF };
+    const seeing = new Searcher(pos).search(all);
+    const blind = new Searcher(pos).search({
+      ...all,
+      hidden: (m) => (m & 127) === cellOf(2, 2, 1),
+    });
+    expect(pawnMove(blind) - pawnMove(seeing), `${maxDepth} deep`).toBeGreaterThan(600);
+  }
+});
+
+it('follows an exchange for as many captures as its level looks, and no further', () => {
+  // White's rook takes the pawn on Cc3, the pawn on Cb4 takes it back, and the
+  // rook behind takes that (the pawn on Aa2 only keeps a lone rook from being a draw)
+  const pos = setUp([
+    [0, 0, 0, KING],
+    [0, 1, 0, PAWN],
+    [2, 0, 2, ROOK],
+    [2, 1, 2, ROOK],
+    [2, 2, 2, PAWN | BLACK],
+    [1, 3, 2, PAWN | BLACK],
+    [4, 4, 4, KING | BLACK],
+  ]);
+  /** What taking the pawn looks worth, following this many captures after it. */
+  const taking = (quiescence: number) =>
+    new Searcher(pos)
+      .search({ maxDepth: 1, timeMs: 1e9, margin: INF, quiescence })
+      .scores.find((s) => Position.record(s.move).to === 'Cc3')!.score;
+  // A pawn won; then the rook lost for it; then the second pawn won back
+  expect(taking(0) - taking(1)).toBeGreaterThan(300);
+  expect(taking(2) - taking(1)).toBeGreaterThan(50);
+  // ...where the exchange ends, however far it looks
+  expect(taking(64)).toBe(taking(2));
 });
 
 it('on a budget of positions, stops where the clock would at that speed, on any machine', () => {
