@@ -77,6 +77,9 @@ const EndGameModal: React.FC<EndGameModalProps> = ({
         tabIndex={-1}
         aria-labelledby="end-game-title"
         aria-describedby="end-game-how"
+        // The rematch's live region stands outside the card (GameView), and some
+        // browsers (Chrome on a Mac) show a screen reader only an open modal
+        aria-owns="rematch-announcer"
         data-testid="end-game"
         data-result={result}
         data-winner={winner}
