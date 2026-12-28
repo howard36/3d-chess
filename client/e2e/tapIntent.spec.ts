@@ -54,8 +54,8 @@ async function phoneGame(browser: Browser, gameId: string, moves: string[], safa
         ws.send(JSON.stringify({ type: 'presence', color: 'black', online: true }));
       } else if (message.type === 'move') {
         sent.push(`${message.from}-${message.to}`);
-        const { from, to } = message;
-        ws.send(JSON.stringify({ type: 'move_made', by: 'white', from, to }));
+        const { from, to, promotion } = message;
+        ws.send(JSON.stringify({ type: 'move_made', by: 'white', from, to, promotion }));
       }
     });
   });
@@ -201,6 +201,21 @@ test('a tap on a mark beside another plays it at once', async ({ browser }) => {
   expect(meant).toBe(pair[0]);
   await tap(cdp, at);
   await expect.poll(() => sent).toEqual([`Cc4-${pair[0]}`]);
+  await context.close();
+});
+
+test('a finger promotes a pawn: the tap that asks for the piece leaves the dialog up', async ({
+  browser,
+}) => {
+  // White's pawn one capture from a promotion (promotion.spec.ts)
+  const approach = ['Ba2-Ca2', 'De5-Ce5', 'Ca2-Ca3', 'Ce5-Be5', 'Ca3-Da4', 'Be5-Ae5'];
+  const { context, page, cdp } = await phoneGame(browser, 'TAPPROMOTE', approach);
+  const { marks } = await pickUp(page, cdp, 'Da4');
+  await tap(cdp, marks.Ea5);
+  // The browser's click for that tap has landed on the dialog by the next one
+  const dialog = page.getByRole('dialog', { name: 'Promote to' });
+  await dialog.getByRole('button', { name: 'Unicorn' }).tap({ timeout: 15_000 });
+  await expect(page.getByTestId('move-announcer')).toHaveAttribute('data-last-move', 'Da4-Ea5=U');
   await context.close();
 });
 
