@@ -53,6 +53,10 @@ const MoveCard: React.FC<MoveCardProps> = ({
   // the card itself, until its field is reached again
   const [dismissed, setDismissed] = React.useState(false);
   const cardRef = React.useRef<HTMLElement | null>(null);
+  // The answer to a typed move belongs to the position it was given in, so it
+  // goes when that changes (their move lands, the board is back at the latest
+  // move). The text stays: Enter may play it now.
+  React.useEffect(() => setProblem(null), [board, yourTurn, reviewing]);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!color || text.trim() === '') return;

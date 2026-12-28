@@ -750,6 +750,30 @@ test("GameScreen's move box only plays on the player's turn, and says so", async
   expect(screen.getByText('Wait for their move.')).toBeInTheDocument();
 });
 
+test("GameScreen's move box stops saying to wait once their move has landed", async () => {
+  setStoredRole('ABC123', 'black');
+  const send = vi.fn<GameSocket['send']>(() => true);
+  const log: WebSocketMessage[] = [{ type: 'game_start', color: 'black' }];
+  const { rerender } = renderGameScreen('ABC123', fakeSocket(log, send));
+  const box = screen.getByRole('textbox', { name: 'Type a move, like Bb1-Cb1' });
+  await userEvent.type(box, 'Dd5-Cd5{Enter}');
+  expect(screen.getByText('Wait for their move.')).toBeInTheDocument();
+
+  // The opponent's connection is not their move: the words still hold
+  log.push({ type: 'presence', color: 'white', online: false });
+  rerender(gameScreenAt(fakeSocket([...log], send)));
+  expect(screen.getByText('Wait for their move.')).toBeInTheDocument();
+
+  log.push({ type: 'move_made', by: 'white', from: 'Bb1', to: 'Cb1' });
+  rerender(gameScreenAt(fakeSocket([...log], send)));
+  expect(screen.queryByText('Wait for their move.')).not.toBeInTheDocument();
+  expect(box).toHaveAttribute('aria-invalid', 'false');
+  // What was typed is kept, and Enter now plays it
+  expect(box).toHaveValue('Dd5-Cd5');
+  await userEvent.type(box, '{Enter}');
+  expect(send).toHaveBeenCalledWith({ type: 'move', from: 'Dd5', to: 'Cd5', promotion: undefined });
+});
+
 test('GameScreen keeps the move card out of sight until Tab asks for it', async () => {
   renderGameScreen('ABC123', fakeSocket(started));
   const card = screen.getByTestId('move-card');
