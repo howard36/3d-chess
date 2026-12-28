@@ -451,6 +451,8 @@ test('GameScreen shows the replaced notice on the waiting screen too', () => {
   expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   // The invitation stays behind it, out of reach
   expect(screen.getByTestId('invite-card').closest('[inert]')).not.toBeNull();
+  // The dialog itself is within reach: its button is the way back into the game
+  expect(screen.getByRole('button', { name: 'Play here' }).closest('[inert]')).toBeNull();
 });
 
 test('GameScreen stores the role from game_joined, so a drop before game_start is recoverable', () => {

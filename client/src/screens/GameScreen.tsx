@@ -648,58 +648,61 @@ const GameScreen: React.FC<GameScreenProps> = ({
   };
 
   return (
-    <div className="lobby-page" inert={replaced}>
-      <header className="lobby-top">
-        <button className="button-link" onClick={() => navigate('/')}>
-          <Arrow to="left" />
-          <span className="caps">Home</span>
-        </button>
-      </header>
-      {/* The story's line: the side this page plays, or the invitation */}
-      {hosting && storedRole && (
-        // Continues the side choice's last heading, so it does not rise again
-        <div className="lobby-heading" data-still="">
-          <h1>You play {sideName(storedRole)}</h1>
-          <p className="lobby-heading-wait">
-            <span className="hud-dot" aria-hidden />
-            <span className="caps">Waiting for your friend…</span>
+    <>
+      <div className="lobby-page" inert={replaced}>
+        <header className="lobby-top">
+          <button className="button-link" onClick={() => navigate('/')}>
+            <Arrow to="left" />
+            <span className="caps">Home</span>
+          </button>
+        </header>
+        {/* The story's line: the side this page plays, or the invitation */}
+        {hosting && storedRole && (
+          // Continues the side choice's last heading, so it does not rise again
+          <div className="lobby-heading" data-still="">
+            <h1>You play {sideName(storedRole)}</h1>
+            <p className="lobby-heading-wait">
+              <span className="hud-dot" aria-hidden />
+              <span className="caps">Waiting for your friend…</span>
+            </p>
+          </div>
+        )}
+        {guest && (invitation.state === 'open' || invitation.state === 'joining') && (
+          <div className="lobby-heading">
+            <h1 id="invitation-title">
+              You're invited to play {/* The stone and its side's name kept together on one line */}
+              <span className="lobby-nowrap">
+                <Stone color={invitation.seat} />
+                {sideName(invitation.seat)}
+              </span>
+            </h1>
+          </div>
+        )}
+        {hosting && storedRole ? (
+          <InviteCard link={shareLink} seat={storedRole} />
+        ) : guest ? (
+          <InvitationCard
+            invitation={invitation}
+            connection={status}
+            onAccept={acceptInvitation}
+            newGamePath={newGamePath}
+          />
+        ) : (
+          // A stored seat, rejoining: a moment
+          <p className="lobby-foot" role="status">
+            Returning to your game…
           </p>
+        )}
+        <div className="lobby-status" role="status">
+          {reconnectingBanner}
         </div>
-      )}
-      {guest && (invitation.state === 'open' || invitation.state === 'joining') && (
-        <div className="lobby-heading">
-          <h1 id="invitation-title">
-            You're invited to play {/* The stone and its side's name kept together on one line */}
-            <span className="lobby-nowrap">
-              <Stone color={invitation.seat} />
-              {sideName(invitation.seat)}
-            </span>
-          </h1>
-        </div>
-      )}
-      {hosting && storedRole ? (
-        <InviteCard link={shareLink} seat={storedRole} />
-      ) : guest ? (
-        <InvitationCard
-          invitation={invitation}
-          connection={status}
-          onAccept={acceptInvitation}
-          newGamePath={newGamePath}
-        />
-      ) : (
-        // A stored seat, rejoining: a moment
-        <p className="lobby-foot" role="status">
-          Returning to your game…
-        </p>
-      )}
-      <div className="lobby-status" role="status">
-        {reconnectingBanner}
+        {shownError && !['invalid_game', 'game_full'].includes(shownError.error.code) && (
+          <div className="lobby-errors">{errorBanner}</div>
+        )}
       </div>
-      {shownError && !['invalid_game', 'game_full'].includes(shownError.error.code) && (
-        <div className="lobby-errors">{errorBanner}</div>
-      )}
+      {/* Beside the page, not in it: inert would take "Play here" out of reach too */}
       {replacedNotice}
-    </div>
+    </>
   );
 };
 
