@@ -196,16 +196,17 @@ export function useTouchIntent(
     // The finger down now, while it may still be a tap: where it touched, and
     // the view as it was then (the view turns under a finger that rolls)
     let finger: { id: number; x: number; y: number; view: Camera } | null = null;
-    const fingers = new Set<number>();
     const down = (e: PointerEvent) => {
       pressedBy.current = e.pointerType;
       if (e.pointerType !== 'touch') return;
-      fingers.add(e.pointerId);
-      // A second finger (a pinch) is no tap
-      finger =
-        fingers.size === 1
-          ? { id: e.pointerId, x: e.clientX, y: e.clientY, view: camera.clone() }
-          : null;
+      finger = { id: e.pointerId, x: e.clientX, y: e.clientY, view: camera.clone() };
+    };
+    // A second finger (a pinch) is no tap. The browser's own list, sent right
+    // after a finger's pointerdown, says how many are down: a count kept here
+    // would stay one too high after an up the browser lost
+    // (useTouchSafeControls.ts), and no later tap would be heard
+    const touchStart = (e: TouchEvent) => {
+      if (e.targetTouches.length > 1) finger = null;
     };
     const move = (e: PointerEvent) => {
       // A finger that travels turns the view: no tap
@@ -214,7 +215,6 @@ export function useTouchIntent(
       }
     };
     const up = (e: PointerEvent) => {
-      fingers.delete(e.pointerId);
       const was = finger;
       if (!was || e.pointerId !== was.id) return;
       finger = null;
@@ -230,12 +230,14 @@ export function useTouchIntent(
     };
     const options = { capture: true, passive: true } as const;
     el.addEventListener('pointerdown', down, options);
+    el.addEventListener('touchstart', touchStart, options);
     el.addEventListener('pointermove', move, options);
     el.addEventListener('pointerup', up, options);
     el.addEventListener('pointercancel', up, options);
     el.addEventListener('contextmenu', menu, { capture: true });
     return () => {
       el.removeEventListener('pointerdown', down, options);
+      el.removeEventListener('touchstart', touchStart, options);
       el.removeEventListener('pointermove', move, options);
       el.removeEventListener('pointerup', up, options);
       el.removeEventListener('pointercancel', up, options);

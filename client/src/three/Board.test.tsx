@@ -1731,9 +1731,9 @@ describe("Board: a finger's taps", () => {
       const p = new Vector3(x, y, z).project(cam);
       return [((p.x + 1) / 2) * W, ((1 - p.y) / 2) * H] as const;
     };
-    const pointer = (type: string, x: number, y: number, pointerType: string) =>
+    const pointer = (type: string, x: number, y: number, pointerType: string, pointerId = 1) =>
       canvas.dispatchEvent(
-        Object.assign(new Event(type), { pointerId: 1, pointerType, clientX: x, clientY: y }),
+        Object.assign(new Event(type), { pointerId, pointerType, clientX: x, clientY: y }),
       );
     const click = (x: number, y: number, pointerType = 'touch', type = 'click') => ({
       type,
@@ -1757,6 +1757,19 @@ describe("Board: a finger's taps", () => {
           if (drift) pointer('pointermove', x + drift, y, 'touch');
           pointer('pointerup', x + drift, y, 'touch');
           grid.props.onPointerMissed(click(x + drift, y, clickType));
+        }),
+      /** Finger `id` touching at (x, y): its pointerdown, then the touchstart that says how many are down. */
+      touchDown: (id: number, x: number, y: number, fingersDown: number) =>
+        act(async () => {
+          pointer('pointerdown', x, y, 'touch', id);
+          canvas.dispatchEvent(
+            Object.assign(new Event('touchstart'), { targetTouches: { length: fingersDown } }),
+          );
+        }),
+      /** Finger `id` lifting at (x, y). */
+      touchUp: (id: number, x: number, y: number) =>
+        act(async () => {
+          pointer('pointerup', x, y, 'touch', id);
         }),
       /** A mouse's click at (x, y) whose ray hits an empty square: the grid's own click. */
       mouseOnEmptySquare: (x: number, y: number) =>
@@ -1880,6 +1893,25 @@ describe("Board: a finger's taps", () => {
     await board.finger(x, y, { drift: FINGER_SLOP_PX + 1 });
     expect(highlightedCells(board.renderer)).toHaveLength(0);
     await board.finger(x, y, { drift: FINGER_SLOP_PX - 1 });
+    expect(destinationsOf(board.renderer)).toEqual(['Ba3', 'Ca2']);
+  });
+
+  it('takes neither finger of a pinch for a tap', async () => {
+    const board = await tapBoard();
+    const [x, y] = beside(board.pixel);
+    await board.touchDown(1, x, y, 1);
+    await board.touchDown(2, x, y, 2);
+    await board.touchUp(2, x, y);
+    await board.touchUp(1, x, y);
+    expect(highlightedCells(board.renderer)).toHaveLength(0);
+  });
+
+  it('hears a tap after a finger whose lift the browser never reported', async () => {
+    const board = await tapBoard();
+    const [x, y] = beside(board.pixel);
+    await board.touchDown(1, x, y, 1);
+    await board.touchDown(2, x, y, 1);
+    await board.touchUp(2, x, y);
     expect(destinationsOf(board.renderer)).toEqual(['Ba3', 'Ca2']);
   });
 
