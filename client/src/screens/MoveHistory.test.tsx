@@ -147,7 +147,11 @@ describe('the move list', () => {
     formatted.mockClear();
     rerender(history({ moves: [...moves, ...record(2)] }));
     expect(formatted.mock.calls.length).toBeLessThanOrEqual(4);
-    // A record replaced (a reconnect's snapshot) lists anew
+    // A record replaced (a reconnect's snapshot) lists anew, though it is as
+    // long as the one before: only its moves tell the two apart
+    rerender(history({ moves: [...record(130), { by: 'white', from: 'Bb1', to: 'Cb1' }] }));
+    expect(rows()[65]).toBe('66. Bb1–Cb1');
+    // ...and so does a shorter one (a take-back)
     rerender(history({ moves: record(129).map((m) => ({ ...m, promotion: undefined })) }));
     expect(rows()).toHaveLength(65);
   });
