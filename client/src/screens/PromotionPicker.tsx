@@ -23,6 +23,12 @@ const PromotionPicker: React.FC<PromotionPickerProps> = ({ choices, color, onPic
   React.useEffect(() => {
     focusFromCode(firstButton.current);
   }, []);
+  // A finger's tap on the board acts as it lifts (three/useTouchIntent.ts), so
+  // the click the browser makes of the tap that opened this comes after it, and
+  // lands on whatever of the dialog is under the finger. Until a press has begun
+  // on the dialog, a pointer's click is that one, and does nothing here. (A click
+  // from the keyboard or a screen reader has no press, and detail 0.)
+  const pressed = React.useRef(false);
 
   return (
     <div
@@ -30,6 +36,16 @@ const PromotionPicker: React.FC<PromotionPickerProps> = ({ choices, color, onPic
       style={{ zIndex: 1001 }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') onCancel();
+      }}
+      onPointerDown={() => {
+        pressed.current = true;
+      }}
+      onMouseDown={(e) => {
+        // The opening tap's own would take the focus off the first piece
+        if (!pressed.current) e.preventDefault();
+      }}
+      onClickCapture={(e) => {
+        if (!pressed.current && e.detail > 0) e.stopPropagation();
       }}
       // Clicking the veil cancels, like Escape
       onClick={(e) => {
