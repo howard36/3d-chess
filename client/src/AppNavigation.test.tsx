@@ -110,6 +110,21 @@ test.each(['/games', '/game/', '/game/ABC123/moves', '/new/x'])(
   },
 );
 
+// As the browser gives the address of a link pasted with a space or a closing
+// quote mark after it
+test.each(['/game/ABC123%20', '/game/ABC123%E2%80%9D'])(
+  "a game's address with an encoded character in it (%s) says there is no such game",
+  async (path) => {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('heading', { name: 'No game here' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play a friend' })).toBeInTheDocument();
+  },
+);
+
 test('jumping from one game page to another keeps each game its own seat', async () => {
   // Game A: this page joined it live and got Black. Game B: this browser is White there.
   setStoredRole('GAMEB0', 'white');

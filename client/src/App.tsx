@@ -1,4 +1,4 @@
-import { Routes, Route, matchPath, useLocation, useParams } from 'react-router';
+import { Routes, Route, useLocation, useMatch, useParams } from 'react-router';
 import StartScreen from './screens/StartScreen';
 import { gameScreen } from './screens/gameScreenChunk';
 import LobbyLayout from './screens/lobby/LobbyLayout';
@@ -76,7 +76,9 @@ function App() {
   // No socket where the server is never used (it opens on the way to /new)
   const gameSocket = useGameSocket(!SERVERLESS_PATH.test(location.pathname));
   const { reset } = gameSocket;
-  const gameId = matchPath('/game/:gameId', location.pathname)?.params.gameId ?? null;
+  // Decoded as the route's own param is, for GameRoute to compare the two: an
+  // address may hold characters the browser encodes (a quote mark pasted with a link)
+  const gameId = useMatch('/game/:gameId')?.params.gameId ?? null;
   const previousGameId = React.useRef(gameId);
   // The game the socket session now belongs to (see GameRoute)
   const [readyGameId, setReadyGameId] = React.useState(gameId);
