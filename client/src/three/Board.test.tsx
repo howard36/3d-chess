@@ -1946,12 +1946,19 @@ describe("Board: a finger's taps", () => {
           pointer('pointerup', x, y, 'mouse');
           grid.props.onPointerMissed(click(x, y, 'mouse'));
         }),
-      /** A long press's context menu, which r3f reports as a miss. */
-      longPressMenu: (x: number, y: number) =>
+      /** A long press's context menu, which r3f reports as a miss, then the finger's `end`. */
+      longPressMenu: (x: number, y: number, end: 'pointercancel' | 'pointerup' = 'pointercancel') =>
         act(async () => {
           pointer('pointerdown', x, y, 'touch');
           grid.props.onPointerMissed(click(x, y, 'touch', 'contextmenu'));
-          pointer('pointercancel', x, y, 'touch');
+          pointer(end, x, y, 'touch');
+        }),
+      /** A right click whose ray hits nothing on the board: its context menu is a miss too. */
+      rightClickOnNothing: (x: number, y: number) =>
+        act(async () => {
+          pointer('pointerdown', x, y, 'mouse');
+          grid.props.onPointerMissed({ ...click(x, y, 'mouse', 'contextmenu'), button: 2 });
+          pointer('pointerup', x, y, 'mouse');
         }),
     };
   }
@@ -2067,6 +2074,26 @@ describe("Board: a finger's taps", () => {
     const [x, y] = beside(board.pixel);
     await board.longPressMenu(x, y);
     expect(highlightedCells(board.renderer)).toHaveLength(0);
+  });
+
+  it('keeps the held piece up through a right click off the board', async () => {
+    const board = await tapBoard();
+    await press(findPiece(board.renderer, PieceType.Pawn, 'white', LEVEL_B_PAWN));
+    await board.rightClickOnNothing(4, 4);
+    expect(destinationsOf(board.renderer)).toEqual(['Ba3', 'Ca2']);
+    await board.mouseOnNothing(4, 4);
+    expect(highlightedCells(board.renderer)).toHaveLength(0);
+  });
+
+  it("plays a held piece's move for a finger that rested until its context menu", async () => {
+    const onMove = vi.fn();
+    const board = await tapBoard({ onMove });
+    await press(findPiece(board.renderer, PieceType.Pawn, 'white', LEVEL_B_PAWN));
+    const [destination] = highlightedCells(board.renderer);
+    const [x, y] = board.pixel(destination.props.position);
+    await board.longPressMenu(x, y, 'pointerup');
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onMove.mock.calls[0][0].to).toEqual(fromZXY(destination.props.userData.zxy));
   });
 
   it('plays the move a tap in the gap beside a destination was meant for', async () => {
