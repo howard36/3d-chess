@@ -5,6 +5,7 @@ import type { IUniform } from 'three';
 import type { DamageBox } from './damage';
 import { prefersReducedMotion } from '../motion';
 import { LAYER } from './layers';
+import { shared } from './dispose';
 import { LastMoveLine, tubeGeometry, tubeVertex } from './line';
 import { tracePath } from './markerGeometry';
 import { noRaycast } from '../noRaycast';
@@ -211,7 +212,7 @@ const planeFor = (size: number) => {
   const key = Math.round(size * 1000);
   let g = planes.get(key);
   if (!g) {
-    g = new PlaneGeometry(size, size).rotateX(-Math.PI / 2);
+    g = shared(new PlaneGeometry(size, size).rotateX(-Math.PI / 2));
     planes.set(key, g);
   }
   return g;

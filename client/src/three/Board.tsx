@@ -35,6 +35,7 @@ import type { FloorSquare } from './hover';
 import { CaptureFx, Celebration } from './scene/fx';
 import { KNOCK_STRIKE_MS } from './pieceMotion';
 import { fallAway } from './mate';
+import { shared } from './scene/dispose';
 import { focusLevelOf } from './scene/focus';
 import { Grid } from './scene/grid';
 import { Better, Capture, Check, LastMove, Quiet } from './scene/markers';
@@ -58,7 +59,7 @@ const cellGeometry = new BoxGeometry(
   layout.hitHeight,
   layout.cellSize[2],
 ).translate(0, layout.floorY + layout.hitHeight / 2, 0);
-const cellMaterial = new MeshBasicMaterial();
+const cellMaterial = shared(new MeshBasicMaterial());
 
 // A destination takes the click on its mark alone, a disc on its floor the
 // size of the mark grown under the pointer (MARK_RADIUS), not on its whole
@@ -71,7 +72,7 @@ const markDisc = (radius: number) =>
   new CircleGeometry(radius, 40).rotateX(-Math.PI / 2).translate(0, layout.floorY, 0);
 const markGeometry = { quiet: markDisc(markReach.quiet), capture: markDisc(markReach.capture) };
 // Seen from under the horizon too
-const markMaterial = new MeshBasicMaterial({ side: DoubleSide });
+const markMaterial = shared(new MeshBasicMaterial({ side: DoubleSide }));
 
 // Drops a cell-centre position to the cell floor, the plane a piece's base
 // stands on and every marker lies on: a mark read as lying on the ground would

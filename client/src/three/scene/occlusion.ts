@@ -1,6 +1,7 @@
 import { BufferAttribute, MathUtils } from 'three';
 import type { BufferGeometry } from 'three';
 import { PieceType } from '../../engine/pieces';
+import { shared } from './dispose';
 import { PIECE_PARTS, partsGeometry, pieceSet } from '../pieces';
 import type { PiecePart, PieceParts, PieceSet } from '../pieces';
 import { decodeOcclusion, WITH_DATA, WITH_SCENE } from './occlusionData';
@@ -304,7 +305,7 @@ export const bakedSet = (): PieceSet => {
 
 /** The whole piece (every part) as one geometry, uv baked as above. Shared: never edit it. */
 export const wholePiece = (type: PieceType): BufferGeometry =>
-  partsGeometry(bakedSet(), type, PIECE_PARTS)!;
+  shared(partsGeometry(bakedSet(), type, PIECE_PARTS)!);
 
 /** The next idle moment: an idle callback, or a timer where there is none (Safari, iOS). */
 const whenIdle = (run: () => void) => {
