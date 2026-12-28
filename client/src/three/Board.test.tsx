@@ -5,7 +5,7 @@ import type { BoardProps, LastMoveInfo } from './Board';
 import { FINGER_SLOP_PX } from './tap';
 import { layout, MARK_HOVER_GROW, MARK_RADIUS, PIECE_SCALE } from './scene/palette';
 import { clearsSourceAtMs, contactAtMs, glidePose, planGlide, touchdownMs } from './glide';
-import { PIECE_LIFT } from './pieceMotion';
+import { JOLT, PIECE_LIFT } from './pieceMotion';
 import { MATE_TUNING } from '../lib/mate';
 import { useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
@@ -1467,6 +1467,39 @@ describe('Board', () => {
           await renderer.advanceFrames(4, 0.01);
         });
         expect(shown()).toBe(true);
+      });
+
+      it('calls the winners’ hop off when the mate is stepped back from before it', async () => {
+        const before = <Board board={boardBeforeMove()} currentTurn="white" review />;
+        const mate = (
+          <Board
+            board={boardAfterMove()}
+            currentTurn="black"
+            lastMove={lastMove(1)}
+            gameOver={{ result: 'checkmate', winner: 'white' }}
+            review
+          />
+        );
+        const renderer = await ReactThreeTestRenderer.create(before);
+        // The highest White's king gets over the next `ms` (the Jolt round his Lift)
+        const highest = async (ms: number) => {
+          let top = 0;
+          for (let t = 0; t < ms; t += 20) {
+            await act(async () => renderer.advanceFrames(1, 0.02));
+            const king = findPiece(renderer, PieceType.King, 'white');
+            top = Math.max(top, liftOf(king).parent!.position.y);
+          }
+          return top;
+        };
+        // Left on the board, the mate is cheered
+        await renderer.update(mate);
+        expect(await highest(1000)).toBe(0);
+        expect(await highest(3000)).toBeCloseTo(JOLT.cheerHeight, 2);
+        await renderer.update(before);
+        await renderer.update(mate);
+        expect(await highest(1000)).toBe(0);
+        await renderer.update(before);
+        expect(await highest(3000)).toBe(0);
       });
 
       it('glides nothing for a player who asked for less motion', async () => {
