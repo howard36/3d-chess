@@ -18,13 +18,21 @@ beforeAll(() => refused('', 'src/x.ts'), 60_000);
 
 const R3F_STATE = 'window.__r3fState = null;\n';
 const FOCUS = 'document.body.focus();\n';
-const TIMER = 'setTimeout(() => {}, 0);\n';
-const WALL = 'export const t = new Date();\n';
+const AUTO_FOCUS = 'export const I = () => <input autoFocus />;\n';
 const SET_PIECE = 'declare const b: { setPiece: () => void };\nb.setPiece();\n';
 const CANVAS = "import { Canvas } from '@react-three/fiber';\nexport const C = () => <Canvas />;\n";
 const ON_DEMAND = CANVAS.replace('<Canvas />', '<Canvas frameloop="demand" />');
 const SCHEMA = "import type { Move } from '../types/schema';\nexport type M = Move;\n";
 const CLICK = 'export const M = () => <mesh onClick={() => {}} />;\n';
+
+/** Where everything moves on r3f's clock: a file of each block and pattern that says so. */
+const MOVING = [
+  'src/three/x.tsx',
+  'src/three/scene/x.tsx',
+  'src/screens/GameCanvas.tsx',
+  'src/screens/LearnCanvas.tsx',
+  'src/screens/LandingPreview.tsx',
+];
 
 it.each([
   // [what, code, the rule's message, files where it is refused, files where it passes]
@@ -50,19 +58,28 @@ it.each([
     ['src/lib/focus.ts', 'src/screens/x.test.tsx'],
   ],
   [
-    'the scene and the canvases animate on r3f’s clock, not a timer',
-    TIMER,
-    /not a timer/,
-    ['src/three/x.tsx', 'src/three/scene/x.tsx', 'src/screens/LearnCanvas.tsx'],
-    ['src/screens/x.tsx', 'src/three/x.test.tsx'],
-  ],
-  [
-    '… nor the wall clock',
-    WALL,
-    /not the wall clock/,
-    ['src/three/x.tsx', 'src/three/scene/x.tsx', 'src/screens/GameCanvas.tsx'],
+    '… autoFocus too',
+    AUTO_FOCUS,
+    /goes through lib\/focus\.ts/,
     ['src/screens/x.tsx'],
+    ['src/screens/x.test.tsx'],
   ],
+  // (a bare name, a name read off an object and a constructor are refused by
+  // three rules, each with a list of its own to lose: so a case for each)
+  ...['setTimeout', 'requestAnimationFrame', 'window.setTimeout'].map((timer) => [
+    `the scene and the canvases animate on r3f’s clock, not ${timer}()`,
+    `${timer}(() => {});\n`,
+    /not a timer/,
+    MOVING,
+    ['src/screens/x.tsx', 'src/three/x.test.tsx'],
+  ]),
+  ...['new Date()', 'Date.now()', 'performance.now()', 'window.performance.now()'].map((now) => [
+    `… nor the wall clock, ${now}`,
+    `export const t = ${now};\n`,
+    /not the wall clock/,
+    MOVING,
+    ['src/screens/x.tsx'],
+  ]),
   [
     'only the engine and the lessons set a piece',
     SET_PIECE,
