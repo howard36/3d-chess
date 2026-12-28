@@ -417,13 +417,33 @@ describe('the garden at rest', () => {
     const garden = scene.getObjectByName('backdrop')!;
     const gl = fakeRenderer();
     const cam = camera();
-    // Its own motion done (the shooting star waits for a look up: none here)
+    // Its own motion done
     await r.advanceFrames(240, 1 / 30);
     scene.updateMatrixWorld(true);
     const a = backdropSignature(gl, cam, garden, []);
-    await r.advanceFrames(90, 1 / 30);
-    scene.updateMatrixWorld(true);
-    expect(backdropSignature(gl, cam, garden, [])).toEqual(a);
+    // The garden's rare events run on r3f's clock, which the test renderer's
+    // frames leave standing: moved on here a second a frame, until every one
+    // of them is due (the last, the meteors, within 240 s)
+    const root = (
+      r.scene.instance as unknown as {
+        __r3f: {
+          root: { getState(): { camera: PerspectiveCamera; clock: { elapsedTime: number } } };
+        };
+      }
+    ).__r3f.root.getState();
+    const second = async () => {
+      root.clock.elapsedTime += 1;
+      await r.advanceFrames(1, 1);
+      scene.updateMatrixWorld(true);
+      return backdropSignature(gl, cam, garden, []);
+    };
+    for (let s = 1; s <= 250; s++) expect(await second(), `${s} s`).toEqual(a);
+    // They waited only for the player to look up: one starts within 3 seconds
+    root.camera.rotation.x = 0.3;
+    const up = await second();
+    await second();
+    await second();
+    expect(await second()).not.toEqual(up);
   });
 
   it('keeps every value it draws with where the signature sees it', async () => {
