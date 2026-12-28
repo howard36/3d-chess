@@ -422,6 +422,30 @@ def test_the_store_is_never_used_through_its_async_variants():
     assert "aio" not in code
 
 
+def test_one_container_serves_every_player():
+    """Never awaiting keeps out the other handlers of one process only. A second
+    container would have its own `connections` and write to the store at any
+    moment, so `serve` may run just one, which must then hold every socket."""
+    module = ast.parse(inspect.getsource(modal_app))
+    serve = next(node for node in module.body if getattr(node, "name", None) == "serve")
+    given = {
+        setting.arg: ast.unparse(setting.value)
+        for decorator in serve.decorator_list
+        if isinstance(decorator, ast.Call)
+        for setting in decorator.keywords
+    }
+    assert given.get("max_containers") == "1", (
+        "serve() must keep max_containers=1: with two containers, a move made in one never "
+        "reaches an opponent connected to the other, and a write from one, landing between the "
+        "other's read and write of the same game, is lost"
+    )
+    # An open socket is one input to Modal, which gives a container one at a time by default
+    assert int(given.get("max_inputs", "1")) >= 2, (
+        "serve() needs @modal.concurrent(max_inputs=...) with room for every player's socket: "
+        "in the one container, a game's second player waits until the first one leaves"
+    )
+
+
 def test_the_local_store_copies_as_modal_dict_does():
     """A record changed after it was written, or on a read never written back,
     is not changed in the store: the property every store operation's
