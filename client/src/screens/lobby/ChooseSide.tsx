@@ -62,6 +62,13 @@ const CHOICES: { choice: Choice; name: string }[] = [
   { choice: 'black', name: 'Black' },
 ];
 
+/**
+ * The levels come up where the side's buttons were. A press this soon after is
+ * the side's own, doubled, not a level chosen: they let it through (as "Resign"
+ * ignores one, GameActions).
+ */
+const LEVELS_ARM_MS = 350;
+
 // Until the scene has placed the kings on screen
 const FALLBACK_X = { white: '25%', coin: '50%', black: '75%' };
 
@@ -150,6 +157,7 @@ const ChooseSide: React.FC<{ gameSocket: GameSocket; computer?: boolean }> = ({
 
   // Against the computer, once the side's pick has played out: its level
   const leveling = computer && settled && !!picked;
+  const armed = useDelayed(leveling, LEVELS_ARM_MS);
   const pickLevel = (difficulty: Difficulty) => {
     if (!picked || level) return;
     const id = createComputerGame(picked.side, difficulty);
@@ -272,6 +280,7 @@ const ChooseSide: React.FC<{ gameSocket: GameSocket; computer?: boolean }> = ({
             className="lobby-levels"
             role="group"
             aria-label="Difficulty"
+            data-arming={armed ? undefined : ''}
             data-out={out}
             onAnimationEnd={(e) => {
               if (e.target === e.currentTarget && e.animationName === 'lobby-out') setGone(true);

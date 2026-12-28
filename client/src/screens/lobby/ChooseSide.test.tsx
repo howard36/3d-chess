@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -468,6 +470,38 @@ describe('against the computer', () => {
     await userEvent.tab();
     expect(level('Easy')).toHaveFocus();
     expect(level('Easy')).not.toHaveAttribute('data-quiet-focus');
+  });
+
+  it('takes no press on a level that has just come up under the side’s: the pick, doubled', () => {
+    // The page's own stylesheet says what a press can reach
+    const style = document.createElement('style');
+    style.textContent = readFileSync(join(process.cwd(), 'src/index.css'), 'utf8');
+    document.head.append(style);
+    vi.useFakeTimers();
+    try {
+      render(computerAt(fakeSocket()));
+      fireEvent.click(white());
+      settle();
+      const takesPress = () => getComputedStyle(level('Easy')).pointerEvents === 'auto';
+      expect(level('Easy')).toHaveFocus();
+      expect(takesPress()).toBe(false);
+      act(() => vi.advanceTimersByTime(300));
+      expect(takesPress()).toBe(false);
+      // Soon enough for a player who has read them
+      act(() => vi.advanceTimersByTime(100));
+      expect(takesPress()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      style.remove();
+    }
+  });
+
+  it('takes a key on a level at once', async () => {
+    render(computerAt(fakeSocket()));
+    await userEvent.click(white());
+    settle();
+    await userEvent.keyboard('{Enter}');
+    expect(level('Easy')).toHaveAttribute('data-chosen');
   });
 
   it('leaves the side to the coin, then asks for the level', async () => {
