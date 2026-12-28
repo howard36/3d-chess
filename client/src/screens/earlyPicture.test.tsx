@@ -86,6 +86,9 @@ test('the body places the picture the head preloaded, while it still covers the 
 });
 
 test('any other page places none', () => {
+  // In a phone's window: jsdom's own is a wide one, where no page places any
+  vi.stubGlobal('innerWidth', 390);
+  vi.stubGlobal('innerHeight', 844);
   document.body.innerHTML = '<div id="root"></div>';
   window.history.replaceState(null, '', '/new');
   placeEarlyPicture();
