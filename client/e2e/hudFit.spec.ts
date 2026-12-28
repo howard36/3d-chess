@@ -213,6 +213,9 @@ async function problemsAt(page: Page, width: number, height: number) {
   const pill = hud.find((r) => r.what === 'pill');
   if (!pill && !review) problems.push('no pill measured');
   const hauls = hud.filter((r) => r.what.endsWith('captures'));
+  // Measured at all, too: a side that has taken anything shows it at every size
+  const taken = page.locator('[data-testid="captured-pieces"] [data-side]:not([data-empty])');
+  if (!review && hauls.length < (await taken.count())) problems.push('captures not measured');
   for (const h of hauls) {
     if (h.left < 0 || h.right > width) problems.push(`${h.what} run out of the window`);
     // Under the pill, except in a short window (beside the tower, at the left)
