@@ -60,6 +60,35 @@ describe('baked occlusion', () => {
     expect(mean(wall)).toBeGreaterThan(0.85);
   });
 
+  it('draws every piece with its precomputed occlusion, none worked out in the browser', async () => {
+    // A piece that leaves its stored occlusion unused bakes its own, the same
+    // bytes, only slower: store a value no bake gives, and look for it
+    const STORED = 2;
+    vi.resetModules();
+    vi.doMock('./occlusionData', async (importOriginal) => {
+      const original = await importOriginal<typeof import('./occlusionData')>();
+      const decodeOcclusion: typeof original.decodeOcclusion = (data) => {
+        const decoded = original.decodeOcclusion(data);
+        for (const type of Object.values(PieceType))
+          decoded[type]?.forEach((ao) => ao.fill(STORED));
+        return decoded;
+      };
+      return { ...original, decodeOcclusion };
+    });
+    try {
+      const { loadPieceData } = await import('../pieces/pieceData');
+      await loadPieceData();
+      const fresh = await import('./occlusion');
+      const workedOut = Object.values(PieceType).filter((type) => {
+        const uv = fresh.wholePiece(type).getAttribute('uv');
+        return Array.from({ length: uv.count }, (_, i) => uv.getX(i)).some((ao) => ao !== STORED);
+      });
+      expect(workedOut).toEqual([]);
+    } finally {
+      vi.doUnmock('./occlusionData');
+    }
+  });
+
   it('bakes into copies, never the shared set', () => {
     expect(bakedSet()[PieceType.Pawn].body).not.toBe(pieceSet()[PieceType.Pawn].body);
     expect(pieceSet()[PieceType.Pawn].body.getAttribute('uv')).not.toBe(
