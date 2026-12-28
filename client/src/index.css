@@ -45,6 +45,18 @@ body {
   background-color: var(--night);
 }
 
+/* For a player who asked for less motion, no page's stylesheet animates or eases anything: one
+   rule over every element, which no control's own rule outranks. Script that waits on an
+   animation's end must move on without it (ChooseSide) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 /*
  * The game screen is played with fingers as much as a mouse. A double tap or
  * a long press must never select text (iOS would select the whole page) or
@@ -1587,15 +1599,6 @@ body {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .hud *,
-  .hud *::after,
-  .hud-veil * {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-
 /* Keyboard focus: the HUD's starlight halo, not the browser's ring */
 .hud-go:focus-visible:not([data-quiet-focus]) {
   outline: none !important;
@@ -1802,14 +1805,6 @@ body {
 @media (max-height: 480px) {
   .landing-play {
     width: 100%;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .landing-play,
-  .landing-mode,
-  .landing-mode:hover,
-  .landing-mode::before {
-    transition: none;
   }
 }
 
@@ -2295,13 +2290,6 @@ body {
 @keyframes lobby-out {
   to {
     opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lobby *,
-  .lobby *::before {
-    animation: none !important;
-    transition: none !important;
   }
 }
 
