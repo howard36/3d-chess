@@ -13,9 +13,10 @@ import { towerFrame, towerLayout } from '../layout';
 // Value plan, darkest to brightest:
 //   night (2–6%) < ground and its colossal board (a murmur of light, none of
 //   it under the tower) < the neon sculptures (a dim white line with a soft
-//   halo, never behind the tower) < the level veils (a frosted checker)
-//   < the charcoal army (a slate matte body, ~20–35%, a cool edge round it)
-//   < level hairlines and edges < the porcelain army (~80–92%, satin).
+//   halo, never behind the tower) < the boards' squares (two dark shades of
+//   their level's colour) < the charcoal army (a slate matte body, ~20–35%,
+//   a cool edge round it) < level hairlines and edges < the porcelain army
+//   (~80–92%, satin).
 // Hue plan: the scene is white light on black; the five levels are the only
 // colours, a spectral run from rose at the base to sky at the top. Every marker is white light
 // carrying its level's colour, but for capture and check, which are red

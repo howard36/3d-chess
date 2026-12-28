@@ -18,6 +18,7 @@ import { PALETTE } from '../scene/palette';
 import { Stage } from '../scene/stage';
 import { BackdropCache } from '../scene/backdropCache';
 import { LAYER } from '../scene/layers';
+import { BENEATH } from '../scene/overlay';
 import { CoinKing, LobbyKing } from './LobbyKing';
 import type { KingPair } from './LobbyKing';
 import { Levels } from '../scene/plates';
@@ -405,9 +406,8 @@ const veilGeometry = new SphereGeometry(300, 16, 8);
 
 /**
  * Black over the whole garden, as dark as `veil`, and under everything else:
- * a sphere round the camera, beyond the glass and the kings, drawn first of
- * the see-through things and depth-tested, so the kings (which write depth)
- * stand in front of it while the garden (which writes none) is covered.
+ * a sphere round the camera, drawn after the garden and before the glass and
+ * the kings.
  * Drawn once as the lobby opens, unseen, so its program is linked before
  * the leaving needs it.
  */
@@ -419,9 +419,8 @@ const GardenVeil = ({ veil }: { veil: React.RefObject<number> }) => {
       new MeshBasicMaterial({
         color: '#000000',
         side: BackSide,
-        transparent: true,
+        ...BENEATH,
         opacity: 0,
-        depthWrite: false,
         fog: false,
       }),
     [],
@@ -440,7 +439,7 @@ const GardenVeil = ({ veil }: { veil: React.RefObject<number> }) => {
       ref={mesh}
       geometry={veilGeometry}
       material={material}
-      renderOrder={-1}
+      renderOrder={LAYER.plate - 10}
       frustumCulled={false}
       raycast={noRaycast}
     />

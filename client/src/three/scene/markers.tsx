@@ -470,7 +470,7 @@ const levelDeep = LEVEL_COLORS.map((c) => `#${new Color(c).multiplyScalar(0.62).
 
 /** A destination's circle: its level's colour, lifted a little toward white: any more, and D's blue and C's violet look alike. */
 const levelLive = LEVEL_COLORS.map(
-  (c) => `#${new Color(c).lerp(new Color('#ffffff'), 0.22).getHexString()}`,
+  (c) => `#${new Color(c).lerp(new Color('#ffffff'), 0.1).getHexString()}`,
 );
 
 export const Quiet = ({ floor, hovered, dim }: MarkerProps) => {
