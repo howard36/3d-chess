@@ -80,7 +80,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [games, session, framing, offers, learn, rest]
+        group: [games, session, framing, offers, learn, damage, rest]
     name: e2e (${{ matrix.group }})
     runs-on: ubuntu-latest
     # A group takes about 3 minutes, and three stalled tries at the OS
