@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { Mesh, Scene } from 'three';
 import { AdditiveBlending } from 'three';
-import { baseRadius, GLOW_REACH, glowGeometry, glowMaterial, glowProfile } from './sculptureGlow';
+import { GLOW_REACH, glowProfile } from './glowProfile';
+import { baseRadius, glowGeometry, glowMaterial } from './sculptureGlow';
 import { GARDEN, gardenBoost, gardenDim, gardenTurn, gardenWhole, Stage } from './stage';
 import { BACKDROP_END } from './backdropCache';
 
