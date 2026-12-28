@@ -216,6 +216,40 @@ test("a finger's near miss picks up the piece it was meant for, in Safari too, r
   await context.close();
 });
 
+test('a tap is heard after a pinch whose first finger was never reported up', async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await phoneGame(browser, 'TAPLOST', MIDGAME);
+  // The first finger's lift, swallowed before any of the page's listeners
+  // (as touchCamera.spec.ts loses it, for the camera)
+  await page.evaluate(() => {
+    let lost: number | null = null;
+    window.addEventListener('pointerdown', (e) => void (lost ??= e.pointerId), true);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      window.addEventListener(
+        type,
+        (e) => {
+          if (e.pointerId === lost) e.stopImmediatePropagation();
+        },
+        true,
+      );
+    }
+  });
+  // The second finger lands on the knight: no tap, which would pick it up
+  // (and the tap below put it down again)
+  const [x, y] = (await sceneOf(page)).pieces.Cb2;
+  const first = { x: 20, y, id: 1 };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] });
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [first, { x, y, id: 2 }],
+  });
+  await touch(cdp, 'touchEnd');
+  await tap(cdp, [x, y]);
+  await expect.poll(async () => Object.keys((await sceneOf(page)).marks).length).toBe(14);
+  await context.close();
+});
+
 // --- The sweep -------------------------------------------------------------------
 
 /** How a careful finger's taps scatter round where it aims (CSS px, each axis): about 1.7 mm. */
