@@ -926,7 +926,8 @@ of dark stone under a low moon.
   eye's), in three.js's opaque list (`BENEATH` in `scene/overlay.ts`), so a near board
   covers a far one's squares and no board ever covers a piece. An edge gives up half its
   light behind each board in front of it (`EDGE_HELD`), which tells the nearer board from
-  the farther where they cross.
+  the farther where they cross, down to a third of it (`EDGE_LEFT`), so every board keeps
+  its outline however many cover it.
 - **A piece's footing** (`footing` in `scene/pieces.tsx`): where a nearer board covers the
   square a piece stands on, the middle of that square shows through it all the same, in its own
   level's shade, fading out before its edge, so a piece seen through a board doesn't seem to

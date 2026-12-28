@@ -170,6 +170,8 @@ const LINE = 0.35;
 const EDGE = 0.8;
 /** The share of a board's edge light that each board before it takes, so the nearer board reads as the nearer. */
 const EDGE_HELD = 0.48;
+/** What is always left of it: from steep above, four boards deep, every board keeps its outline. */
+const EDGE_LEFT = 0.32;
 /** The edge's brightness: the level attended to reaches past full opacity. */
 const EDGE_BRIGHT = 1.1;
 /**
@@ -350,7 +352,7 @@ const rimShader = (
             if (t > 0.0 && t < 1.0 && abs(h - p.y) > 0.1 && max(q.x, q.y) < uRimInner)
               seen *= 1.0 - uHeld;
           }
-          return seen;
+          return max(seen, ${EDGE_LEFT.toFixed(2)});
         }
         // Whether the segment from the camera to p crosses the plane y = h
         // within the band between the inner and outer squares
