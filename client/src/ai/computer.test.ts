@@ -1,15 +1,25 @@
 import { SHORT_GAME } from '../game/shortGame';
 import { createComputer, gameSeed } from './computer';
 import type { ThinkReply, ThinkRequest } from './computer';
+import type { MoveRecord } from '../types/messages';
 
-// The page's own searches, timed (and made to fail once on request), each
-// still the real one
-const searches = vi.hoisted(() => ({ runs: [] as { start: number; end: number }[], fail: false }));
+// The page's own searches: what each was asked with, and a move's timed (and
+// made to fail once on request), each still the real one
+const searches = vi.hoisted(() => ({
+  asked: [] as unknown[][],
+  runs: [] as { start: number; end: number }[],
+  fail: false,
+}));
 vi.mock('./choose', async (importOriginal) => {
   const real = await importOriginal<typeof import('./choose')>();
   return {
     ...real,
+    recheckPosition: (...args: Parameters<typeof real.recheckPosition>) => {
+      searches.asked.push(args);
+      return real.recheckPosition(...args);
+    },
     chooseMove: (...args: Parameters<typeof real.chooseMove>) => {
+      searches.asked.push(args);
       const start = performance.now();
       if (searches.fail) {
         searches.fail = false;
@@ -27,6 +37,7 @@ vi.mock('./choose', async (importOriginal) => {
 afterEach(() => vi.unstubAllGlobals());
 // A search that never reached the mock leaves no flag for the next test
 beforeEach(() => {
+  searches.asked.length = 0;
   searches.runs.length = 0;
   searches.fail = false;
 });
@@ -78,10 +89,18 @@ it('asks its worker, with the record stripped to plain moves', async () => {
   FakeWorker.mode = 'answer';
   vi.stubGlobal('Worker', FakeWorker);
   const computer = createComputer();
-  const move = await computer.think([{ by: 'white', from: 'Bc2', to: 'Cc2' } as never], 'easy');
+  const records: MoveRecord[] = [
+    { by: 'white', from: 'Bc2', to: 'Cc2' },
+    { by: 'black', from: 'Ba2', to: 'Aa1', promotion: 'N' },
+  ];
+  const move = await computer.think(records, 'hard');
   expect(move?.move).toEqual({ from: 'Dc4', to: 'Cc4' });
-  expect(FakeWorker.last!.requests[0].records).toEqual([{ from: 'Bc2', to: 'Cc2' }]);
-  expect(FakeWorker.last!.requests[0].difficulty).toBe('easy');
+  // (what a pawn became kept: the game cannot be replayed without it)
+  expect(FakeWorker.last!.requests[0].records).toEqual([
+    { from: 'Bc2', to: 'Cc2' },
+    { from: 'Ba2', to: 'Aa1', promotion: 'N' },
+  ]);
+  expect(FakeWorker.last!.requests[0].difficulty).toBe('hard');
   expect(FakeWorker.last!.requests[0].game).toBeUndefined();
   computer.dispose();
   expect(FakeWorker.last!.terminated).toBe(true);
@@ -98,6 +117,8 @@ it('names the game each move is for by a seed of its own, the same all game', as
   expect(a).toBe(gameSeed('game-a'));
   expect(again).toBe(a);
   expect(b).not.toBe(a);
+  // ...and each move chosen by a seed of its own, so the game isn't always the same
+  expect(new Set(FakeWorker.last!.requests.map((r) => r.seed)).size).toBe(3);
   computer.dispose();
 });
 
@@ -141,6 +162,7 @@ it('asks its worker for a position’s best move, or works it out on the page', 
   const mated = SHORT_GAME.map((m) => ({ from: m.slice(0, 3), to: m.slice(4) }));
   expect(await onPage.analyse(mated)).toMatchObject({ best: null });
   expect(await onPage.analyse(mated, 3)).toMatchObject({ best: null });
+  expect(searches.asked).toEqual([[mated, 3]]);
 }, 20_000);
 
 it('passes on a search that failed', async () => {
@@ -155,11 +177,15 @@ it('thinks on the page when the worker cannot load, or there is none', async () 
   vi.stubGlobal('Worker', FakeWorker);
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const computer = createComputer();
-  const move = await computer.think([], 'easy');
+  const move = await computer.think([], 'medium', 'game-a');
   expect(move?.ply).toBe(0);
   expect(FakeWorker.last!.terminated).toBe(true);
   expect(warn).toHaveBeenCalledOnce();
   warn.mockRestore();
+  // Just as the worker was asked: the same level, seed and game
+  const { seed, game } = FakeWorker.last!.requests[0];
+  expect(searches.asked).toEqual([[[], 'medium', seed, { game }]]);
+  expect(game).toBe(gameSeed('game-a'));
   // Later questions go straight to the page
   expect((await computer.think([{ from: 'Bc2', to: 'Cc2' }], 'easy'))?.ply).toBe(1);
 

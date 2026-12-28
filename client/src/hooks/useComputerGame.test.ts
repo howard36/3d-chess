@@ -93,6 +93,15 @@ it('opens holding the seat, the computer seated at once, and answers like a serv
   expect(ai.disposed()).toBe(true);
 });
 
+it('asks for each move at the game’s level, naming the game', async () => {
+  saveComputerGame({ id: 'g1', color: 'black', difficulty: 'hard', started: false, moves: [] });
+  const ai = scripted([reply('Bc2', 'Cc2')]);
+  const think = vi.spyOn(ai.computer(), 'think');
+  const { result } = renderHook(() => useComputerGame('g1', options(ai.computer)));
+  await waitFor(() => expect(result.current.messages).toHaveLength(3));
+  expect(think.mock.calls).toEqual([[[], 'hard', 'g1']]);
+});
+
 it('moves first playing White, and comes back to the game after a reload', async () => {
   newGame('black');
   const ai = scripted([reply('Bc2', 'Cc2')]);
