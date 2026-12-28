@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { CanvasTexture, SRGBColorSpace, Vector3 } from 'three';
-import type { Group, Sprite, SpriteMaterial, Texture } from 'three';
+import { CanvasTexture, Sprite, SRGBColorSpace, Vector3 } from 'three';
+import type { Group, SpriteMaterial, Texture } from 'three';
 import { FILES, LEVELS, RANKS } from '../../engine/coords';
 import type { Orientation } from '../layout';
 import { LAYER } from './layers';
+import { shared } from './dispose';
 import { LABEL_SIZE, labelAnchors } from './labelAnchors';
 import type { AnchorState, LabelAnchor } from './labelAnchors';
 import { noRaycast } from '../noRaycast';
@@ -34,6 +35,9 @@ const FOCUS_MS = 150;
  * distance.
  */
 const DISTANCE_SCALING = 0.5;
+
+// three.js draws every sprite with one geometry of its own, made with the first
+shared(new Sprite().geometry);
 
 const drawGlyph = (text: string, weight: number, color: string): Texture => {
   const size = 128;

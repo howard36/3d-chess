@@ -15,6 +15,7 @@ import { noRaycast } from './noRaycast';
 import { Jolt, Lift, PIECE_LIFT, Topple } from './pieceMotion';
 import { layout, PIECE_SCALE } from './scene/palette';
 import { PieceBody } from './scene/pieces';
+import { shared } from './scene/dispose';
 
 export type PieceMeshProps = JSX.IntrinsicElements['group'] & {
   type: PieceType;
@@ -60,7 +61,7 @@ const PIECE_TYPES = new Set<string>(Object.values(PieceType));
 /** Opts an object's whole subtree out of raycasting (three skips its children). */
 const skipSubtree = () => false as const;
 // Never drawn (the proxy is invisible), but Mesh.raycast needs a material
-const proxyMaterial = new MeshBasicMaterial();
+const proxyMaterial = shared(new MeshBasicMaterial());
 // The proxy takes in the body at its highest, held
 const EXTRA = PIECE_LIFT.selected;
 // Until a body has been measured (or when it draws nothing): a generic piece
