@@ -244,6 +244,16 @@ describe('practice', () => {
     expect(took.board.getPiece(fromZXY('Dc4'))).toEqual({ type: PieceType.Pawn, color: 'white' });
   });
 
+  it('leaves the pieces a capture did not take where they stood', () => {
+    const step = lesson('pawn').steps[2];
+    const took = practise(startPractice(step), { from: fromZXY('Cc3'), to: fromZXY('Dc4') });
+    const others = step.pieces.filter(({ at }) => at !== 'Cc3' && at !== 'Dc4');
+    expect(others).toHaveLength(4);
+    expect(took.board).toEqual(
+      LessonBoard.from([{ at: 'Dc4', type: PieceType.Pawn, color: 'white' }, ...others]),
+    );
+  });
+
   it('promotes only on the top level’s far rank', () => {
     const start = startPractice(lesson('pawn').steps[3]);
     expect(start.focus).toEqual(fromZXY('Dc5'));
