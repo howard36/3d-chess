@@ -597,7 +597,9 @@ const Board = (props: BoardProps) => {
         });
       },
       onPointerMissed: (event: MouseEvent) => {
-        if (take(event)) latestEmptyTap.current(event);
+        // r3f reports a context menu that hits nothing as a miss too: a right
+        // click's, or a long press's, whose tap is decided as the finger lifts
+        if (event.type === 'click' && take(event)) latestEmptyTap.current(event);
       },
     }),
     [],
@@ -611,8 +613,8 @@ const Board = (props: BoardProps) => {
         name="board-grid"
         // A click on an empty square puts the selection down, and so does one
         // that hits nothing on the board (the sky, the gap between levels);
-        // r3f reports only taps as misses, never the end of a drag round the
-        // board. A finger's tap goes first to anything actionable in reach.
+        // r3f never reports the end of a drag round the board as a miss. A
+        // finger's tap goes first to anything actionable in reach.
         onClick={emptyTaps.onClick}
         onPointerMissed={emptyTaps.onPointerMissed}
       >
