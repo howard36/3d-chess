@@ -7,7 +7,7 @@ import { layout, MARK_HOVER_GROW, MARK_RADIUS, PIECE_SCALE } from './scene/palet
 import { clearsSourceAtMs, contactAtMs, glidePose, planGlide, touchdownMs } from './glide';
 import { PIECE_LIFT } from './pieceMotion';
 import { MATE_TUNING } from '../lib/mate';
-import { useThree } from '@react-three/fiber';
+import { events as r3fEvents, useStore, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import type { BufferGeometry, Camera, Object3D, PerspectiveCamera, Scene } from 'three';
 import type {
@@ -259,12 +259,18 @@ function rookBoard(at: Coord) {
 // Mounts the board beside a probe that hands back the live camera, canvas and
 // scene, with the canvas sized 800x600 for the pointer maths.
 async function mountBoard(props: Partial<BoardProps> = {}) {
-  let three: { camera: Camera; gl: { domElement: HTMLCanvasElement }; scene: Scene } | null = null;
+  let three: {
+    camera: Camera;
+    gl: { domElement: HTMLCanvasElement };
+    scene: Scene;
+    store: ReturnType<typeof useStore>;
+  } | null = null;
   const Grab = () => {
     const camera = useThree((s) => s.camera);
     const gl = useThree((s) => s.gl);
     const scene = useThree((s) => s.scene);
-    three = { camera, gl, scene };
+    const store = useStore();
+    three = { camera, gl, scene, store };
     return null;
   };
   const renderer = await ReactThreeTestRenderer.create(
@@ -273,7 +279,7 @@ async function mountBoard(props: Partial<BoardProps> = {}) {
       <Board board={createTestBoard()} currentTurn="white" {...props} />
     </>,
   );
-  const { camera, gl, scene } = three!;
+  const { camera, gl, scene, store } = three!;
   const rect = { left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600, x: 0, y: 0 };
   vi.spyOn(gl.domElement, 'getBoundingClientRect').mockReturnValue(rect as DOMRect);
   /** Renders the board again with other props, keeping it mounted. */
@@ -289,6 +295,7 @@ async function mountBoard(props: Partial<BoardProps> = {}) {
     camera,
     canvas: gl.domElement,
     scene,
+    store,
     width: rect.width,
     height: rect.height,
     rerender,
@@ -1491,21 +1498,27 @@ describe('Board', () => {
 
 const last = <T,>(list: T[]): T | undefined => list[list.length - 1];
 
-// Drives Board's hover probe with real pointer events on the test canvas:
-// `moveTo` points at a world position through the live camera.
+// Drives Board's hover with real pointer events on the test canvas, its own
+// probe's and r3f's (which the test renderer leaves off): `moveTo` points at a
+// world position through the live camera.
 async function pointerOn(props: Partial<BoardProps> = {}) {
-  const { renderer, camera, canvas, scene, width, height } = await mountBoard(props);
+  const board = await mountBoard(props);
+  const { renderer, camera, canvas, scene, store, width, height } = board;
+  const { size } = store.getState();
+  store.setState((s) => ({ events: { ...s.events, ...r3fEvents(store) } }));
+  store.getState().events.connect!(canvas);
   const fire = async (type: string, x = 0, y = 0) => {
     await act(async () => {
       await renderer.advanceFrames(1, 0.016);
       // The test renderer never draws, so world matrices are only as fresh as this
       scene.updateMatrixWorld(true);
-      const event = new MouseEvent(type, { clientX: x, clientY: y });
-      canvas.dispatchEvent(event);
+      const offset = { offsetX: (x / width) * size.width, offsetY: (y / height) * size.height };
+      canvas.dispatchEvent(Object.assign(new Event(type), { clientX: x, clientY: y, ...offset }));
     });
   };
   return {
     renderer,
+    rerender: board.rerender,
     moveTo: async ([x, y, z]: [number, number, number]) => {
       const p = new Vector3(x, y, z).project(camera);
       await fire('pointermove', ((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height);
@@ -1634,19 +1647,52 @@ describe('Board and what it hands the scene', () => {
     expect(last(drawn.checks)!.mated).toBe(true);
   });
 
+  const hoveredBodies = (renderer: Renderer) =>
+    root(renderer).findAll((node) => node.props.userData?.hoveredBody);
+  /** The middle of a piece standing on this square. */
+  const bodyOn = (cell: Coord): [number, number, number] => {
+    const [x, y, z] = toWorld(cell, 'white');
+    return [x, y + FLOOR_Y + 0.25, z];
+  };
+
   it('tells a piece body it is under the pointer', async () => {
-    const hoveredBodies = (renderer: Renderer) =>
-      root(renderer).findAll((node) => node.props.userData?.hoveredBody);
-    const renderer = await renderWith();
-    const pawn = findPiece(renderer, PieceType.Pawn, 'white', LEVEL_B_PAWN);
-    await act(async () => pawn.props.onPointerOver({ stopPropagation: () => {} }));
-    expect(hoveredBodies(renderer)).toHaveLength(1);
-    await act(async () => pawn.props.onPointerOut());
-    expect(hoveredBodies(renderer)).toHaveLength(0);
+    const pointer = await pointerOn();
+    await pointer.moveTo(bodyOn(LEVEL_B_PAWN));
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(1);
+    await pointer.leave();
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
     // Not an opposing piece, which the player may not pick up
-    const theirs = findPiece(renderer, PieceType.Pawn, 'black');
-    await act(async () => theirs.props.onPointerOver({ stopPropagation: () => {} }));
-    expect(hoveredBodies(renderer)).toHaveLength(0);
+    await pointer.moveTo(bodyOn({ x: 0, y: 3, z: 3 }));
+    expect(last(focusSeen())!.hovered).toBe(3);
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
+  });
+
+  it('tells a piece body the pointer already rests on as the turn comes', async () => {
+    const pointer = await pointerOn({ currentTurn: 'black' });
+    await pointer.moveTo(bodyOn(LEVEL_B_PAWN));
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
+    await pointer.rerender({ currentTurn: 'white' });
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(1);
+    await pointer.leave();
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
+  });
+
+  it('forgets a piece that went from under the pointer', async () => {
+    const at = { x: 2, y: 3, z: 2 };
+    // On the pawn as the rook takes it, then off before the turn is back
+    const pointer = await pointerOn({ board: rookAndPawnBoard() });
+    await pointer.moveTo(bodyOn(at));
+    await pointer.rerender({ board: rookBoard(at), currentTurn: 'black' });
+    await pointer.leave();
+    await pointer.rerender({ board: rookBoard(at) });
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
+    // On the rook as it moves away, then off before it is back
+    await pointer.moveTo(bodyOn(at));
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(1);
+    await pointer.rerender({ board: rookBoard({ x: 2, y: 4, z: 2 }) });
+    await pointer.leave();
+    await pointer.rerender({ board: rookBoard(at) });
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
   });
 
   it('tells each piece body the level it stands on', async () => {

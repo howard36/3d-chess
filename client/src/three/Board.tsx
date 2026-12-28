@@ -258,8 +258,11 @@ const Board = (props: BoardProps) => {
     taken.current.add(event);
     return true;
   };
-  // The piece under the pointer, which lifts.
+  // The piece under the pointer, which lifts while the player can pick it up.
   const [hovered, setHovered] = useState<string | null>(null);
+  // Whichever piece the pointer is on: r3f tells of it once, as the pointer
+  // arrives, which may be before the player's turn
+  const pointedAt = useRef<{ cell: Coord; piece: Object3D } | null>(null);
   // The cell (or the piece on it) under the pointer: its level stands out,
   // and, when the pointer is on its mark or its piece (not just its floor),
   // its destination marker brightens.
@@ -292,6 +295,13 @@ const Board = (props: BoardProps) => {
     choose(shown, board.generateLegalMoves(shown));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as the clearing above, and the landing
   }, [board, props.currentTurn, disabled, shownKey, landing]);
+  // A piece the pointer already rests on lifts as it can be picked up, with no
+  // need to move. (r3f never says that the pointer has left a piece that went
+  // from under it, taken or moved: that one has no parent any more)
+  useEffect(() => {
+    const at = pointedAt.current;
+    setHovered(at?.piece.parent && latestCanPick.current(at.cell) ? toZXY(at.cell) : null);
+  }, [board, props.currentTurn, disabled]);
   // The played piece goes down once its move is back (a new board), or once
   // the board takes input again without it (the move refused)
   useEffect(() => setCarried(null), [board]);
@@ -383,9 +393,13 @@ const Board = (props: BoardProps) => {
             {
               onPointerOver: (e: ThreeEvent<PointerEvent>) => {
                 e.stopPropagation();
+                pointedAt.current = { cell, piece: e.eventObject };
                 if (latestCanPick.current(cell)) setHovered(key);
               },
-              onPointerOut: () => setHovered((h) => (h === key ? null : h)),
+              onPointerOut: () => {
+                if (pointedAt.current?.cell === cell) pointedAt.current = null;
+                setHovered((h) => (h === key ? null : h));
+              },
             },
           ];
         }),
