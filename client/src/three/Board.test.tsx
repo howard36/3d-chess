@@ -2069,6 +2069,20 @@ describe("Board: a finger's taps", () => {
     expect(destinationsOf(board.renderer)).toEqual(['Ba3', 'Ca2']);
   });
 
+  it('measures the targets on screen only for a tap that hits none of them', async () => {
+    const board = await tapBoard();
+    const on = board.pixel(toWorld(LEVEL_B_PAWN, 'white'));
+    const near = beside(board.pixel);
+    // Every point of a target's shape is projected to the screen
+    const project = vi.spyOn(Vector3.prototype, 'project');
+    await board.finger(...on);
+    expect(destinationsOf(board.renderer)).toEqual(['Ba3', 'Ca2']);
+    expect(project).not.toHaveBeenCalled();
+    await board.finger(...near);
+    expect(project).toHaveBeenCalled();
+    project.mockRestore();
+  });
+
   it('reads a tap from the finger, though its click says a mouse made it (Safari)', async () => {
     const board = await tapBoard();
     const [x, y] = beside(board.pixel);
