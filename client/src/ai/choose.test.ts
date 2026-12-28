@@ -428,12 +428,16 @@ it('plays in a style of its own each game, the same all game', () => {
   const styled = stylise(n, 0.3, 7);
   expect(styled.knight.mgCentre / n.knight.mgCentre).toBeGreaterThanOrEqual(0.7);
   expect(styled.knight.mgCentre / n.knight.mgCentre).toBeLessThanOrEqual(1.3);
-  // A game's moves come from its own style
-  const records = demo.slice(0, 4);
-  const level = { style: 0.3, knows: 'advanced' as const };
-  const a = chooseMove(records, 'medium', 3, { ...quick, level, game: 11 })!;
-  const b = chooseMove(records, 'medium', 3, { ...quick, level, game: 11 })!;
-  expect(b).toEqual(a);
+  // A game's moves come from its own style (no blind spots here: they go by
+  // the game too), over more games than there are styles kept at once
+  const level = { style: 0.3, knows: 'advanced' as const, sight: undefined };
+  const play = () =>
+    Array.from({ length: 9 }, (_, game) =>
+      chooseMove(demo.slice(0, 4), 'medium', 3, { ...quick, level, game })!,
+    );
+  const games = play();
+  expect(new Set(games.map((g) => g.score)).size).toBeGreaterThan(1);
+  expect(play()).toEqual(games);
 });
 
 it('overlooks the harder moves of a piece, the same all through a move', () => {
@@ -450,4 +454,39 @@ it('overlooks the harder moves of a piece, the same all through a move', () => {
   // Moves overlooked are not searched: seeing everything, it looks at more
   const seeing = chooseMove(records, 'hard', 9, { game: 5, level: level(5) })!;
   expect(blind.nodes).toBeLessThan(seeing.nodes);
+});
+
+it('overlooks the same moves for eight plies of a game, then others', () => {
+  /** What the player's blind spots hide of its own moves after `records`, in each of a few games. */
+  const overlooked = (records: WireMove[], seed: number) =>
+    [1, 2, 3, 4, 5, 6].map((game) => {
+      const search = vi.spyOn(Searcher.prototype, 'search');
+      chooseMove(records, 'easy', seed, { ...quick, game });
+      const hidden = search.mock.calls[0][0].hidden!;
+      search.mockRestore();
+      const pos = Position.fromRecords(records);
+      const buffer = new Int32Array(512);
+      const moves = [...buffer.subarray(0, pos.legalMoves(buffer))].sort((a, b) => a - b);
+      const missed = moves.filter((m) => hidden(m, 0));
+      // The harder moves of a piece: any it does see is easier
+      for (const m of missed)
+        for (const o of moves)
+          if (moveFrom(o) === moveFrom(m) && !missed.includes(o))
+            expect(hardness(pos, o, 0)).toBeLessThan(hardness(pos, m, 0));
+      return missed.map((m) => Position.record(m));
+    });
+  // A knight each out and back: at plies 8, 12 and 16 the same position
+  const outAndBack = [
+    { from: 'Ab1', to: 'Bb3' },
+    { from: 'Ed5', to: 'Dd3' },
+    { from: 'Bb3', to: 'Ab1' },
+    { from: 'Dd3', to: 'Ed5' },
+  ];
+  const ply8 = demo.slice(0, 8);
+  const ply12 = [...ply8, ...outAndBack];
+  const ply16 = [...ply12, ...outAndBack];
+  const at8 = overlooked(ply8, 1);
+  expect(at8[0]).not.toEqual(at8[1]);
+  expect(overlooked(ply12, 2)).toEqual(at8);
+  expect(overlooked(ply16, 1)).not.toEqual(at8);
 });
