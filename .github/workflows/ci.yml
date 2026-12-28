@@ -53,8 +53,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: client/package-lock.json
+      # --no-audit: npm's audit downloads the registry's whole document for each
+      # package with an advisory and for its dependents, most of a cached
+      # install's time and more with every new advisory, for a report that
+      # fails nothing.
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
         working-directory: client
       - name: Run linter
         run: npm run lint
@@ -103,8 +107,9 @@ jobs:
       - name: Install server dependencies
         run: uv sync --locked --extra test
         working-directory: server
+      # --no-audit: as in the client job
       - name: Install client dependencies
-        run: npm ci
+        run: npm ci --no-audit
         working-directory: client
       # The Chromium download (~150MB) is cached per Playwright version; the
       # key comes from the lockfile so a bump invalidates it. OS packages are
