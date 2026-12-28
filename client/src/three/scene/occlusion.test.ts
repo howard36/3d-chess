@@ -92,11 +92,10 @@ describe('preloadBakedSet', () => {
     const fresh = await import('./occlusion');
     const source = (await import('../pieces')).pieceSet();
     const { loadPieceData } = await import('../pieces/pieceData');
-    vi.stubGlobal('requestIdleCallback', undefined);
     const tasks: (() => void)[] = [];
-    const timer = vi
-      .spyOn(window, 'setTimeout')
-      .mockImplementation((run) => tasks.push(run as () => void));
+    const timer = vi.fn((run: () => void) => tasks.push(run));
+    vi.stubGlobal('requestIdleCallback', undefined);
+    vi.stubGlobal('setTimeout', timer);
     const clone = vi.spyOn(BufferGeometry.prototype, 'clone');
     fresh.preloadBakedSet();
     await loadPieceData();
