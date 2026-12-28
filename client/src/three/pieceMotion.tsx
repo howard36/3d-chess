@@ -248,8 +248,14 @@ export const Jolt = ({
   }, [check, refused, still, invalidate]);
   useEffect(() => {
     if (cheerAt === undefined || still) return;
-    play.current = { kind: 'cheer', ms: -cheerAt, right: null };
+    const hop = { kind: 'cheer' as const, ms: -cheerAt, right: null };
+    play.current = hop;
     invalidate();
+    // Once the review steps back from the mate, a hop still waiting its turn
+    // is off; one already in the air lands
+    return () => {
+      if (play.current === hop && hop.ms < 0) play.current = null;
+    };
   }, [cheerAt, still, invalidate]);
 
   useFrame(({ camera }, delta) => {
