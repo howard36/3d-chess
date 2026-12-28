@@ -18,6 +18,7 @@ import {
   KNIGHT,
   PAWN,
   KING,
+  MAX_MOVES,
   Position,
   UNICORN,
   WEIGHTS,
@@ -160,7 +161,7 @@ export function sacrifice(pos: Position, move: number): boolean {
  * What a player overlooks grows with it.
  */
 export function tension(pos: Position): number {
-  const moves = new Int32Array(512);
+  const moves = new Int32Array(MAX_MOVES);
   const captures = pos.generate(moves, 0, true);
   const side = pos.side;
   let attacked = 0;

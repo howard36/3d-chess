@@ -448,6 +448,35 @@ it('promotes to every piece, the queen first, and names promotions on the wire',
   expect(pos.findMove({ from: 'Aa1', to: 'Ea1' })).toBe(0);
 });
 
+it('finds every move of an army whose ten pawns are all queens', () => {
+  // White's 21 pieces where a search for the most moves put them, and Black's king out of check
+  const army: [PieceType, string][] = [
+    [PieceType.Queen, 'Ab1 Bb3 Bc3 Bd3 Cb4 Cd5 Da2 Dc2 Dd2 Dd4 Ec4'],
+    [PieceType.Rook, 'Ae5 Ee1'],
+    [PieceType.Bishop, 'Ba3 Be3'],
+    [PieceType.Knight, 'Ac3 Cc1'],
+    [PieceType.Unicorn, 'Bd1 De2'],
+    [PieceType.King, 'Db2'],
+  ];
+  const board = new Board();
+  const pos = new Position();
+  for (const [type, squares] of army) {
+    for (const at of squares.split(' ').map(fromZXY)) {
+      board.setPiece(at, { type, color: 'white' });
+      pos.board[cellOf(at.x, at.y, at.z)] = TYPE_CODE[type];
+    }
+  }
+  const alone = fromZXY('Ea5');
+  board.setPiece(alone, { type: PieceType.King, color: 'black' });
+  pos.board[cellOf(alone.x, alone.y, alone.z)] = KING | BLACK;
+  pos.reset(WHITE_SIDE);
+  const moves = board
+    .generateAllLegalMoves('white')
+    .map(({ from, to }): WireMove => ({ from: toZXY(from), to: toZXY(to) }));
+  expect(moves).toHaveLength(469);
+  expect(moves.filter((move) => pos.findMove(move) === 0)).toEqual([]);
+});
+
 it('throws on a record it cannot play', () => {
   expect(() => Position.fromRecords([{ from: 'Aa1', to: 'Ea1' }])).toThrow(/Illegal/);
 });

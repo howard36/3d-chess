@@ -279,6 +279,13 @@ export const movePiece = (m: number) => (m >> 21) & 15;
 const encode = (from: number, to: number, promo: number, captured: number, piece: number) =>
   from | (to << 7) | (promo << 14) | (captured << 17) | (piece << 21);
 
+/**
+ * Room for all of a side's moves in one list: a typed array drops writes past
+ * its end without a word. The most a search over placements found, with all
+ * ten pawns queens, is 474.
+ */
+export const MAX_MOVES = 512;
+
 /** What a pawn may become, best first (the engine lists them Q, R, B, N, U). */
 const PROMOTIONS = [QUEEN, KNIGHT, ROOK, BISHOP, UNICORN];
 
@@ -625,7 +632,7 @@ export class Position {
     const f = cellOf(from.x, from.y, from.z);
     const t = cellOf(to.x, to.y, to.z);
     const promo = record.promotion ? LETTER_PROMO[record.promotion] : 0;
-    const moves = new Int32Array(256);
+    const moves = new Int32Array(MAX_MOVES);
     const n = this.legalMoves(moves);
     for (let i = 0; i < n; i++) {
       const m = moves[i];
@@ -1074,7 +1081,7 @@ export class Position {
 
   /** Writes the side to move's legal moves into `out`; returns how many. */
   legalMoves(out: Int32Array): number {
-    const scratch = new Int32Array(512);
+    const scratch = new Int32Array(MAX_MOVES);
     const end = this.generate(scratch, 0);
     let n = 0;
     for (let i = 0; i < end; i++) {

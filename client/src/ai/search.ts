@@ -17,6 +17,7 @@ import {
   BLACK,
   BLACK_SIDE,
   KING,
+  MAX_MOVES,
   PAWN,
   QUEEN,
   WHITE_SIDE,
@@ -38,7 +39,7 @@ const MAX_PLY = 64;
  * win as sure as a piece up, still less than the queen the pawn becomes.
  */
 const KPK_WIN_BONUS = 500;
-const MOVES_PER_PLY = 512;
+const MOVES_PER_PLY = MAX_MOVES;
 
 interface SearchLimits {
   /** The deepest iteration, in plies. */
