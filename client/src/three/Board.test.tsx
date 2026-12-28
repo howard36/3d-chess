@@ -27,6 +27,7 @@ import { fromZXY } from '../engine/coords';
 import { IntroContext } from './intro/clock';
 import type { IntroClock } from './intro/clock';
 import { introPlan, replayAt } from './intro/timeline';
+import { onToppled } from './toppled';
 
 type Renderer = { scene: unknown };
 type Color = 'white' | 'black';
@@ -1178,6 +1179,96 @@ describe('Board', () => {
       });
       expect(last(drawn.checks)?.mated).toBe(true);
       expect(kingBody().inCheck).toBe(true);
+    });
+
+    describe('a mate', () => {
+      // The rook's arrival on TO mates the king beside it, who has a pawn left. The way he falls,
+      // away from the rook, is not the way he falls unless told: the camera's right, here +x.
+      const KING = { x: 1, y: 3, z: 2 };
+      const withLoser = (b: EngineBoard) => {
+        b.setPiece({ x: 4, y: 4, z: 4 }, null);
+        b.setPiece(KING, { type: PieceType.King, color: 'black' });
+        b.setPiece({ x: 3, y: 1, z: 2 }, { type: PieceType.Pawn, color: 'black' });
+        return b;
+      };
+      const matedBoard = () => (
+        <Board
+          board={withLoser(boardAfterMove())}
+          currentTurn="black"
+          lastMove={lastMove(1)}
+          gameOver={{ result: 'checkmate', winner: 'white' }}
+        />
+      );
+
+      // A piece's body as drawn: how high it stands, and which way its top points
+      function bodyOf(renderer: Renderer, type: PieceType, color: Color) {
+        const mesh = findPiece(renderer, type, color).find(
+          (node) => node.props.userData?.hoveredBody !== undefined,
+        ).instance as unknown as Object3D;
+        mesh.updateWorldMatrix(true, false);
+        return {
+          height: mesh.getWorldPosition(new Vector3()).y,
+          top: new Vector3(0, 1, 0).transformDirection(mesh.matrixWorld),
+        };
+      }
+
+      // Plays on for three seconds: when the king strikes the floor, which
+      // way his crown then lies, and the pieces that hop, in turn
+      async function watch(renderer: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>) {
+        // (the farthest from the king first: hopping at once is not in turn)
+        const others = [
+          ['white', PieceType.King],
+          ['white', PieceType.Rook],
+          ['black', PieceType.Pawn],
+        ] as const;
+        const heights = () => others.map(([color, type]) => bodyOf(renderer, type, color).height);
+        const rest = heights();
+        const hopped = new Set<string>();
+        let ms = 0;
+        let struckMs = NaN;
+        const stop = onToppled(() => (struckMs = ms));
+        while (ms < 3000) {
+          ms += 20;
+          await act(async () => {
+            await renderer.advanceFrames(1, 0.02);
+          });
+          heights().forEach((height, i) => {
+            if (height > rest[i] + 0.02) hopped.add(others[i].join(' '));
+          });
+        }
+        stop();
+        const { top } = bodyOf(renderer, PieceType.King, 'black');
+        return { struckMs, top, hopped: [...hopped] };
+      }
+
+      const [kingX, , kingZ] = toWorld(KING, 'white');
+      const [rookX, , rookZ] = toWorld(TO, 'white');
+      const away = new Vector3(kingX - rookX, 0, kingZ - rookZ).normalize();
+
+      it('knocks the king over away from his attacker, and the winners hop, nearest first', async () => {
+        const renderer = await ReactThreeTestRenderer.create(
+          <Board board={withLoser(boardBeforeMove())} currentTurn="white" />,
+        );
+        await renderer.update(matedBoard());
+        const landed = touchdownMs(arriving(FROM, TO));
+        await act(async () => {
+          await renderer.advanceFrames(Math.ceil(landed / 10), 0.01);
+        });
+        const { struckMs, top, hopped } = await watch(renderer);
+        // Knocked, he hangs at the edge of his balance before he goes over
+        expect(struckMs).toBeGreaterThan(800);
+        expect(top.dot(away)).toBeGreaterThan(0.95);
+        expect(hopped).toEqual(['white Rook', 'white King']);
+      });
+
+      it('from history, only lets the king fall, away from his attacker too', async () => {
+        const { struckMs, top, hopped } = await watch(
+          await ReactThreeTestRenderer.create(matedBoard()),
+        );
+        expect(struckMs).toBeLessThan(600);
+        expect(top.dot(away)).toBeGreaterThan(0.95);
+        expect(hopped).toEqual([]);
+      });
     });
 
     it('times the last move’s mark by the glide of that move', async () => {
