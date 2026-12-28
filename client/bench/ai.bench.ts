@@ -90,10 +90,11 @@ const GROUP = 'A1 · The computer thinks (hard level, fixed nodes)';
 emit('ai', {
   intros: {
     [GROUP]:
-      `\`chooseMove\` at the hard level, stopped after ${NODES.toLocaleString('en-US')} positions ` +
-      'instead of by the clock, in the positions below: the same search work every run, so the ' +
-      'time is the search’s speed. In the app the search has a fixed time (by level) in a worker, ' +
-      'so a faster search looks deeper in the same wait; the browser tier times the wait itself.',
+      '`chooseMove` as the engine at full stretch (`hardFixed` in `ai/levels.ts`, not the level ' +
+      `Hard), stopped after ${NODES.toLocaleString('en-US')} positions in the positions below: the ` +
+      'same search work every run, so the time is the search’s speed. In the app the levels search ' +
+      'in a worker, to a depth or a budget of positions, so a faster search answers sooner; the ' +
+      'browser tier times that answer.',
   },
   workloads: {
     [GROUP]: {

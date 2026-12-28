@@ -1707,7 +1707,7 @@ scene opened on such a phone, the first board frame
 (joining a game, playing the computer), a game reopened (a long one, and one against the
 computer on a phone), a finished game's review (from "Review" to every mark in, its marks
 checked the same in every run), a move landing (the player's and the opponent's), a piece
-selected, and the computer's search speed (at a fixed time a move, speed is strength).
+selected, and the computer's search speed (its time over a fixed number of positions).
 Each runs from the player's action (a click, a navigation, the opponent's send) to what
 the player sees,
 never from a point in between, which a change can move without the player noticing. The
