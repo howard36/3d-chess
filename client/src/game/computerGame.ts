@@ -36,8 +36,8 @@ export interface ComputerGame {
 
 /**
  * The computer accepts a draw only when it stands this badly or worse, in
- * centipawns for its own side: about a minor piece and a half down, or
- * facing a winning attack.
+ * centipawns for its own side: about a pawn and a half down, or facing a
+ * winning attack.
  */
 export const ACCEPTS_DRAW_AT = -150;
 

@@ -1,7 +1,7 @@
 // A move typed as text, for players who cannot use a pointer on the 3D board
-// (keyboard-only, screen readers). The notation is the one the move list
-// shows: two cells as level-file-rank, e.g. "Bb1-Cb1", with "=Q" (or R, B, N,
-// U) for a promotion.
+// (keyboard-only, screen readers): two cells as level-file-rank, e.g.
+// "Bb1-Cb1", with "=Q" (or R, B, N, U) for a promotion. The move list writes
+// moves another way (notation.ts).
 
 import { fromZXY, sameCoord, toZXY } from '../engine/coords';
 import type { Board, Move } from '../engine';

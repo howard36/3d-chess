@@ -1429,10 +1429,9 @@ body {
 }
 /* The top layout: the steps under the tower behind the result
    card; put away, they take the pill's place at the top (the HUD's band,
-   which the board stays below), the rematch and the way home under the
-   tower (.hud-end), and the
-   list opens under them on asking, a few moves tall, so it covers little of
-   the tower */
+   which the board stays below), the rematch under the tower
+   (.hud-new-game), and the list opens under them on asking, a few moves
+   tall, so it covers little of the tower */
 @media (min-height: 481px) and (not (((min-aspect-ratio: 3/2) and (min-width: 1200px)) or ((min-aspect-ratio: 4/3) and (min-width: 1460px)))) {
   .hud-history {
     top: auto;

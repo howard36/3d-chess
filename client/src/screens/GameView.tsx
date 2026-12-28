@@ -437,8 +437,8 @@ const GameView: React.FC<GameViewProps> = ({
           />
         </div>
       )}
-      {/* The review: the way home and the rematch, one row below the tower
-          in a narrow window, else home at the top left (index.css, .hud-end) */}
+      {/* The review: the way home at the top left and the rematch below the
+          tower, in every layout (index.css, .hud-end) */}
       {afterResult && (
         <div className="hud-end" inert={replaced}>
           <HomeLink />
@@ -459,11 +459,10 @@ export default GameView;
 
 /**
  * The way home from a game, once it is over (while it is on, the player
- * stays in it): at the top left, across from the way to the tutorial, or in
- * a narrow window's review beside the rematch (index.css, .hud-home,
- * .hud-end). A house and "Home" where the window has room, the house alone in
- * a circle where it has not. The game stays as it is: its address brings the
- * player back to their seat.
+ * stays in it): at the top left, across from the way to the tutorial
+ * (index.css, .hud-home). A house and "Home" where the window has room, the
+ * house alone in a circle where it has not. The game stays as it is: its
+ * address brings the player back to their seat.
  */
 function HomeLink() {
   const navigate = useNavigate();
