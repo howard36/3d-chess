@@ -1,4 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameSocket } from '../hooks/useGameSocket';
@@ -114,6 +115,25 @@ describe('GameScreen: a rematch against a friend', () => {
   it("offers one again after declining the opponent's", () => {
     render(pageFor(fakeSocket([over({ by: 'black', declined: true })])));
     expect(go()).toHaveAccessibleName('Rematch');
+  });
+
+  it.each([
+    // The offer's side, and the button in focus that goes when it is declined
+    ['black', 'Decline'],
+    ['white', 'Review'],
+  ] as const)('closes with Escape once %s\'s offer is declined and "%s" gone', async (by, name) => {
+    const { rerender } = render(pageFor(fakeSocket([over({ by })])));
+    const card = screen.getByRole('dialog');
+    const button = screen.getByRole('button', { name });
+    act(() => button.focus());
+    if (name === 'Decline') await userEvent.keyboard('{Enter}');
+    const decliner = by === 'white' ? 'black' : 'white';
+    rerender(pageFor(fakeSocket([over({ by }), { type: 'rematch_declined', by: decliner }])));
+    expect(button).not.toBeInTheDocument();
+    // On the card, where an Enter still held presses nothing
+    expect(card).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(card).not.toBeInTheDocument();
   });
 
   it('sends nothing while the connection is down', () => {
