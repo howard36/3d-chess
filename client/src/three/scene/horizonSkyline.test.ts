@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MathUtils } from 'three';
 import { PieceType } from '../../engine/pieces';
 import {
   BLACK_LOOK,
@@ -17,12 +18,23 @@ import type { Range, Skyline } from './horizonSkyline';
 const DEG = Math.PI / 180;
 const skylines = RANGES.map((r) => ({ range: r, skyline: skylineOf(r) }));
 
+/** The angle between a column's azimuth (radians) and another (degrees), in radians. */
+const apart = (a: number, at: number) =>
+  Math.abs(Math.atan2(Math.sin(a - at * DEG), Math.cos(a - at * DEG)));
+
 /** The columns within `half` degrees of an azimuth (degrees). */
 const near = ({ azimuth, columns }: Skyline, at: number, half: number) =>
-  columns.filter((_, i) => {
-    const d = Math.atan2(Math.sin(azimuth[i] - at * DEG), Math.cos(azimuth[i] - at * DEG));
-    return Math.abs(d) <= half * DEG;
-  });
+  columns.filter((_, i) => apart(azimuth[i], at) <= half * DEG);
+
+/** The skyline's height at an azimuth (radians), between the columns either side of it. */
+const topAt = ({ azimuth, columns }: Skyline, at: number) => {
+  const i = Math.max(
+    azimuth.findIndex((a) => a >= at),
+    1,
+  );
+  const along = (at - azimuth[i - 1]) / (azimuth[i] - azimuth[i - 1]);
+  return MathUtils.lerp(columnTop(columns[i - 1]), columnTop(columns[i]), along);
+};
 
 describe('the far hills', () => {
   it('go all the way round and close up behind', () => {
@@ -53,11 +65,24 @@ describe('the far hills', () => {
   });
 
   it('raise each piece to its height, and only near its place', () => {
-    for (const { range, skyline } of skylines)
+    for (const { range, skyline } of skylines) {
       for (const s of range.summits) {
         const here = Math.max(...near(skyline, s.azimuth, 1.5).map(columnTop));
         expect(Math.abs(here - s.top)).toBeLessThan(0.8);
       }
+      // Clear of every piece and the hill it stands on, the range is as it
+      // would be with no pieces (whose columns stand at other azimuths)
+      const plain = skylineOf({ ...range, summits: [] });
+      const clear = skyline.azimuth.flatMap((a, i) =>
+        range.summits.every((s) => apart(a, s.azimuth) > 8 * DEG) ? [i] : [],
+      );
+      expect(clear.length).toBeGreaterThan(skyline.columns.length / 3);
+      for (const i of clear) {
+        const a = skyline.azimuth[i];
+        const raised = columnTop(skyline.columns[i]) - topAt(plain, a);
+        expect(Math.abs(raised), `at ${(a / DEG).toFixed(1)}°`).toBeLessThan(0.2);
+      }
+    }
   });
 
   it('show sky through a piece where the piece does: the cross, the mitre, the muzzle', () => {
