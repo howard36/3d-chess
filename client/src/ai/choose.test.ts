@@ -1,5 +1,6 @@
 import { Board } from '../engine/board';
 import { moveFromMessage } from '../engine/protocol';
+import { BRILLIANT_HARDNESS } from '../game/analysis';
 import { SHORT_GAME } from '../game/shortGame';
 import {
   ANALYSIS_NODES,
@@ -131,26 +132,52 @@ describe('a review’s look at a position', () => {
     expect(analysePosition(demo, { maxNodes: 4000 }).best).toBeNull();
   });
 
+  it('says how hard the move that led there was to see, and whether it was a sacrifice', () => {
+    const played = (ply: number) => analysePosition(demo.slice(0, ply), { maxNodes: 1 }).played;
+    expect(played(0)).toBeUndefined();
+    // White's queen goes to Cc4, where Black's pawn takes it: hard enough for a brilliant move
+    expect(played(3)!.sacrifice).toBe(true);
+    expect(played(3)!.hardness).toBeGreaterThan(BRILLIANT_HARDNESS);
+    // Black's queen takes the piece that just moved; White's rook takes with nothing at risk
+    expect(played(6)!.hardness).toBe(0);
+    expect(played(7)!.sacrifice).toBe(false);
+  });
+
+  /** What a look's own search came to: how deep it went, over how many positions. */
+  const searchOf = (look: () => unknown) => {
+    const search = vi.spyOn(Searcher.prototype, 'search');
+    try {
+      look();
+      return search.mock.results[0].value as ReturnType<Searcher['search']>;
+    } finally {
+      search.mockRestore();
+    }
+  };
+
+  /** A fast machine's clock: a millisecond on each time the search reads it, every 1,024 positions. */
+  const fastClock = () => {
+    let ms = 0;
+    return () => ms++;
+  };
+
   it('looks past a forced move as past any other', () => {
-    const forced = analysePosition(FORCED, { maxNodes: 20000 });
-    expect(forced.best).toBeTruthy();
-    expect(
-      new Searcher(Position.fromRecords(FORCED)).search({
-        maxDepth: 40,
-        timeMs: 1e6,
-        maxNodes: 20000,
-        margin: 0,
-      }).depth,
-    ).toBe(1);
-    expect(
-      new Searcher(Position.fromRecords(FORCED)).search({
-        maxDepth: 40,
-        timeMs: 1e6,
-        maxNodes: 20000,
-        margin: 0,
-        deepenForced: true,
-      }).depth,
-    ).toBeGreaterThan(1);
+    // Playing the one legal move needs no choosing, and so no look past it
+    expect(chooseMove(FORCED, 'hard', 1, { maxNodes: 20000 })).toMatchObject({
+      forced: true,
+      depth: 1,
+    });
+    expect(searchOf(() => analysePosition(FORCED, { maxNodes: 20000 })).depth).toBeGreaterThan(1);
+  });
+
+  it('stops at its number of positions, not by the clock, the same on every machine', () => {
+    const records = demo.slice(0, 6);
+    const { nodes } = searchOf(() => analysePosition(records, { now: fastClock() }));
+    expect(nodes).toBeGreaterThanOrEqual(ANALYSIS_NODES);
+    expect(nodes).toBeLessThanOrEqual(ANALYSIS_NODES + 1024);
+    // Searched again, it goes on past that to the depth asked (some 200,000 here)
+    const again = searchOf(() => recheckPosition(records, 7, { now: fastClock() }));
+    expect(again.depth).toBe(7);
+    expect(again.nodes).toBeGreaterThan(ANALYSIS_NODES);
   });
 });
 
