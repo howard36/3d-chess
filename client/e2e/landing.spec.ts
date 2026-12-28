@@ -44,6 +44,30 @@ test('for a player who asked for less motion, the picture is all there is', asyn
   await context.close();
 });
 
+test('for a player who asked for less motion, no control animates', async ({ browser }) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  // Every element, and its pseudo-elements, that the stylesheets animate or ease
+  const animated = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('*')].flatMap((el) =>
+        ['', '::before', '::after']
+          .filter((part) => {
+            const style = getComputedStyle(el, part);
+            return style.animationName !== 'none' || /[1-9]/.test(style.transitionDuration);
+          })
+          .map((part) => `${el.tagName}.${el.getAttribute('class')}${part}`),
+      ),
+    );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play a friend' }).hover();
+  expect(await animated()).toEqual([]);
+  await page.goto('/learn/pawn');
+  await expect(page.locator('.learn-step').first()).toBeVisible();
+  expect(await animated()).toEqual([]);
+  await context.close();
+});
+
 // r3f mounts a canvas's scene within the canvas's own commit, so a page
 // left the moment its canvas comes (the preview's, the tutorial's) has
 // nothing left to connect its events to a gone container
