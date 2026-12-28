@@ -2,10 +2,17 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    environment: 'jsdom',
     globals: true,
     setupFiles: './src/setupTests.ts',
     exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**'],
+    // jsdom takes over half a second to set up, in every file that runs in it:
+    // the component tests (.tsx) do, and the rest run in plain Node. One of
+    // those that needs a document asks for it in its first line:
+    // `// @vitest-environment jsdom`
+    projects: [
+      { extends: true, test: { name: 'dom', environment: 'jsdom', include: ['**/*.test.tsx'] } },
+      { extends: true, test: { name: 'node', environment: 'node', exclude: ['**/*.test.tsx'] } },
+    ],
     coverage: {
       // The rules engine, the computer player and the log-derived game state
       // are gated; hooks and lib are reported for visibility only (no

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PieceType } from '../../engine/pieces';
 import { pieceSet } from '../pieces';
