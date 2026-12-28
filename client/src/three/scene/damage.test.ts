@@ -389,6 +389,27 @@ describe('passes', () => {
     expect(drawn(state, root, rects)).toBeLessThan(drawn(state, root, [union]));
   });
 
+  it('hands over one rect, not two alike, for an object changed where it stands', () => {
+    // The pointer coming onto the tower changes a uniform of every piece in
+    // each of its frames, and merging takes about the cube of the rects' number
+    const at = Array.from({ length: 40 }, (_, i): [number, number] => [
+      (i % 8) * 0.9 - 3.15,
+      Math.floor(i / 8) - 2,
+    ]);
+    const { boxes, state, frame } = scene(at);
+    boxes.forEach(glow);
+    const union = frame() as Rect;
+    expect(state.parts).toHaveLength(40);
+    // The same passes as from two apiece
+    const rects = passes(state, union);
+    state.parts = state.parts.flatMap((r) => [r, { ...r }]);
+    expect(passes(state, union)).toEqual(rects);
+    // One that moved is still redrawn where it was and where it is
+    boxes[0].position.x -= 0.2;
+    frame();
+    expect(state.parts).toHaveLength(2);
+  });
+
   it('draws the rects a frame before left undrawn as passes of their own', () => {
     const { root, boxes, state, frame } = scene([
       [-3, 0],
