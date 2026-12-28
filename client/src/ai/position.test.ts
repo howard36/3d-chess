@@ -210,8 +210,7 @@ it('turns dead when the bare king takes a piece, as the engine does', () => {
 const termsKept = (pos: Position) => [
   ...pos.terms.subarray(pos.ply * TERMS, (pos.ply + 1) * TERMS),
 ];
-const termsCounted = (pos: Position) => {
-  const fresh = new Position(pos.w);
+const termsCounted = (pos: Position, fresh = new Position(pos.w)) => {
   fresh.board.set(pos.board);
   fresh.reset(pos.side);
   return [...fresh.terms.subarray(0, TERMS)];
@@ -225,9 +224,12 @@ it.each([
   (_, weights) => {
     // Every move the rules allow but for the king's safety, from each position
     // of random games: the sums kept against a count over the pieces, and
-    // make()'s verdict against looking for an attack on the king
+    // make()'s verdict against looking for an attack on the king. Compared in
+    // plain code and counted on one board, over 50,000 moves: expect() and a
+    // new board for each would take most of the test's time.
     const random = rng(11);
     const out = new Int32Array(512);
+    const fresh = new Position(weights);
     let made = 0;
     let illegal = 0;
     let gaveCheck = 0;
@@ -236,24 +238,31 @@ it.each([
       for (let ply = 0; ply < 160; ply++) {
         const n = pos.generate(out, 0);
         const legal: number[] = [];
+        const wrong: object[] = [];
         for (let i = 0; i < n; i++) {
           const side = pos.side;
           const quiet = !moveCaptured(out[i]) && !movePromotion(out[i]);
           const checks = quiet && pos.givesCheck(out[i]);
           const ok = pos.make(out[i]);
           const k = pos.king[side];
-          expect(ok).toBe(k < 0 || !pos.attacked(k, side ^ 1));
+          if (ok !== (k < 0 || !pos.attacked(k, side ^ 1)))
+            wrong.push({ ...Position.record(out[i]), make: ok });
           // givesCheck() sees, before the move, what inCheck() finds after it
           if (quiet) {
-            expect(checks).toBe(pos.inCheck());
+            if (checks !== pos.inCheck())
+              wrong.push({ ...Position.record(out[i]), givesCheck: checks });
             if (checks) gaveCheck++;
           }
-          expect(termsKept(pos)).toEqual(termsCounted(pos));
+          const kept = termsKept(pos);
+          const counted = termsCounted(pos, fresh);
+          if (kept.some((sum, t) => sum !== counted[t]))
+            wrong.push({ ...Position.record(out[i]), kept: `${kept}`, counted: `${counted}` });
           if (ok) legal.push(out[i]);
           else illegal++;
           made++;
           pos.unmake(out[i]);
         }
+        expect(wrong, `game ${game}, ply ${ply}`).toEqual([]);
         if (legal.length === 0) break;
         const captures = legal.filter((m) => moveCaptured(m));
         const pool = captures.length && random() < 0.5 ? captures : legal;

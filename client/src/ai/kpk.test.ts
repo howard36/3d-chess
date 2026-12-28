@@ -122,12 +122,16 @@ it('solves king and pawn against king as the engine’s own moves do, for either
   const states = reference(sq('Cd4'), sq('De4'), sq('Ee4'));
   expect(states.length).toBeGreaterThan(50_000);
   let wins = 0;
+  // Compared in plain code: over 100,000 calls to expect() take seconds
+  const wrong: object[] = [];
   for (const s of states) {
-    expect(kpkWins(s.p, WHITE_SIDE, s.wk, s.bk, !s.black)).toBe(s.win);
+    const asWhite = kpkWins(s.p, WHITE_SIDE, s.wk, s.bk, !s.black);
     // Black's pawn: the same position turned through the centre of the cube
-    expect(kpkWins(turn(s.p), BLACK_SIDE, turn(s.wk), turn(s.bk), !s.black)).toBe(s.win);
+    const asBlack = kpkWins(turn(s.p), BLACK_SIDE, turn(s.wk), turn(s.bk), !s.black);
+    if (asWhite !== s.win || asBlack !== s.win) wrong.push({ ...s, asWhite, asBlack });
     if (s.win) wins++;
   }
+  expect(wrong.slice(0, 5)).toEqual([]);
   // Both answers come up, many times
   expect(wins).toBeGreaterThan(10_000);
   expect(states.length - wins).toBeGreaterThan(5_000);
