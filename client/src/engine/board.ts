@@ -127,10 +127,6 @@ export class Board {
     this.cells = new Array<Piece | null>(CELLS).fill(null);
   }
 
-  isInside(coord: Coord): boolean {
-    return inBoard(coord.x, coord.y, coord.z);
-  }
-
   setPiece(coord: Coord, piece: Piece | null): void {
     this.cells[cellOf(coord.x, coord.y, coord.z)] = piece;
   }
@@ -270,36 +266,13 @@ export class Board {
   }
 
   /**
-   * Squares the piece at `from` attacks: every square it could capture on if
-   * an enemy piece stood there. Differs from generatePotentialMoves in two
-   * ways that matter for check detection on arbitrary squares: a pawn attacks
-   * its capture squares whether or not they are occupied (and never the
-   * square it steps to), and a ray counts the first piece it hits whatever
-   * its colour (a friendly piece there is defended).
-   */
-  generateAttackedSquares(from: Coord): Coord[] {
-    const piece = this.getPiece(from);
-    if (!piece) throw new Error(`No piece at ${toZXY(from)}`);
-    const at = cellOf(from.x, from.y, from.z);
-    if (piece.type === PieceType.Pawn) return PAWN_CAPTURES[piece.color][at].map(coordOf);
-    if (piece.type === PieceType.Knight) return KNIGHT_JUMPS[at].map(coordOf);
-    const attacked: Coord[] = [];
-    const { from: d0, to: d1, sliding } = DIRECTIONS[piece.type];
-    for (let d = d0; d < d1; d++) {
-      for (const to of RAYS[at][d]) {
-        attacked.push(coordOf(to));
-        if (this.cells[to] || !sliding) break;
-      }
-    }
-    return attacked;
-  }
-
-  /**
-   * True if any piece of `byColor` attacks the cell (as generateAttackedSquares
-   * counts attacks). Looks outward from the cell instead of at every piece:
-   * along each direction the first piece met attacks it if it moves that way
-   * (the queen always, the king from one step), then the knights' and pawns'
-   * squares.
+   * True if any piece of `byColor` attacks the cell: could capture on it if an
+   * enemy piece stood there. So a pawn attacks its capture squares whether or
+   * not they are occupied (and never the squares it steps to), and a piece of
+   * `byColor` on the cell counts as attacked (it is defended). Looks outward
+   * from the cell instead of at every piece: along each direction the first
+   * piece met attacks it if it moves that way (the queen always, the king from
+   * one step), then the knights' and pawns' squares.
    */
   private attacks(target: number, byColor: Color): boolean {
     const cells = this.cells;
@@ -332,7 +305,7 @@ export class Board {
     return false;
   }
 
-  /** True if any piece of `byColor` attacks `target` (see generateAttackedSquares). */
+  /** True if any piece of `byColor` attacks `target` (see attacks()). */
   isSquareAttacked(target: Coord, byColor: 'white' | 'black'): boolean {
     return this.attacks(cellOf(target.x, target.y, target.z), byColor);
   }
