@@ -628,7 +628,8 @@ Message flow, happy path:
    than `game_full`, so a tab whose `game_joined` was lost can simply repeat its join; it is
    answered with `game_joined` then a `game_state` snapshot (as a rejoin would be), not a
    second `game_start`.
-3. Moves: `move {from, to, promotion?}` → server checks turn parity → `move_made` to both.
+3. Moves: `move {from, to, promotion?, ply?}` → server checks turn parity, and `ply` when it is
+   given (see 7) → `move_made` to both.
 4. Reload/rejoin: `rejoin_game {gameId, color, clientId?, takeover?}` →
    `game_state {color, started, moves}`.
    If another socket already held that seat, the server closes it with WebSocket close
@@ -671,6 +672,11 @@ Message flow, happy path:
    record keeps the latest request (`takebackRequest`, `{by, ply, declined?}`), which a
    `game_state` carries, and it stands and lapses as a draw offer does (`game/ending.ts`,
    `selectTakebackRequest`); the same refusals apply (`game_not_started`, `game_over`).
+   A player whose request stands on their own turn may play on instead, and the opponent may
+   grant it while that move is on its way: it would still be their turn, on a board two moves
+   back. So such a move names the `ply` it was made at, and the server refuses it with
+   `invalid_move` when the record no longer has that many moves; the player sees the board
+   taken back and the refusal, and moves again. No other move carries `ply`.
 8. A rematch, once the game is over: `offer_rematch` → `rematch_offered {by}` to both; the
    opponent's `decline_rematch` → `rematch_declined {by}` (the side declining), or
    `accept_rematch` (or an `offer_rematch` of their own: both asked) → a new game with both

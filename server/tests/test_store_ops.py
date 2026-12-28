@@ -44,10 +44,9 @@ def white_creator(monkeypatch):
     monkeypatch.setattr(modal_app._rng, "choice", lambda seq: "white")
 
 
-def move(frm, to, promotion=None):
-    return Move.model_validate(
-        {"type": "move", "from": frm, "to": to, **({"promotion": promotion} if promotion else {})}
-    )
+def move(frm, to, promotion=None, ply=None):
+    fields = {"type": "move", "from": frm, "to": to, "promotion": promotion, "ply": ply}
+    return Move.model_validate({k: v for k, v in fields.items() if v is not None})
 
 
 def test_create_game_claims_one_seat(white_creator):
@@ -284,6 +283,25 @@ def test_a_take_back_granted_removes_the_move_and_its_reply():
     request_takeback(store, "G00001", "white")
     accept_takeback(store, "G00001", "black")
     assert store["G00001"]["moves"] == []
+
+
+def test_a_move_made_before_the_take_back_was_heard_of_is_refused():
+    store = under_way()
+    record_move(store, "G00001", "white", move("Aa2", "Aa3"))
+    record_move(store, "G00001", "black", move("Ea4", "Ea3"))
+    request_takeback(store, "G00001", "white")
+    accept_takeback(store, "G00001", "black")
+    # White's turn before and after: only its ply tells that the piece it
+    # moves is back on Aa2
+    on_its_way = move("Aa3", "Aa4", ply=2)
+    assert refusal(record_move, store, "G00001", "white", on_its_way) == "invalid_move"
+    assert store["G00001"]["moves"] == []
+    # A move made on the board as it now stands goes, with its ply or without
+    # (a page from before the field), and the record keeps no ply
+    for frm, to, color, ply in (("Ab2", "Ab3", "white", 0), ("Ea4", "Ea3", "black", None)):
+        made = record_move(store, "G00001", color, move(frm, to, ply=ply))
+        assert made == {"by": color, "from": frm, "to": to}
+    assert len(store["G00001"]["moves"]) == 2
 
 
 def test_a_take_back_declined_or_lapsed():

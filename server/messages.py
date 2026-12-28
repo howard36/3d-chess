@@ -197,6 +197,10 @@ class Move(BaseModel):
     from_: constr(pattern=r'^[A-E][a-e][1-5]$') = Field(..., alias='from')
     to: constr(pattern=r'^[A-E][a-e][1-5]$')
     promotion: Promotion | None = None
+    ply: conint(ge=0) | None = Field(
+        None,
+        description='How many moves had been played on the board it was made on. When given, the move is refused if the game no longer has that many: a take-back was granted while it was on its way.',
+    )
 
 
 class MoveMade(BaseModel):
