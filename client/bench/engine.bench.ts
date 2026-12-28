@@ -101,18 +101,19 @@ emit('engine', {
       'and `Board.tsx` for each king), plus once per move announcement: every render pays it, whatever ' +
       'caused the render.',
     [ALL]:
-      '`generateAllLegalMoves`: every pseudo-legal move played out on a cloned board and tested for ' +
-      'check. The core cost of the end-of-game test below.',
+      '`generateAllLegalMoves`: every pseudo-legal move played on the board itself, tested for check ' +
+      'and taken back.',
     [OVER]:
       'After every move the replay asks whether the side to move is mated or stalemated ' +
       '(`gameOverAt` in `game/history.ts`: `isCheckmate` then `isStalemate`). In a live position that ' +
-      'generates every legal move of the side to move. The *what-if* rows (not app code) answer the ' +
-      'same question stopping at the first legal move, for comparison.',
+      'stops at the first legal move found. The *what-if* rows (not app code) stop there too, but try ' +
+      'each move on a copy of the board, for comparison.',
     [PRIMS]: 'The building blocks every replay step and every legality test is made of.',
     [PERFT]:
-      'Counts the legal move tree from a position (the classic move-generator benchmark). No feature ' +
-      'of the app searches ahead, so this is a throughput reference, and its node counts are a ' +
-      'checksum that the engine did the same work in every run.',
+      'Counts the legal move tree from a position (the classic move-generator benchmark). The ' +
+      'computer player searches ahead on a board of its own (`ai/position.ts`), so this is a ' +
+      'throughput reference, and its node counts are a checksum that the engine did the same work ' +
+      'in every run.',
   },
   facts: {
     'perft(1) opening': perftCounts.opening1,
