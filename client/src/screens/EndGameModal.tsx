@@ -58,6 +58,16 @@ const EndGameModal: React.FC<EndGameModalProps> = ({
     : result === 'resignation'
       ? resultWords({ result, winner }, seat).how
       : 'by checkmate';
+  const card = React.useRef<HTMLDivElement>(null);
+  // The button in focus can go as the rematch changes ("Decline", once
+  // answered), which drops the focus to the page, out of Escape's reach: the
+  // card takes it, not its call to action, so that an Enter pressed again or
+  // held down never offers a rematch
+  React.useLayoutEffect(() => {
+    // Not focusFromCode: it follows the player's own press (CLAUDE.md "Gotchas")
+    // eslint-disable-next-line no-restricted-syntax
+    if (document.activeElement === document.body) card.current?.focus({ preventScroll: true });
+  });
   return (
     <div
       className="hud-veil"
@@ -70,6 +80,7 @@ const EndGameModal: React.FC<EndGameModalProps> = ({
       }}
     >
       <div
+        ref={card}
         className="hud-dialog"
         role="dialog"
         aria-modal="true"
