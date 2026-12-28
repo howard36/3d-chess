@@ -1696,9 +1696,9 @@ production build end to end in headless Chromium (`client/scripts/bench-browser.
 software WebGL, so its frame times are only relative; it walks into a game through the UI
 the way the e2e suite does, by role and name, so a change to the way into a game must keep
 it walking). Cases marked ⚠ are adversarial. Numbers compare only between runs on one
-machine; the report records the machine, the commit and each tier's run time. A browser
-section that fails is a "failed" row in the report and fails the tier: `run.mjs` says so
-in the report and exits 1.
+machine; the report records the machine, the commit and each tier's run time. A server or
+browser section that fails is a "failed" row in the report and fails the tier: `run.mjs`
+says so in the report and exits 1.
 
 **The primary rows** (`bench/primary.mjs`) are one number for each moment a player waits
 on (CLAUDE.md "Performance"): the start page usable and answering its first click, a shared

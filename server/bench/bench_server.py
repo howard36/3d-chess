@@ -9,7 +9,8 @@ A full run takes roughly 35-45 s on a 4-core VM; `--quick` is a smoke run of a
 few seconds. `--only` takes comma-separated section keys (see SECTION_KEYS)
 and starts only the servers those sections need. Every network await has a
 timeout and every section a wall-clock cap, so a failed or slow case becomes a
-row (or a failed section) rather than a hung run. Per-section wall time goes to
+row (or a failed section) rather than a hung run; a failed section also makes the
+script exit 1, once the report is written. Per-section wall time goes to
 raw["timings"] and a summary to stderr.
 
 Each section carries `metrics`, aligned 1:1 with `rows`: null, or the row's
@@ -630,11 +631,16 @@ class LiveServer:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if self.proc is None or self.proc.poll() is not None:
-                raise RuntimeError(f"uvicorn ({self.name}) exited early; see {self.log_path}")
+                raise RuntimeError(f"uvicorn ({self.name}) exited early: {self.log_tail()}")
             if health_ok(self.http, timeout=1):
                 return
             time.sleep(0.05)
         raise RuntimeError(f"server ({self.name}) not healthy within {timeout}s")
+
+    def log_tail(self) -> str:
+        """The log's last lines, for a report that outlives the log."""
+        with open(self.log_path) as fh:
+            return " ".join(line.strip() for line in fh.readlines()[-3:])
 
     def rss_kb(self) -> int | None:
         return rss_kb(self.proc.pid) if self.proc else None
@@ -1855,6 +1861,11 @@ class Runner:
         self.sections: list[dict] = []
         self.raw: dict[str, Any] = {}
         self.timings: dict[str, float] = {}
+        self.failures: list[str] = []
+
+    def fail(self, spec: Spec, why: str) -> None:
+        self.sections.append(failed_section(spec, why))
+        self.failures.append(f"{spec.key} ({why})")
 
     async def run_one(self, spec: Spec, ctx: Ctx) -> None:
         t0 = time.perf_counter()
@@ -1866,9 +1877,7 @@ class Runner:
             self.sections.append(table.to_dict())
             self.raw.setdefault(spec.raw_key, {}).update(r)
         except Exception as exc:
-            self.sections.append(
-                failed_section(spec, f"Section raised {type(exc).__name__}: {exc}")
-            )
+            self.fail(spec, f"Section raised {type(exc).__name__}: {exc}")
         self.timings[spec.key] = round(time.perf_counter() - t0, 3)
         log(f"{spec.key:<15} {self.timings[spec.key]:6.2f} s")
 
@@ -1905,7 +1914,7 @@ class Runner:
                 missing = [n for n in spec.servers if n not in up]
                 if missing:
                     why = "; ".join(f"{n}: {failed.get(n)}" for n in missing)
-                    self.sections.append(failed_section(spec, f"Server failed to start: {why}"))
+                    self.fail(spec, f"Server failed to start: {why}")
                     continue
                 await self.run_one(spec, Ctx(self.quick, up))
         finally:
@@ -1977,6 +1986,11 @@ def main() -> None:
     log("timings (s): " + ", ".join(f"{k} {v:.2f}" for k, v in runner.timings.items()))
     mode = "quick" if args.quick else "full"
     log(f"wrote {args.out} ({mode} mode, {runner.timings['total']:.1f} s)")
+    # The exit code is all bench/run.mjs judges a tier by: without it, a run
+    # that measured nothing passes
+    if runner.failures:
+        log(f"{len(runner.failures)} section(s) failed: " + "; ".join(runner.failures))
+        sys.exit(1)
 
 
 if __name__ == "__main__":
