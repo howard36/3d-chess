@@ -402,15 +402,6 @@ const GameView: React.FC<GameViewProps> = ({
                 ? 'Your opponent is online.'
                 : 'Your opponent is offline.'}
           </div>
-          {rematch && gameOver && (
-            <div className="sr-only" role="status" data-testid="rematch-announcer">
-              {rematch.state.standing
-                ? 'Rematch offered.'
-                : rematch.state.declined
-                  ? 'Rematch declined.'
-                  : ''}
-            </div>
-          )}
         </div>
       </div>
       {promotionChoices && !boardDisabled && (
@@ -423,6 +414,25 @@ const GameView: React.FC<GameViewProps> = ({
           }}
           onCancel={() => onChoosePromotion(null)}
         />
+      )}
+      {/* Said, not shown: the rematch's offer and refusal. Most come with the
+          result card up, so not within what that makes inert; and one region
+          for the card and the review, there before it has anything to say, so
+          each is said once. The card owns it (EndGameModal) */}
+      {rematch && gameOver && (
+        <div
+          id="rematch-announcer"
+          className="sr-only"
+          role="status"
+          data-testid="rematch-announcer"
+          inert={replaced}
+        >
+          {rematch.state.standing
+            ? 'Rematch offered.'
+            : rematch.state.declined
+              ? 'Rematch declined.'
+              : ''}
+        </div>
       )}
       {/* End Game Modal */}
       {gameOver && resultUp && (
