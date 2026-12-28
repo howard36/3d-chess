@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import WS from 'jest-websocket-mock';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
