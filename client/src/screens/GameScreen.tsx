@@ -103,6 +103,8 @@ const GameScreen: React.FC<GameScreenProps> = ({
   const ask = (message: WebSocketMessage) => {
     if (askedAt.current.get(message.type) === gameSocket.messages.length) return;
     askedAt.current.set(message.type, gameSocket.messages.length);
+    if (message.type === 'request_takeback' || message.type === 'accept_takeback')
+      setTakebackSent({ sessionId: gameSocket.sessionId, index: gameSocket.messages.length });
     gameSocket.send(message);
   };
   // Render mirror of the persisted role; localStorage is the source of truth
@@ -129,6 +131,9 @@ const GameScreen: React.FC<GameScreenProps> = ({
   // no longer ours. A drop before the answer frees it: the session changes,
   // and the move was never delivered (useGameSocket drops queued moves).
   const [moveSent, setMoveSent] = React.useState<{ sessionId: number; index: number } | null>(null);
+  // The same for the last take-back asked for or granted: its moves may be off
+  // the server's board already, and the opponent may have played on from there
+  const [takebackSent, setTakebackSent] = React.useState<typeof moveSent>(null);
 
   React.useEffect(() => {
     // Re-sync when the route's gameId changes (a different game's page)
@@ -200,11 +205,23 @@ const GameScreen: React.FC<GameScreenProps> = ({
     !messages
       .slice(moveSent.index)
       .some((m) => m.type === 'move_made' || m.type === 'error' || m.type === 'game_state');
+  // (An opponent's own request crossing this one is not its answer)
+  const awaitingTakeback =
+    takebackSent !== null &&
+    takebackSent.sessionId === sessionId &&
+    !messages
+      .slice(takebackSent.index)
+      .some(
+        (m) =>
+          (m.type === 'takeback_requested' && m.by === color) ||
+          m.type === 'error' ||
+          m.type === 'game_state',
+      );
 
   // The board takes no input while disconnected (a frozen snapshot), until
   // the new connection's rejoin is answered (the snapshot may be stale, and a
   // move made against it could be recorded but unplayable), while a move
-  // awaits its echo, or when the record is broken.
+  // awaits its echo or a take-back its answer, or when the record is broken.
   // Nor once the game is over: after a resignation or an agreed draw the
   // pieces still have moves, which the server would refuse.
   const boardDisabled =
@@ -212,6 +229,7 @@ const GameScreen: React.FC<GameScreenProps> = ({
     !sessionReady ||
     replayFailedAt !== null ||
     awaitingMove ||
+    awaitingTakeback ||
     gameOver !== null;
   // Set the moment a move is sent, cleared once it is no longer awaited (its
   // echo, a refusal or error, or a new connection)
