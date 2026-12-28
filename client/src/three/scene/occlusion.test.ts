@@ -1,3 +1,4 @@
+import { BufferGeometry } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PieceType } from '../../engine/pieces';
 import { pieceSet } from '../pieces';
@@ -81,19 +82,37 @@ describe('before the set’s data has loaded (the lobby)', () => {
 
 describe('preloadBakedSet', () => {
   afterEach(() => {
-    vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
   it('builds the set one piece per task, on timers where there is no idle callback (Safari, iOS)', async () => {
-    vi.useFakeTimers();
+    // A set nothing has drawn from yet: a piece is baked once, then kept
+    vi.resetModules();
+    const fresh = await import('./occlusion');
+    const source = (await import('../pieces')).pieceSet();
+    const { loadPieceData } = await import('../pieces/pieceData');
     vi.stubGlobal('requestIdleCallback', undefined);
-    const timer = vi.spyOn(window, 'setTimeout');
-    preloadBakedSet();
+    const tasks: (() => void)[] = [];
+    const timer = vi
+      .spyOn(window, 'setTimeout')
+      .mockImplementation((run) => tasks.push(run as () => void));
+    const clone = vi.spyOn(BufferGeometry.prototype, 'clone');
+    fresh.preloadBakedSet();
+    await loadPieceData();
     // One task per piece, each asking for the next, and the last finding
     // none: the king's, then the others' once their data is in
-    for (let i = 0; i < 20 && vi.getTimerCount() > 0; i++) await vi.runOnlyPendingTimersAsync();
-    expect(timer).toHaveBeenCalledTimes(Object.values(PieceType).length + 2);
+    const types = Object.values(PieceType);
+    const baked: PieceType[][] = [];
+    for (let i = 0; i < 20 && tasks.length > 0; i++) {
+      clone.mockClear();
+      tasks.shift()!();
+      // Baking a piece copies its parts
+      const copied = new Set(clone.mock.contexts);
+      baked.push(types.filter((type) => copied.has(source[type].body)));
+    }
+    expect(baked.filter((task) => task.length > 0)).toEqual(types.map((type) => [type]));
+    expect(timer).toHaveBeenCalledTimes(types.length + 2);
   });
 
   it('uses the idle callback where there is one', () => {
