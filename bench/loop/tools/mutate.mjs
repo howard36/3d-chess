@@ -6,9 +6,11 @@
 // `file` from the repo root, `tests` from client/ (vitest's). Each break is
 // applied alone (`find` must occur once in `file`, or the row says "absent"),
 // its tests run, and the file put back. The first row runs every test unbroken.
+// A test file vitest did not run (mistyped, renamed, an e2e spec) is "not run".
 // --at runs the same in a temporary worktree of that ref (its code and its
 // tests, this checkout's node_modules): a new check is shown by its break
-// failing here and passing at the base. Prints a Markdown table.
+// failing here and passing at the base, or not run there when its test file is
+// new. Prints a Markdown table.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,10 +34,21 @@ if (at) {
   symlinkSync(join(here, 'client/node_modules'), join(root, 'client/node_modules'));
 }
 
-const vitest = (tests) =>
-  spawnSync('npx', ['vitest', 'run', ...tests], { cwd: join(root, 'client') }).status === 0
-    ? 'passes'
-    : 'fails';
+/**
+ * What the tests say. vitest exits 1 when it finds none of the files, and 0 when
+ * it finds only some, so the exit code counts only for the files its report names.
+ */
+const vitest = (tests) => {
+  const { status, stdout } = spawnSync('npx', ['vitest', 'run', '--reporter=json', ...tests], {
+    cwd: join(root, 'client'),
+    encoding: 'utf8',
+    maxBuffer: Infinity,
+  });
+  const missing = tests.filter((t) => !stdout.includes(`/client/${t}"`));
+  if (missing.length === tests.length) return 'not run';
+  const verdict = status === 0 ? 'passes' : 'fails';
+  return missing.length ? `${verdict} (not run: ${missing.join(', ')})` : verdict;
+};
 
 /** The tests' verdict with one break applied, the file put back after. */
 const run = (b) => {
