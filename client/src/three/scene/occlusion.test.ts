@@ -1,5 +1,5 @@
-import { BufferGeometry } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BufferGeometry } from 'three';
 import { PieceType } from '../../engine/pieces';
 import { pieceSet } from '../pieces';
 import { PART_ID, WELL_ID, wholePiece, bakedSet, preloadBakedSet } from './occlusion';
