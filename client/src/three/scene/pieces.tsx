@@ -16,7 +16,7 @@ import { smooth, toward } from './ease';
 import { FOCUS_LIGHT, LEVEL_FOCUS_MS, OPEN } from './focus';
 import { BENEATH } from './overlay';
 import { SQUARES } from './squares';
-import { setVeil, VEIL_GLSL, veilUniforms } from './veil';
+import { setVeil, VEIL_CALL, VEIL_GLSL, veilUniforms } from './veil';
 import { SelectionLight, selectState, stepSelection } from './selection';
 import { useIntro } from '../intro/clock';
 import { introDone, pieceForm, pieceRing } from '../intro/timeline';
@@ -379,7 +379,7 @@ const glazeFragment = /* glsl */ `
     // The burning edge: a thin line of white light
     col = mix(uBurn, col, burn);
     // Seen through the boards before it (veil.ts)
-    col = veiled(col, vWorld);
+    ${VEIL_CALL}
     // (never a pixel that is not a number: the bloom would spread it)
     if (!(dot(col, col) < 1e4)) col = uBase;
     gl_FragColor = vec4(col, 1.0);

@@ -937,6 +937,7 @@ of dark stone under a low moon.
   (`VEIL`, `LET`), far less than the 90% a board covers of the squares behind it. A board
   that opens up while the pointer is on another level opens for the pieces too, and one
   covers nothing until the entrance has built it (`boardsSeen`, which `plates.tsx` keeps).
+  The lobby's kings, which no board stands before, leave it out of their shader (`unveiled`).
 - **The light a piece stands in** (`footlight` in `scene/pieces.tsx`): the middle of its
   square a little lighter, in the square's own colour, by the same step in lightness (`LIT`
   in `squares.ts`) on a dark square as on a light one, so no piece seems to glow more than

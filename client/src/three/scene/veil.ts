@@ -74,6 +74,13 @@ export const VEIL_GLSL = /* glsl */ `
     return col * (1.0 - veil.a * some) + veil.rgb * some;
   }`;
 
+/** The line that lays the boards over a piece's light, in its shader's main. */
+export const VEIL_CALL = 'col = veiled(col, vWorld);';
+
+/** A piece's shader without the veil, for one no board ever stands before (the lobby's kings). */
+export const unveiled = (fragmentShader: string) =>
+  fragmentShader.replace(VEIL_GLSL, '').replace(VEIL_CALL, '');
+
 /**
  * Each canvas's boards as the pieces see them, in threes: how far a board is
  * attended to, how far it steps back, and how much of it is there (none until

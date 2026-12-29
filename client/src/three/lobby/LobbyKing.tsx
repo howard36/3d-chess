@@ -12,6 +12,7 @@ import { smooth, toward } from '../scene/ease';
 import { roundTurned } from '../pieces/round';
 import { wholePiece } from '../scene/occlusion';
 import { usePieceMaterial } from '../scene/pieces';
+import { unveiled } from '../scene/veil';
 import { SelectionLight, selectState, stepSelection } from '../scene/selection';
 import { NEON_WHOLE, neonGeometry, neonMaterial, REVEAL_SOFT } from '../scene/stage';
 import {
@@ -388,14 +389,15 @@ const GONE_RISE = 0.5;
 /**
  * The lobby's kings in the piece glaze, with a clean edge: the forming line
  * (uForm) runs level, without the entrance's grain, and `uGone` takes the
- * king up from the foot behind the same thin line of light.
+ * king up from the foot behind the same thin line of light. No board stands
+ * before them, so the boards' veil (veil.ts) is left out: less to compile.
  */
 const lobbyGlaze = (material: ShaderMaterial) => {
   material.uniforms.uGone = { value: 0 };
   material.uniforms.uFade = { value: 1 };
   // (once: React may build the memo twice over the same material)
   if (material.fragmentShader.includes('uGone')) return material;
-  material.fragmentShader = material.fragmentShader
+  material.fragmentShader = unveiled(material.fragmentShader)
     .replace('0.09 * noise(vLocal * 16.0)', '0.0')
     .replace('void main() {', 'uniform float uGone;\n  uniform float uFade;\n  void main() {')
     .replace('gl_FragColor = vec4(col, 1.0);', 'gl_FragColor = vec4(col, uFade);')

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PieceType } from '../../engine/pieces';
 import { FRAME } from './palette';
 import { bodyMaterial } from './pieces';
-import { boardsBefore, boardsSeen, setVeil } from './veil';
+import { boardsBefore, boardsSeen, setVeil, unveiled } from './veil';
 
 // The boards between a piece and the eye cover it a little, so it shows that
 // it stands beneath them (veil.ts).
@@ -46,5 +46,11 @@ describe('the boards before a piece', () => {
     expect(m.uniforms.uBoards).toBe(boardsSeen(canvas));
     expect(boardsSeen(canvas).value).toEqual(Array.from({ length: 15 }, () => 0));
     expect(boardsSeen({})).not.toBe(boardsSeen(canvas));
+  });
+
+  it('are left out whole of a piece no board stands before (the lobby’s kings)', () => {
+    const shader = bodyMaterial('white', PieceType.King, 0).fragmentShader;
+    expect(shader).toContain('col = veiled(col, vWorld);');
+    expect(unveiled(shader)).not.toMatch(/veiled\(|uVeil|uBoards|gridLines/);
   });
 });
