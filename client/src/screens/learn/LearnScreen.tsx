@@ -8,6 +8,7 @@ import type { Move } from '../../engine';
 import { PieceGlyph } from '../PieceGlyph';
 import { Arrow } from '../Arrow';
 import PromotionPicker from '../PromotionPicker';
+import { BoardLook } from './BoardLook';
 import { Army, Directions, LevelsIcon, PromotionRow } from './Directions';
 import { cardBeside } from './learnLayout';
 import { backToGame } from './learnBack';
@@ -93,6 +94,8 @@ const LessonView = ({ lesson, back }: { lesson: Lesson; back: string | null }) =
         : 'Play a game';
 
   const [noBoard, setNoBoard] = React.useState(false);
+  // The look's sliders in the lesson's place, over the same board
+  const [look, setLookOpen] = React.useState(false);
   const beside = useCardBeside();
   const LearnCanvas = learnCanvas.Component;
   const count = reachable(practice);
@@ -119,8 +122,17 @@ const LessonView = ({ lesson, back }: { lesson: Lesson; back: string | null }) =
           <span className="caps">{back ? 'Game' : 'Home'}</span>
         </button>
       </header>
+      {!noBoard && (
+        <div className="learn-look-toggle" inert={behindDialog}>
+          <button className="button-link" onClick={() => setLookOpen(!look)}>
+            <span className="caps">{look ? 'Lessons' : 'Look'}</span>
+          </button>
+        </div>
+      )}
+      {look && !noBoard && <BoardLook />}
       <section
         className="learn-card hud-glass"
+        hidden={look && !noBoard}
         inert={behindDialog}
         aria-labelledby="learn-title"
         data-lesson={lesson.id}

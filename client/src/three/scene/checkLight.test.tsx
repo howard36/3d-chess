@@ -3,11 +3,11 @@ import { act } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { ReactThreeTestInstance } from '@react-three/test-renderer/dist/declarations/src/types/public.js';
 import type { Mesh } from 'three';
-import { Blades } from './blades';
+import { CheckLight } from './checkLight';
 
-describe('the blades round a king in check', () => {
-  it('sink into the glass at mate and are gone, not left lying flat', async () => {
-    const tree = (mated: boolean) => <Blades floor={[0, 0, 0]} mated={mated} strength={1} />;
+describe('the light round a king in check', () => {
+  it('sinks into the glass at mate and is gone', async () => {
+    const tree = (mated: boolean) => <CheckLight floor={[0, 0, 0]} mated={mated} strength={1} />;
     const r = await ReactThreeTestRenderer.create(tree(false));
     const mesh = () =>
       (r.scene as ReactThreeTestInstance).findAll((n) => n.type === 'Mesh')[0]

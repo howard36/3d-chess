@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Browser } from '@playwright/test';
+import { clickSquare } from './helpers/board';
 import { startGame } from './helpers/game';
 
 // A frame at rest redraws only what changed (three/scene/damage.ts, drawn in
@@ -21,6 +22,28 @@ const check = async (
 ) => {
   const game = await startGame(browser, { motion: 'full', device });
   const page = game.white;
+  // Once the board has warmed its marks up (scene/warm.tsx) every piece changes
+  // its material, in one frame over the whole tower: a pick made in it would be
+  // no frame of its own. So wait for that, then for the board to rest: a frame
+  // asked for is drawn within PACE_MAX_SKIPS (60) of the display's.
+  await page.locator('canvas[data-warm="done"]').waitFor({ state: 'attached', timeout: 120_000 });
+  await page.evaluate(
+    () =>
+      new Promise<void>((rested) => {
+        const { gl } = (window as unknown as { __r3fState: { gl: import('three').WebGLRenderer } })
+          .__r3fState;
+        let last = -1;
+        let still = 0;
+        const look = () => {
+          const { frame } = gl.info.render;
+          still = frame === last ? still + 1 : 0;
+          last = frame;
+          if (still > 70) rested();
+          else requestAnimationFrame(look);
+        };
+        look();
+      }),
+  );
   const afterCapture = await page.evaluate(() => {
     const { gl, scene, camera } = (
       window as unknown as {
@@ -76,6 +99,8 @@ const check = async (
       frames: number;
       /** Of them, frames the board drew in two passes or more. */
       multiPass: number;
+      /** The moves are played: every frame is compared from now on. */
+      played: boolean;
       notWhole: number;
       differ: number[];
       /** The board's own frames (PaceOnGpu's): the share of the canvas each redrew. */
@@ -92,6 +117,7 @@ const check = async (
     const check: Check = (w.__damageCheck = {
       frames: 0,
       multiPass: 0,
+      played: false,
       notWhole: 0,
       differ: [],
       shares: [],
@@ -106,6 +132,7 @@ const check = async (
     // The passes of one frame (renders in one task) count as one share
     let sameFrame = false;
     let passes = 0;
+    let nextTurn = 0;
     // (getScissor copies into a Vector4, in CSS px; its width and height are z and w)
     const box = { z: 0, w: 0 };
     const target = { copy: (v: { z: number; w: number }): unknown => Object.assign(box, v) };
@@ -124,6 +151,13 @@ const check = async (
       // Only a frame whose garden came from its copy (left shown by its last pass)
       const copy = scene.getObjectByName('backdrop-copy');
       if (copy?.visible !== true) return;
+      // Comparing takes a slow page seconds, and the last move's shimmer draws
+      // without end: while the moves are played a frame waits its turn, twice
+      // as long as the last comparison took, so the game can go on. The first
+      // ten of several passes are compared whenever they come.
+      const began = performance.now();
+      const paced = !check.played && (passes === 1 || check.multiPass >= 10);
+      if (paced && began < nextTurn) return;
       const ctx = gl.getContext() as WebGL2RenderingContext;
       const size = ctx.drawingBufferWidth * ctx.drawingBufferHeight * 4;
       const inPart = new Uint8Array(size);
@@ -144,6 +178,8 @@ const check = async (
       check.frames++;
       if (passes > 1) check.multiPass++;
       if (n) check.differ.push(n);
+      const ended = performance.now();
+      nextTurn = ended + 2 * (ended - began);
     };
     gl.render = function (...args) {
       render.apply(this, args);
@@ -167,8 +203,37 @@ const check = async (
       }
     };
   });
-  // A quiet move, the reply, then a capture and its recapture
-  await game.playAll(['Ad2-Ac3', 'Eb5-Ec3', 'Ab2-Ba3', 'Ed5-Ce5']);
+  // Each step is drawn before the next is played: on a loaded machine the four
+  // moves can all be over before the page draws a frame, their changes then one
+  // frame of one rect. First a pick, whose destinations lie over three levels:
+  // a frame of several passes.
+  await clickSquare(page, 'Ab1', 'white');
+  await page.waitForFunction(
+    () =>
+      (window as unknown as { __damageCheck: { multiPass: number } }).__damageCheck.multiPass > 0,
+    null,
+    { timeout: 60000 },
+  );
+  // Then a quiet move, the reply, a capture and its recapture
+  const framesDrawn = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __damageCheck: { shares: number[] } }).__damageCheck.shares.length,
+    );
+  for (const move of ['Ad2-Ac3', 'Eb5-Ec3', 'Ab2-Ba3', 'Ed5-Ce5']) {
+    const before = await framesDrawn();
+    await game.playAll([move]);
+    await page.waitForFunction(
+      (n) =>
+        (window as unknown as { __damageCheck: { shares: number[] } }).__damageCheck.shares.length >
+        n,
+      before,
+      { timeout: 60000 },
+    );
+  }
+  await page.evaluate(() => {
+    (window as unknown as { __damageCheck: { played: boolean } }).__damageCheck.played = true;
+  });
   await page.waitForTimeout(1500);
   // On a loaded machine the game is over in fewer frames: the last move's
   // shimmer, travelling at rest, gives the frames still to compare
@@ -179,7 +244,7 @@ const check = async (
       return c.frames > 20 && c.shares.length > 20;
     },
     null,
-    { timeout: 60000 },
+    { timeout: 120000 },
   );
   const result = await page.evaluate(
     () =>

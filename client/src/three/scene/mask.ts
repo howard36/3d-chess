@@ -20,6 +20,8 @@ import { FRAME, MARGIN } from './palette';
 const PLATFORM_HALF = FRAME.half + MARGIN + 0.02;
 /** The gradient's width (NDC, screen height = 2). */
 const SHADE_WIDTH = 0.45;
+/** The air's gradient's width: a share of the window's aspect, between two bounds (NDC). */
+const AIR_WIDTH = { share: 0.66, least: 0.5, most: 1.05 } as const;
 /**
  * How much shorter the gradient reaches below the tower than round its top
  * and sides, from a low camera (the far ground and the horizon lie just
@@ -174,10 +176,9 @@ export const TOWER_SHADE = /* glsl */ `
   uniform float uHullCount;
   uniform vec3 uShadeViewport;
   uniform float uShadeBelow;
-  float towerShade() {
-    if (uHullCount < 3.0) return 0.0;
-    vec2 p = gl_FragCoord.xy / uShadeViewport.xy * 2.0 - 1.0;
-    p.x *= uShadeViewport.z;
+  // Signed distance to the tower's outline (NDC), far off while there is none
+  float towerDistance(vec2 p) {
+    if (uHullCount < 3.0) return 1e3;
     // Signed distance to the convex outline: inside is left of every edge
     float d = 1e3;
     bool inside = true;
@@ -193,7 +194,15 @@ export const TOWER_SHADE = /* glsl */ `
       q.y *= q.y < 0.0 ? uShadeBelow : 1.0;
       d = min(d, length(q));
     }
-    return 1.0 - smoothstep(-0.25 * ${SHADE_WIDTH.toFixed(2)}, ${SHADE_WIDTH.toFixed(2)}, inside ? -d : d);
+    return inside ? -d : d;
+  }
+  float towerShadeAt(vec2 p) {
+    return 1.0 - smoothstep(-0.25 * ${SHADE_WIDTH.toFixed(2)}, ${SHADE_WIDTH.toFixed(2)}, towerDistance(p));
+  }
+  float towerShade() {
+    vec2 p = gl_FragCoord.xy / uShadeViewport.xy * 2.0 - 1.0;
+    p.x *= uShadeViewport.z;
+    return towerShadeAt(p);
   }`;
 
 /**
@@ -206,13 +215,20 @@ export const TOWER_SHADE = /* glsl */ `
  * the camera moves, and the shade is a loop over the outline's edges).
  * Needs shadeUniforms().
  */
-export const SHADE_AT_VERTEX = `${TOWER_SHADE.replace(
-  'float towerShade() {',
-  'float towerShadeAt(vec2 p) {',
-).replace(/\n\s*vec2 p = gl_FragCoord[^\n]*\n\s*p\.x \*= uShadeViewport\.z;/, '')}
+export const SHADE_AT_VERTEX = `${TOWER_SHADE.replace(/\n\s*float towerShade\(\) \{[^}]*\}/, '')}
   float shadeOfClip(vec4 clip) {
     if (clip.w <= 0.0) return 0.0;
     vec2 p = clip.xy / clip.w;
     p.x *= uShadeViewport.z;
     return towerShadeAt(p);
+  }
+  // The air's shade (the haze, the mist, the sky): as dark right behind the
+  // tower, but easing out over twice the way or more (less in a narrow
+  // window), so the haze never stops at a line beside the boards
+  float airShadeOfClip(vec4 clip) {
+    if (clip.w <= 0.0) return 0.0;
+    vec2 p = clip.xy / clip.w;
+    p.x *= uShadeViewport.z;
+    float wide = clamp(uShadeViewport.z * ${AIR_WIDTH.share.toFixed(2)}, ${AIR_WIDTH.least.toFixed(2)}, ${AIR_WIDTH.most.toFixed(2)});
+    return 1.0 - smoothstep(0.08, wide + 0.08, towerDistance(p));
   }`;

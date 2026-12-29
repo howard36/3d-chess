@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BufferAttribute } from 'three';
 import { PieceType } from '../../engine/pieces';
-import { GARDEN, FALLEN_SLOT, SCALE } from './stage';
-import { GROUND_Y } from './palette';
+import { GARDEN, SCALE } from './stage';
 import { cleanSculptureOf, outlineWidthAt, silhouetteOf } from './sculptures';
 import { knightEyes, knightHead, knightOutline } from './knightSilhouette';
 import {
@@ -23,7 +22,6 @@ import {
   sculptureStrokes,
   viewAcross,
 } from './sculptureStrokes';
-import { FALLEN, fallenKnightLines, fallenPoseClean, fallenStrokes } from './boardFallen';
 import { detailStrokes } from './boardDetail';
 
 // The sculptures' strokes: every stroke one even tube with round joins,
@@ -348,34 +346,5 @@ describe('the sculptures’ detail', () => {
       expect(eyes[0].closed).toBe(!winks);
       expect(eyes[1].closed).toBe(true);
     }
-  });
-});
-
-describe('the fallen giants', () => {
-  it('keep every tube whole and lit', () => {
-    const strokes = fallenStrokes(SCALE, GROUND_Y, FALLEN_SLOT);
-    for (let i = 0; i < FALLEN.length; i++) {
-      const own = strokes.filter((s) => s.sculpt === FALLEN_SLOT + i);
-      expect(own.length).toBeGreaterThan(0);
-      const lights = own.flatMap((s) =>
-        typeof s.light === 'number' ? [s.light] : (s.light ?? [1]),
-      );
-      expect(Math.min(...lights)).toBeGreaterThan(0.2);
-    }
-  });
-
-  it('lay the knight on its side, its cheek on the ground, outlined from the camera', () => {
-    const k = FALLEN.findIndex((f) => f.type === PieceType.Knight);
-    const pose = fallenPoseClean(FALLEN[k], SCALE, GROUND_Y);
-    // Its frame is square, across it pointing up from the ground
-    const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    expect(dot(pose.axis, pose.along)).toBeCloseTo(0);
-    expect(dot(pose.axis, pose.across)).toBeCloseTo(0);
-    expect(pose.across[1]).toBeGreaterThan(0.9);
-    expect(pose.at[1]).toBeGreaterThan(GROUND_Y);
-    const lines = fallenKnightLines(SCALE, GROUND_Y, FALLEN_SLOT);
-    expect(lines.update([60, 30, -60], 1)).toBe(true);
-    expect(lines.strokes[0].mode).toBe(2);
-    expect(lines.strokes[0].sculpt).toBe(FALLEN_SLOT + k);
   });
 });

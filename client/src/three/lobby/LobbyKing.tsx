@@ -2,15 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
-import type { Group, ShaderMaterial } from 'three';
+import type { BufferGeometry, Group, ShaderMaterial } from 'three';
 import { LAYER } from '../scene/layers';
 import { PieceType } from '../../engine/pieces';
 import { prefersReducedMotion } from '../motion';
 import { noRaycast } from '../noRaycast';
 import { PIECE_LIFT } from '../pieceMotion';
 import { smooth, toward } from '../scene/ease';
+import { roundTurned } from '../pieces/round';
 import { wholePiece } from '../scene/occlusion';
 import { usePieceMaterial } from '../scene/pieces';
+import { unveiled } from '../scene/veil';
 import { SelectionLight, selectState, stepSelection } from '../scene/selection';
 import { NEON_WHOLE, neonGeometry, neonMaterial, REVEAL_SOFT } from '../scene/stage';
 import {
@@ -30,6 +32,7 @@ import {
   lobbyStep,
 } from './lobbyMotion';
 import type { Side } from './lobbyMotion';
+import { shared } from '../scene/dispose';
 
 // The lobby's kings. A seat's king is either there, in its army's material,
 // or only its outline in neon, the way the garden's colossal sculptures are
@@ -39,6 +42,10 @@ import type { Side } from './lobbyMotion';
 // king stands in the game's column of light, and at the start lifts in it,
 // as a piece does when it is picked up, so the lobby teaches the board's
 // language.
+
+let rounded: BufferGeometry | null = null;
+/** The king as the lobby draws him, some 300 pixels tall: the set's, his turned parts with three times the sides. */
+const lobbyKing = () => (rounded ??= shared(roundTurned(wholePiece(PieceType.King), 3, 48)));
 
 const HOVER_RATE = 1 / PIECE_LIFT.hoverSeconds;
 const LIFT_RATE = 1 / PIECE_LIFT.selectSeconds;
@@ -173,6 +180,7 @@ export const LobbyKing = ({
 }) => {
   const invalidate = useThree((s) => s.invalidate);
   const still = useMemo(prefersReducedMotion, []);
+  const king = useMemo(lobbyKing, []);
   const piece = usePieceMaterial(color, PieceType.King, 0);
   const body = useMemo(() => lobbyGlaze(piece), [piece]);
   const neon = useMemo(
@@ -350,12 +358,7 @@ export const LobbyKing = ({
         {showLight && <SelectionLight state={held} top={top} />}
         <group ref={lift}>
           {/* Drawn after the glass, so fading it shows the glass behind */}
-          <mesh
-            geometry={wholePiece(PieceType.King)}
-            material={body}
-            raycast={noRaycast}
-            renderOrder={FADING_ORDER}
-          />
+          <mesh geometry={king} material={body} raycast={noRaycast} renderOrder={FADING_ORDER} />
         </group>
         {/* A still stand-in to point at: the body lifts under the pointer */}
         {canPick && pick && (
@@ -387,14 +390,15 @@ const GONE_RISE = 0.5;
 /**
  * The lobby's kings in the piece glaze, with a clean edge: the forming line
  * (uForm) runs level, without the entrance's grain, and `uGone` takes the
- * king up from the foot behind the same thin line of light.
+ * king up from the foot behind the same thin line of light. No board stands
+ * before them, so the boards' veil (veil.ts) is left out: less to compile.
  */
 const lobbyGlaze = (material: ShaderMaterial) => {
   material.uniforms.uGone = { value: 0 };
   material.uniforms.uFade = { value: 1 };
   // (once: React may build the memo twice over the same material)
   if (material.fragmentShader.includes('uGone')) return material;
-  material.fragmentShader = material.fragmentShader
+  material.fragmentShader = unveiled(material.fragmentShader)
     .replace('0.09 * noise(vLocal * 16.0)', '0.0')
     .replace('void main() {', 'uniform float uGone;\n  uniform float uFade;\n  void main() {')
     .replace('gl_FragColor = vec4(col, 1.0);', 'gl_FragColor = vec4(col, uFade);')
@@ -454,6 +458,7 @@ export const CoinKing = ({
 }) => {
   const invalidate = useThree((s) => s.invalidate);
   const still = useMemo(prefersReducedMotion, []);
+  const king = useMemo(lobbyKing, []);
   const whiteBody = usePieceMaterial('white', PieceType.King, 0);
   const blackBody = usePieceMaterial('black', PieceType.King, 0);
   const halves = useMemo(
@@ -563,7 +568,7 @@ export const CoinKing = ({
               {halves.map((m, i) => (
                 <mesh
                   key={i}
-                  geometry={wholePiece(PieceType.King)}
+                  geometry={king}
                   material={m}
                   raycast={noRaycast}
                   renderOrder={FADING_ORDER}

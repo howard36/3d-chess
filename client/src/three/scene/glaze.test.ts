@@ -32,4 +32,13 @@ describe('the glaze', () => {
     // three.js builds the new program on its next draw
     expect(m.version).toBeGreaterThan(version);
   });
+
+  it('declares each uniform once, and none that the lobby adds to it', () => {
+    // LobbyKing.tsx declares these in its own copy: twice, and its kings do
+    // not compile, so the lobby stands empty
+    const shader = bodyMaterial('white', PieceType.King, 0).fragmentShader;
+    const names = [...shader.matchAll(/uniform (?:highp )?\w+ (\w+);/g)].map((m) => m[1]);
+    expect(new Set(names).size).toBe(names.length);
+    for (const name of ['uGone', 'uFade', 'uHalf']) expect(names).not.toContain(name);
+  });
 });

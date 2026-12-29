@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import type { BufferGeometry, Material, Mesh, Object3D, Texture } from 'three';
+import type { BufferGeometry, Material, Mesh, Object3D, ShaderMaterial, Texture } from 'three';
 import { Board as EngineBoard } from '../../engine';
 import { PieceType } from '../../engine/pieces';
 import Board from '../Board';
@@ -36,6 +36,8 @@ const drawnWith = (scene: Object3D) => {
     for (const m of [material].flat() as (Material & { map?: Texture | null })[]) {
       drawn.set(m, `${o.type}'s ${m.type}`);
       if (m.map) drawn.set(m.map, `${o.type}'s texture`);
+      for (const [name, u] of Object.entries((m as ShaderMaterial).uniforms ?? {}))
+        if (u.value?.isTexture) drawn.set(u.value, `${o.type}'s ${name}`);
     }
   });
   return drawn;

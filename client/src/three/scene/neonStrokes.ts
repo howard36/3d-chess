@@ -21,7 +21,7 @@ import { BufferAttribute, BufferGeometry } from 'three';
 //      are not the same from every side: the bishop's cut, the unicorn's
 //      spiral, the knights' eyes), so it never turns with the view;
 //   2  a drawing turned about its own `axis` to face the camera (x across, y
-//      along the axis): a fallen piece's outline.
+//      along the axis); no figure has one at present.
 // Each segment also carries the figure it belongs to (`sculpt`, whose light
 // the tower's shade can take as a whole: gardenWhole) and its own share of
 // the tube's light. A fixed stroke may carry a normal per point: the way the
@@ -321,7 +321,12 @@ export const STROKE_VERTEX = (slots: number) => /* glsl */ `
     float fA = facingOf(pA, aNA, axis);
     float fB = facingOf(pB, aNB, axis);
     float whole = uWhole[int(aInfo.y + 0.5)];
-    vLit = vec4(aInfo.z * whole, aInfo.w * whole, pA.y - uGround, pB.y - uGround);
+    // Fainter with distance, as the air takes them
+    whole *= 1.0 / (1.0 + clamp(length(toCam) - 26.0, 0.0, 60.0) / 62.0);
+    // A standing drawing's side toward the tower catches a little of its light
+    vec2 inward = normalize(-anchor.xz + vec2(1e-5, 0.0));
+    vec2 lean = standing * 0.32 * clamp(0.5 * vec2(dot((pA - anchor).xz, inward), dot((pB - anchor).xz, inward)), -1.0, 1.0);
+    vLit = vec4(aInfo.z * whole * (1.0 + lean.x), aInfo.w * whole * (1.0 + lean.y), pA.y - uGround, pB.y - uGround);
     vFacing = vec2(fA, fB);
     if (uMirror > 0.5) {
       pA.y = 2.0 * uGround - pA.y;

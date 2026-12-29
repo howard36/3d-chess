@@ -13,9 +13,10 @@ import { towerFrame, towerLayout } from '../layout';
 // Value plan, darkest to brightest:
 //   night (2–6%) < ground and its colossal board (a murmur of light, none of
 //   it under the tower) < the neon sculptures (a dim white line with a soft
-//   halo, never behind the tower) < the level veils (a frosted checker)
-//   < the charcoal army (a dark matte body, ~12–35%, a dim cool rim)
-//   < level hairlines and edges < the porcelain army (~80–92%, satin).
+//   halo, never behind the tower) < the boards' squares (two dark shades of
+//   their level's colour) < the charcoal army (a slate matte body, ~20–35%,
+//   a cool edge round it) < level hairlines and edges < the porcelain army
+//   (~80–92%, satin).
 // Hue plan: the scene is white light on black; the five levels are the only
 // colours, a spectral run from rose at the base to sky at the top. Every marker is white light
 // carrying its level's colour, but for capture and check, which are red
@@ -29,6 +30,8 @@ export const PALETTE = {
   ground: '#030409',
   /** The neon of the sculptures and the colossal board: a cool white. */
   neon: '#e9efff',
+  /** What the neon's faint light is tinted by, in the air round a tube and on the stone. */
+  haze: '#bccaf2',
   /** The mist along the horizon. */
   mist: '#7d8aa6',
 
@@ -38,17 +41,18 @@ export const PALETTE = {
   /** Porcelain's accent (the parts that name a piece): a warm grey. */
   porcelainAccent: '#a8a298',
   /** Charcoal: a lifted slate, clearly the dark army, light enough to model. */
-  charcoal: '#4a4e58',
-  charcoalBase: '#2a2c33',
-  /** Charcoal's accent: a lighter satin pewter that catches the key. */
-  charcoalAccent: '#7c8391',
+  charcoal: '#3d4353',
+  charcoalBase: '#262a35',
+  /** Charcoal's accent: a matt pewter, lighter than the body but never so light it reads as a glint. */
+  charcoalAccent: '#6a7180',
   /** The floor of the rook's well, each army's own value (from above it is most of a rook). */
   porcelainWell: '#d6d1c8',
   charcoalWell: '#2c2f36',
-  /** The charcoal army's rim and kicker: dim and cool, so it never reads as white. */
-  charcoalRim: '#7f8ca3',
-  /** The porcelain army's rim: a soft sheen, warmer than the level colours. */
-  porcelainRim: '#fffaf2',
+  /** The stones' veins, seen close up: both darker than their stone, as a pale one reads as a shine. */
+  porcelainVein: '#86705a',
+  charcoalVein: '#262a35',
+  /** The moonlight down both armies' far edges. */
+  moonRim: '#a5c0f0',
   /**
    * The held piece's light (selection.tsx): its column, motes, the circle
    * round its foot and the click's ring. A cool starlight white.
@@ -78,7 +82,7 @@ export const PALETTE = {
   better: '#ffb547',
   /** A capture: a clear red. */
   capture: '#ff4a3d',
-  /** Check: a deeper red, drawn in shapes of its own (plate, blades). */
+  /** Check: a deeper red, drawn in shapes of its own (plate, light). */
   check: '#ff3338',
 
   /** The coordinate labels' type. */
@@ -95,8 +99,8 @@ export const SKY_DETAIL = {
   starOrange: '#ffd9b6',
   /** The Milky Way's glow and its dust of stars: a cool grey, a breath bluer than the mist. */
   milkyWay: '#8c9abb',
-  /** The airglow low in the sky: a teal-grey, quieter than the mist. */
-  airglow: '#6f8c96',
+  /** The airglow over the horizon's haze: a breath of violet, quieter than the mist. */
+  airglow: '#7a78b4',
 } as const;
 
 /** The colossal board's detail (sculptureGlow.tsx). */
@@ -116,17 +120,20 @@ export const COURT = {
 /** The horizon and far ground, and its rare events (horizon.tsx). */
 export const HORIZON = {
   /**
-   * The far hills' shadow: what a silhouette multiplies the night behind it
-   * by, near range and far (the far one paler, with the air between).
+   * The far hills' own dark, near range and far (the far one paler, with the
+   * air between), and the ruined arcade's (horizonRuins.ts).
    */
-  hillNear: '#646975',
-  hillFar: '#7b818d',
-  /** The far tower's stone, darker than the hills in front of which it stands. */
-  tower: '#60656f',
-  /** Its one lit window: a minute pale amber, the only warm light in the world. */
+  hillNear: '#0b111d',
+  hillFar: '#121a2b',
+  ruin: '#0a0f1b',
+  /** The moonlight along a ridge and on the ruins' faces turned to it. */
+  moonlit: '#8fa9dc',
+  /** The ruins' one lit window: a minute pale amber, the only warm light in the world. */
   window: '#ffd8a3',
   /** The far plain's mist banks. */
   mist: '#7d8aa6',
+  /** The other tower's light in the mist: its five levels' colours together. */
+  otherTower: '#8f86f0',
   /** Far lights at the hills' feet: most a cool starlight, a few warmer. */
   lightCool: '#dfe6ff',
   lightWarm: '#ffe6c4',

@@ -24,16 +24,18 @@ import {
   PIECE_SCALE,
   RING_RADIUS,
 } from './palette';
-import { Blades } from './blades';
+import { CheckLight } from './checkLight';
 import { useRetireOnUnmount } from './programs';
 
 // The marks of play, one family of thin circles of light lying on the glass:
 //
-// - where a piece may go: a thin circle of soft gold (a colour no level
-//   uses, so it never reads as a level ring) round a slight fill tinted with
-//   its level's colour. Under the pointer the fill deepens (fuller, a deeper
-//   colour at its heart) and the circle grows a little, eased over 200 ms;
-//   the outline itself does not brighten. It looks the same from every
+// - where a piece may go: a thin circle of its level's light, lifted toward
+//   white, round a disc of the level's colour, with a halo of it on the glass
+//   outside, so circles of two levels that cross on screen are told apart; a
+//   step quieter through each nearer level's glass. Under the pointer the
+//   circle turns a soft gold (a colour no level uses), the fill deepens
+//   (fuller, a deeper colour at its heart) and the circle grows a little,
+//   eased over 200 ms. It looks the same from every
 //   angle; while the pointer is on another level it steps back with its own
 //   level's glass (STEP_BACK).
 // - a capture: the same circle in red, drawn in place of the victim's own
@@ -55,8 +57,8 @@ import { useRetireOnUnmount } from './programs';
 // - check: a crown of red light lying round the king in place of his ring, a
 //   band with eight points. It strikes when check arrives (it lands a little
 //   large, flashes and sends one strong wave out), then breathes slowly,
-//   one faint ripple leaving it with each breath. Round him stand dark, keen
-//   blades with red edges (blades.tsx). From each piece giving check a thin,
+//   one faint ripple leaving it with each breath. Rays of red light
+//   rise round him (checkLight.tsx). From each piece giving check a thin,
 //   dim red line runs to him, drawn in from the checker as the check strikes,
 //   a soft glow of bright red travelling along it towards him, so
 //   a check from another level, or one uncovered by the piece that moved
@@ -80,6 +82,10 @@ const vertexShader = /* glsl */ `
   }`;
 
 const fragmentShader = /* glsl */ `
+  #define HOVER_GOLD vec3(${new Color(PALETTE.move)
+    .toArray()
+    .map((v) => v.toFixed(4))
+    .join(', ')})
   #define MARK_HOVER_GROW ${MARK_HOVER_GROW.toFixed(3)}
   uniform int uKind;
   uniform vec3 uColor;
@@ -140,24 +146,32 @@ const fragmentShader = /* glsl */ `
       float k = r / R;
       bool capture = uKind == 1;
       float inside = fillOf(r - R);
-      // The fill: slight at rest; under the pointer fuller and deeper at the
-      // heart, like light pooling in glass
-      float rest = uFillA * (0.75 + 0.25 * k);
+      // The fill: a disc of light lying on its square, deeper toward its rim
+      // at rest as light pools at the edge of a lens; under the pointer
+      // fuller and deeper at the heart
+      float rest = uFillA * (0.62 + 0.38 * k * k);
       float held = uHover * (0.2 + 0.1 * (1.0 - k));
       vec3 fc = mix(uFill, uDeep, uHover * (1.0 - k * k));
-      c = over(c, fc, inside * (rest + held));
-      // A move: a faint wash of its own colour just inside the rim, so it
-      // reads as a gold circle from afar, whatever the tint of its fill
-      c = over(c, uColor, exp(-max(R - r, 0.0) / (0.2 * R)) * fillOf(r - R) * uWashA);
+      c = over(c, fc, inside * min(rest + held, 0.92));
+      // Just inside the rim, a wash of its own live colour
+      c = over(c, uColor, exp(-max(R - r, 0.0) / (0.16 * R)) * inside * uWashA);
       float line;
+      vec3 lineColor = uColor;
       if (capture) {
-        // Turning arcs: four arcs of one radius and one length, turning
-        // round the victim at one slow, even speed
-        line = stroke(arcs(p, R, 0.62, uTime * TAU / 16.0), uWidth * 1.4);
+        // The victim's square is taken: a whole ring round it, and over the
+        // ring four strong arcs of one radius and one length, turning at one
+        // slow, even speed
+        line = max(stroke(r - R, uWidth * 0.8) * 0.7,
+          stroke(arcs(p, R, 0.6, uTime * TAU / 16.0), uWidth * 2.3));
       } else {
         line = stroke(r - R, uWidth);
+        // Under the pointer the circle itself turns gold
+        lineColor = mix(uColor, HOVER_GOLD, uHover);
       }
-      c = over(c, uColor, line * uOpacity);
+      // A halo of its colour on the glass round it
+      c = over(c, uFill, exp(-max(r - R, 0.0) / (0.17 * R)) * (1.0 - inside) * uFillA * 0.5
+        * (1.0 - smoothstep(R * 1.35, R * 1.6, r)));
+      c = over(c, lineColor, line * uOpacity);
     } else if (uKind == 2) {
       // The last move: a thin circle with a faint fill, drawn in round from
       // its far side
@@ -254,7 +268,7 @@ interface MarkProps {
 const HOVER_MS = 200;
 /** How long the check's strike takes to fade. */
 const STRIKE_MS = 950;
-/** How strongly the strike lands, and the blades come in with it. */
+/** How strongly the strike lands, and the light round him comes in with it. */
 const CHECK_PULSE = 0.9;
 
 /** A mark's material (Mark), with these uniforms. */
@@ -297,7 +311,7 @@ const Mark = ({
   // The quad holds what the mark draws (a fragment shaded outside it costs
   // as much as one inside)
   const quad =
-    kind === 'check' ? 2.1 : kind === 'capture' ? radius * 3.3 + 0.08 : (radius * 1.25 + 0.1) * 2;
+    kind === 'check' ? 2.1 : kind === 'capture' ? radius * 3.3 + 0.08 : (radius * 1.4 + 0.1) * 2;
   const material = useMemo(
     () =>
       markMaterial({
@@ -455,6 +469,11 @@ const isStacked = (a: Vec3, b: Vec3) =>
 
 const levelDeep = LEVEL_COLORS.map((c) => `#${new Color(c).multiplyScalar(0.62).getHexString()}`);
 
+/** A destination's circle: its level's colour, lifted a little toward white: any more, and D's blue and C's violet look alike. */
+const levelLive = LEVEL_COLORS.map(
+  (c) => `#${new Color(c).lerp(new Color('#ffffff'), 0.1).getHexString()}`,
+);
+
 export const Quiet = ({ floor, hovered, dim }: MarkerProps) => {
   // The small circle where the last move started steps aside for it
   useClaim('quiet', floor);
@@ -463,14 +482,14 @@ export const Quiet = ({ floor, hovered, dim }: MarkerProps) => {
     <Mark
       floor={floor}
       kind="quiet"
-      color={PALETTE.move}
+      color={levelLive[level]}
       fill={LEVEL_COLORS[level]}
       deep={levelDeep[level]}
-      fillA={0.16}
-      washA={0.1}
+      fillA={0.14}
+      washA={0.09}
       radius={QUIET_RADIUS}
-      width={0.0095}
-      opacity={0.85}
+      width={0.018}
+      opacity={0.95}
       hovered={hovered}
       dim={dim}
     />
@@ -486,7 +505,8 @@ export const Capture = ({ floor, hovered = false, dim }: MarkerProps) => {
       color={PALETTE.capture}
       fill={PALETTE.capture}
       deep="#8a1712"
-      fillA={0.1}
+      fillA={0.08}
+      washA={0.1}
       radius={CAPTURE_RADIUS}
       width={0.008}
       opacity={0.92}
@@ -615,7 +635,7 @@ const BETTER_RADIUS = 0.011;
  * as the check's line (also at half strength) under its glow; as thick as
  * the better move's, thinner than the check's.
  */
-const TRACE_LINE = { opacity: 0.5, radius: BETTER_RADIUS };
+const TRACE_LINE = { opacity: 0.78, radius: BETTER_RADIUS };
 
 // The shimmer on the last-move line: a soft glow of the line's own mint at
 // full strength, a little wider than the line, travelling along it from
@@ -801,8 +821,8 @@ const CHECK_LINE_DRAW_MS = 320;
 
 /**
  * Check: a crown of red light lying round the king in place of his ring; it
- * strikes when check arrives, then breathes slowly. Dark blades stand round
- * him (blades.tsx), and a dim red line runs to him from each of `checkers`,
+ * strikes when check arrives, then breathes slowly. Red light rises round
+ * him (checkLight.tsx), and a dim red line runs to him from each of `checkers`,
  * the floors of the pieces giving check, drawn in as the check strikes, with
  * a glow of bright red travelling along it to him. At mate it all settles as
  * the king falls; the lines stay, their glow gone.
@@ -855,7 +875,7 @@ export const Check = ({
         settle={mated}
         renderOrder={LAYER.marker + 0.2}
       />
-      <Blades floor={floor} mated={mated} strength={CHECK_PULSE} />
+      <CheckLight floor={floor} mated={mated} strength={CHECK_PULSE} />
     </>
   );
 };

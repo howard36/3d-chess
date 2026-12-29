@@ -101,7 +101,8 @@ test('the start page leads to the tutorial, which draws its board and walks the 
 // Every lesson and step, at the sizes the card takes each of its layouts: the
 // lesson's words never run into the foot (the count, Reset, Next), nor have
 // to scroll above it, nothing runs past the card's sides, and the card stays
-// in the window under Home.
+// in the window under Home. A test to a size, so that they share the workers:
+// each opens eight pages, and each page draws its scene in software.
 const CARD_SIZES = [
   [1280, 800], // beside the tower
   [1024, 768], // along the bottom, wide
@@ -111,9 +112,11 @@ const CARD_SIZES = [
   [568, 320], // a small phone on its side
 ] as const;
 
-test('the card holds every lesson with room above its foot, at every size', async ({ page }) => {
-  const problems: string[] = [];
-  for (const [width, height] of CARD_SIZES) {
+for (const [width, height] of CARD_SIZES) {
+  test(`the card holds every lesson with room above its foot, at ${width}x${height}`, async ({
+    page,
+  }) => {
+    const problems: string[] = [];
     await page.setViewportSize({ width, height });
     for (const lesson of ['', 'rook', 'bishop', 'unicorn', 'queen', 'king', 'knight', 'pawn']) {
       await page.goto(`/learn/${lesson}`);
@@ -154,6 +157,28 @@ test('the card holds every lesson with room above its foot, at every size', asyn
         if (found.spill > 0) problems.push(`${at}: ${found.spill} px past the card's side`);
       }
     }
-  }
-  expect(problems).toEqual([]);
-});
+    // The look's sliders, in the same card
+    await page.getByRole('button', { name: 'Look', exact: true }).click();
+    const boards = page.getByRole('slider', { name: 'Board transparency' });
+    await boards.fill('65');
+    await expect(page.getByRole('button', { name: 'Reset' })).toBeVisible();
+    const look = await page.evaluate(() => {
+      const card = document.querySelector('.learn-look')!.getBoundingClientRect();
+      const rows = document.querySelector('.learn-sliders')!;
+      let spill = 0;
+      for (const el of Array.from(
+        document.querySelectorAll('.learn-slider > *, .learn-look .learn-foot > *'),
+      )) {
+        const b = el.getBoundingClientRect();
+        spill = Math.max(spill, b.right - card.right, card.left - b.left, b.bottom - card.bottom);
+      }
+      return {
+        spill: Math.round(spill),
+        scrolls: rows.scrollHeight - rows.clientHeight > 1,
+        out: card.top < 56 || card.bottom > innerHeight,
+      };
+    });
+    expect(look).toEqual({ spill: 0, scrolls: false, out: false });
+    expect(problems).toEqual([]);
+  });
+}

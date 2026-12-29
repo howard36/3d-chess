@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import {
   Color,
@@ -13,6 +13,15 @@ import type { Material, Object3D, Scene, WebGLRenderer } from 'three';
 import { BACKDROP_END, BackdropCache, backdropSignature } from './backdropCache';
 import { Stage } from './stage';
 import { LAYER } from './layers';
+
+// The copy is a blit out of the post pipeline's target (post/pipeline.ts), counted here
+vi.mock('../post/pipeline', async (original) => ({
+  ...(await original<typeof import('../post/pipeline')>()),
+  copyScene: (gl: { copies: number }) => {
+    gl.copies++;
+    return true;
+  },
+}));
 
 // The garden drawn from a copy of itself while nothing it depends on
 // changes: the copy is taken on the first frame at rest and drawn in place
@@ -32,9 +41,6 @@ const fakeRenderer = (size = [640, 480]) => ({
   getDrawingBufferSize: (v: Vector2) => v.set(size[0], size[1]),
   getRenderTarget() {
     return this.target;
-  },
-  copyFramebufferToTexture() {
-    this.copies++;
   },
 });
 
@@ -462,10 +468,12 @@ describe('the garden at rest', () => {
       materials++;
       expect((m as ShaderMaterial).isShaderMaterial, o.name || o.type).toBe(true);
       for (const [name, u] of Object.entries((m as ShaderMaterial).uniforms))
-        expect(
-          (u.value as { isTexture?: boolean } | null)?.isTexture,
-          `${o.name}.${name}`,
-        ).not.toBe(true);
+        // A texture's version is what the signature sees of it (pushValue):
+        // the garden's are worked out once, as data, and never drawn into
+        if ((u.value as { isTexture?: boolean } | null)?.isTexture)
+          expect((u.value as { isDataTexture?: boolean }).isDataTexture, `${o.name}.${name}`).toBe(
+            true,
+          );
     });
     expect(materials).toBeGreaterThanOrEqual(8);
   });

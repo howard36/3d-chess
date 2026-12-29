@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
+import { PieceType } from '../../engine/pieces';
 import { Better, Quiet } from './markers';
+import { PieceBody } from './pieces';
+
+vi.mock('./textures', async (actual) => {
+  const { Texture } = await import('three');
+  return { ...(await actual()), dotTexture: () => new Texture() };
+});
 
 // A mark asks for a frame when what it draws changes, and only then: the
 // board renders for things no mark shows (a move on its way to the server,
@@ -60,5 +67,39 @@ describe('a mark', () => {
     await r.update(view());
     expect(invalidate).not.toHaveBeenCalled();
     expect(r.scene.findAll((n) => n.props.name === 'better-move')).toHaveLength(1);
+  });
+
+  it('a piece held without motion asks for none once it is up', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }));
+    const invalidate = vi.fn();
+    const Probe = () => {
+      const get = useThree((s) => s.get);
+      React.useLayoutEffect(() => {
+        get().set({ invalidate });
+      }, [get]);
+      return null;
+    };
+    const r = await ReactThreeTestRenderer.create(
+      <>
+        <Probe />
+        <PieceBody
+          type={PieceType.Queen}
+          color="white"
+          level={2}
+          hovered={false}
+          inCheck={false}
+          selected
+        />
+      </>,
+    );
+    await ReactThreeTestRenderer.act(async () => {
+      await r.advanceFrames(60, 0.016);
+    });
+    invalidate.mockClear();
+    await ReactThreeTestRenderer.act(async () => {
+      await r.advanceFrames(30, 0.016);
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

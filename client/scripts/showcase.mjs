@@ -564,12 +564,15 @@ const SHOW_HELPERS = () => {
         });
       });
       // The tower as drawn: each platform (glass, border and rim) and each
-      // piece, by its own bounds (the squares' click boxes are not drawn)
+      // piece, by its own bounds (the squares' click boxes are not drawn, and
+      // a piece's shadow and reflection, which write no depth, are clear at
+      // their quads' edges)
       const boxes = [];
-      const boundsOf = (root) => {
+      const boundsOf = (root, solid = false) => {
         let b = null;
         root.traverse((o) => {
           if (!o.isMesh || !o.visible || o.userData?.hitProxy) return;
+          if (solid && !o.material.depthWrite) return;
           const g = o.geometry;
           if (!g.boundingBox) g.computeBoundingBox();
           const w = g.boundingBox.clone().applyMatrix4(o.matrixWorld);
@@ -577,9 +580,9 @@ const SHOW_HELPERS = () => {
         });
         if (b) boxes.push(b);
       };
-      scene.getObjectByName('levels')?.children.forEach(boundsOf);
+      scene.getObjectByName('levels')?.children.forEach((level) => boundsOf(level));
       scene.traverse((o) => {
-        if (o.userData?.piece) boundsOf(o);
+        if (o.userData?.piece) boundsOf(o, true);
       });
       const xs = [];
       const ys = [];

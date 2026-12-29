@@ -5,10 +5,10 @@
 //
 //   node scripts/sculptures.mjs --out /tmp/s --target a4                 # 8 sides x 2 heights
 //   node scripts/sculptures.mjs --out /tmp/s --target g2 --az 0,90 --el 5,40 --dist 10
-//   node scripts/sculptures.mjs --out /tmp/s --target fallen:2
+//   node scripts/sculptures.mjs --out /tmp/s --target h5
 //   node scripts/sculptures.mjs --out /tmp/s --target a4 --orbit 2      # a frame every 2°, orbit.mp4
 //
-// --target a square ('a4'), 'fallen:<i>' or 'x,y,z'; --az / --el degrees (az
+// --target a square ('a4') or 'x,y,z'; --az / --el degrees (az
 // 0 faces the board's centre); --dist world units; --size the square
 // picture's side in px; --turn -1 for Black's garden; --name the sheet's
 // file name. Needs only Vite running (SHOWCASE_URL, default

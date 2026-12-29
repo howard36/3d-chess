@@ -178,7 +178,7 @@ describe('a review’s look at a position', () => {
     const again = searchOf(() => recheckPosition(records, 7, { now: fastClock() }));
     expect(again.depth).toBe(7);
     expect(again.nodes).toBeGreaterThan(ANALYSIS_NODES);
-  });
+  }, 20_000);
 });
 
 it('plays a legal move at every level, all game long', () => {

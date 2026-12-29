@@ -9,6 +9,7 @@ import type {
   WebGLProgram as ThreeProgram,
   WebGLRenderer,
 } from 'three';
+import { pipelineOf } from '../post/pipeline';
 
 // three.js deletes a shader program as soon as the last material drawn with
 // it is disposed, and the next material with the same shaders compiles and
@@ -163,7 +164,8 @@ export const afterGpu = (gl: WebGLRenderer, then: (done: boolean) => void) => {
  * every program (it waits on none), and once the GPU has linked them
  * (afterGpu) with nothing drawn since, their uniforms and attributes are
  * read back, which the idle GPU answers at once, and three.js keeps them:
- * the frame that draws with them waits on none. Returns false (calling
+ * the frame that draws with them waits on none. The post pipeline's passes,
+ * linked as it was made, are read back with them. Returns false (calling
  * `then` at once) where the GPU cannot be waited on so; `scene` gives the
  * lights (`root` itself by default).
  */
@@ -190,7 +192,7 @@ export const linkAhead = (
         return;
       }
       if (idle)
-        for (const m of materials)
+        for (const m of [...materials, ...(pipelineOf(gl)?.materials ?? [])])
           readBack(gl.properties.get(m) as { currentProgram?: ThreeProgram } | undefined);
       then(idle ? 'idle' : done ? 'busy' : fenced ? 'timeout' : 'nofence');
     });

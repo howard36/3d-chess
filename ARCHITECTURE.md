@@ -734,33 +734,41 @@ independent of rendering, and the e2e click helpers project through the live cam
 
 ## The board
 
-The tower of five glass levels floats in a garden at night. Each level is a sheet of clear
+The tower of five glass levels floats in a garden at night. Each level is a board of dark
 glass edged in its own colour (rose, orchid, violet, blue and sky, A to E: the red end at
 the base, the sky at the top, as every gradient of them in the interface runs sky to rose,
-left to right and top to bottom; one Okhsv saturation, so all five look equally vivid), with the
-3D checker on it (dark where x + y + z is even, so a bishop keeps its colour through the
-levels) divided by hairlines of the level's colour. Porcelain and charcoal Staunton pieces
-(see Piece set) stand on the glass, each with a thin band of its level's colour round its
-foot. Far out, a colossal chessboard drawn in faint light carries twelve giant pieces
-outlined in white neon, which sink into the tower's shade as they near it on screen, so
-nothing competes with the board; overhead are stars and chess constellations for a camera
-that looks up (see The garden). The garden changes only with the view, so while the camera rests it is drawn
-from a copy of itself taken on the first frame at rest (`scene/backdropCache.tsx`), and a
-move or a selection redraws the tower over it, and only the screen rects of what changed, a pass each (`scene/damage.ts`: each object's signature against the last frame's; the last move's shimmer counts only its lit pulses; the canvas keeps its picture, so the first frame from the copy is drawn whole: one that drew the garden itself can differ from the copy by a step where a garden edge meets a tower edge). Files and ranks label the two edges of the bottom platform nearest the
-camera (the top one's, seen from high above). The five level letters, each in its platform's edge colour, share one corner post
-(`letterCorner` in `three/scene/labelAnchors.ts`), each just outside its own platform's
-corner, out along the corner's diagonal, a little above its platform. From low and middling
-heights the post is a side of the tower's outline that carries no labels: the far end of
-the row facing the camera (the files at either seat's opening view, so the near-left
-post), and the letters make one column up the side of the tower, A at the bottom, clear of
-it and as large as the files. Climbing past 55° they move to the post diagonally across
-from where the files and ranks meet, a short line along its diagonal seen from above, each
-letter beside its own ring, and dipping under 45° they come back: one crossfade of all
-five, never a flicker in between. Never in line with the files or the ranks. The edges,
-and with them the letters' post, change only 5° past the point where two edges tie (from
-low down also where the files and the ranks face the camera equally), with a short
-crossfade (the five letters together); held longer, from high up the letters would stand
-at the tower's side level with the row running away from the camera on the other side,
+left to right and top to bottom; one Okhsv saturation, so all five look equally vivid), with
+the 3D checker on it (dark where x + y + z is even, so a bishop keeps its colour through the
+levels) in a light and a dark shade of the level's colour, divided by hairlines of it. A
+board lets most of what lies behind it through, so the squares of the boards beneath show,
+empty ones too, each fainter than the board before it, and porcelain and charcoal Staunton
+pieces (see Piece set) still read through every board, dimmed, tinted and ruled by each, which
+shows that they stand beneath it. Each has a thin band of its level's colour round
+its foot. Far out, a colossal chessboard drawn in faint light
+carries twelve giant pieces outlined in white neon, which sink into the tower's shade as
+they near it on screen, so nothing competes with the board; overhead are stars and chess
+constellations for a camera that looks up (see The garden). The garden changes only with the
+view, so while the camera rests it is drawn from a copy of itself taken on the first frame
+at rest (`scene/backdropCache.tsx`), and a move or a selection redraws the tower over it,
+and only the screen rects of what changed, a pass each (`scene/damage.ts`: each object's
+signature against the last frame's; the last move's shimmer counts only its lit pulses; the
+canvas keeps its picture, so the first frame from the copy is drawn whole: one that drew the
+garden itself can differ from the copy by a step where a garden edge meets a tower edge).
+Files and ranks label the two edges of the bottom platform nearest the camera (the top
+one's, seen from high above). The five level letters, each in its platform's edge colour,
+share one corner post (`letterCorner` in `three/scene/labelAnchors.ts`), each just outside
+its own platform's corner, out along the corner's diagonal, a little above its platform.
+From low and middling heights the post is a side of the tower's outline that carries no
+labels: the far end of the row facing the camera (the files at either seat's opening view,
+so the near-left post), and the letters make one column up the side of the tower, A at the
+bottom, clear of it and as large as the files. Climbing past 55° they move to the post
+diagonally across from where the files and ranks meet, a short line along its diagonal seen
+from above, each letter beside its own ring, and dipping under 45° they come back: one
+crossfade of all five, never a flicker in between. Never in line with the files or the
+ranks. The edges, and with them the letters' post, change only 5° past the point where two
+edges tie (from low down also where the files and the ranks face the camera equally), with a
+short crossfade (the five letters together); held longer, from high up the letters would
+stand at the tower's side level with the row running away from the camera on the other side,
 reading as its labels. Near a square view from 35° to 75° that row runs up the screen like
 every corner post, and the letters stand across the tower from it. Every label is
 depth-tested, so a piece in front of one hides it; the glass, its border and its rim write
@@ -768,65 +776,67 @@ no depth and are drawn before the labels, so they never hide or tint one.
 `scene/labelSweep.test.ts` checks every label at every pose the orbit reaches, from both
 seats, and that at the side post no letter stands on the tower on screen.
 
-Play is marked in light on the glass: a thin gold circle round each square the selected
-piece can reach (fuller under the pointer), red round a capture (four arcs turning slowly round the victim), a mint line from the last
-move's source to its destination (in a finished game's review, where the move shown is
-marked, a still amber line beside it, the better move, from a small circle to a circle
-just outside a piece's ring: `Better` in `scene/markers.tsx`, drawn by the last move's own
-programs, so it links none and asks for no frames), and a king in check turns red among four clusters of dark obsidian blades,
-with a thin, dim red line running to him from each piece giving check (`Board.checkers()` in
-the engine), drawn in from the checker as the check strikes, a soft glow of bright red
-travelling along it to him, so a check from another level, or one the moving piece uncovered
-(a double check), shows where it comes from. At mate the lines stay and their glow stops.
-They are drawn by the last move's line and shimmer programs, so they link none. The
-marks look the same from every angle, and a destination takes the pointer and the click on its
-circle alone (`MARK_RADIUS`), so a square's empty corners reach a circle beneath. While the pointer is on a level (a square of it, a piece
-or a destination), the other levels step back: their glass, edges and marks give up a share of
-their light (60%, `STEP_BACK` in `three/scene/focus.ts`), and their
-pieces take a light haze (both armies lose the same share of their contrast against the night)
-while the level's own pieces stand forward a little. Holding a piece
-steps nothing back: its moves to other levels count as much as those on its own. A
-piece under the pointer lifts a little; the selected piece lifts higher and holds still in
-a column of cool light. A move glides, the piece rigid, along the straight line
-between the squares and settles onto the next without passing it (`three/glide.ts`, played
-by `MoveGlide` in `three/moveAnimation.tsx`). How it sets off depends on who moved it. A
-move the player played here, by a tap on one of the held piece's destinations (a
-promotion's too, once its piece is chosen: `Board.tsx` remembers the move it `sent`),
-answers the tap at once: the piece, held up while its move goes to the server, leaves at
-its fastest early on, a critically damped spring let go. Every other move (an opponent's,
-the computer's, a step through the record, the start page's games, a move typed in the
-move box) comes unannounced, so it must not lurch: the piece, never picked up, slides
-along the board gathering speed from rest, with no lurch in its first frame (a spring one
-order smoother), at its fastest a quarter of the way in. Its time grows with the square
-root of its length on screen (the view's CSS pixels per world unit at its square,
-`screenScale`), so a long move on a large monitor is not a blink: a square in about
-300 ms on a laptop's window, up to 760 ms. What brought the shown position is decided
-once each time its move count changes (`Board.tsx`, `arrival`): a later position glides
-its last move in; in the game's
-review (`review`, the move history: see HUD) only a step of one move glides, forward as a
-move lands or back with the undone move's piece gliding home in reverse (a piece it had
-taken standing again, `Reveal`, once the glide has left its square), and a jump of
-several moves either way, like a position from history, is simply there. As the attacker
-reaches its victim, the victim's outline flashes and a small ring of light spreads on the
-glass at its foot; it is knocked over away from the
-attacker, burning away as it falls (`CaptureFx` in `scene/fx.tsx`). A king put in check
-rocks on his foot as the check lands, and a piece the player taps but cannot pick up shakes
-its head (`Jolt` in `three/pieceMotion.tsx`); with reduced motion none of this plays. At mate the king
-is knocked over by the mating piece's arrival (`Topple` and `KNOCK_FALL` in
-`three/pieceMotion.tsx`): the knock tips him back onto the rim of his base, away from the
-piece that mated him, fast at first, then slowing almost to a stop at the edge of his
-balance, where he hangs for a moment before gravity takes him over (a rigid body on its
-rim, simulated; the knock gives barely enough to reach his tipping point). He is turned
-aside if straight away would take him off his platform (`three/mate.ts`). As he strikes the floor a pulse of light spreads across his
-level (`scene/fx.tsx`), the obsidian blades round him sink into the glass and are gone, and
-the winning army hops in a wave out from him. The result card follows `onToppled` after a
-hold on the final board (`screens/useEndCard.ts`), in the middle of
-the screen. It can be closed (its close button, Escape, a click outside it) to turn and
-zoom the final position, with the rematch left below the tower. From history he simply falls. The knock lands
-85 ms before the mating piece comes to rest (its glide eases in so slowly that it looks
-landed by then), the pulse spreads at 4.5 world units a second, the wave sets off 370 ms
-after the king strikes and travels at 15, and the card follows 1.3 s after the strike
-(`lib/mate.ts`).
+Play is marked in light on the glass: a thin circle in the level's own colour, faintly
+filled (gold under the pointer), on each square the selected piece can reach, so marks that
+overlap on screen still say which level each is on, a red one with four strong arcs turning
+slowly round a capture's victim, a mint line from the last move's source to its destination
+(in a finished game's review, where the move shown is marked, a still amber line beside it,
+the better move, from a small circle to a circle just outside a piece's ring: `Better` in
+`scene/markers.tsx`, drawn by the last move's own programs, so it links none and asks for no
+frames), and a king in check turns red on a soft red pool of light in the glass, kept to his
+own square (`checkLight.tsx`), with a thin, dim red line running to him from each piece
+giving check (`Board.checkers()` in the engine), drawn in from the checker as the check
+strikes, a soft glow of bright red travelling along it to him, so a check from another
+level, or one the moving piece uncovered (a double check), shows where it comes from. At
+mate the lines stay and their glow stops. They are drawn by the last move's line and shimmer
+programs, so they link none. The marks look the same from every angle, and a destination
+takes the pointer and the click on its circle alone (`MARK_RADIUS`), so a square's empty
+corners reach a circle beneath. While the pointer is on a level (a square of it, a piece or
+a destination), the other levels step back: their glass opens up, so the level shows whole
+through the ones in front of it (`OPEN` in `three/scene/focus.ts`), their lines, edges and
+marks give up a share of their light (60%, `STEP_BACK` there too), and their
+pieces take a light haze (both armies lose the same share of their contrast against the
+night) while the level's own pieces stand forward a little. Holding a piece steps nothing
+back: its moves to other levels count as much as those on its own. A piece under the pointer
+lifts a little; the selected piece lifts higher and holds still in a column of cool light. A
+move glides, the piece rigid, along the straight line between the squares and settles onto
+the next without passing it (`three/glide.ts`, played by `MoveGlide` in
+`three/moveAnimation.tsx`). How it sets off depends on who moved it. A move the player
+played here, by a tap on one of the held piece's destinations (a promotion's too, once its
+piece is chosen: `Board.tsx` remembers the move it `sent`), answers the tap at once: the
+piece, held up while its move goes to the server, leaves at its fastest early on, a
+critically damped spring let go. Every other move (an opponent's, the computer's, a step
+through the record, the start page's games, a move typed in the move box) comes unannounced,
+so it must not lurch: the piece, never picked up, slides along the board gathering speed
+from rest, with no lurch in its first frame (a spring one order smoother), at its fastest a
+quarter of the way in. Its time grows with the square root of its length on screen (the
+view's CSS pixels per world unit at its square, `screenScale`), so a long move on a large
+monitor is not a blink: a square in about 300 ms on a laptop's window, up to 760 ms. What
+brought the shown position is decided once each time its move count changes (`Board.tsx`,
+`arrival`): a later position glides its last move in; in the game's review (`review`, the
+move history: see HUD) only a step of one move glides, forward as a move lands or back with
+the undone move's piece gliding home in reverse (a piece it had taken standing again,
+`Reveal`, once the glide has left its square), and a jump of several moves either way, like
+a position from history, is simply there. As the attacker reaches its victim, the victim's
+outline flashes and a small ring of light spreads on the glass at its foot; it is knocked
+over away from the attacker, burning away as it falls (`CaptureFx` in `scene/fx.tsx`). A
+king put in check rocks on his foot as the check lands, and a piece the player taps but
+cannot pick up shakes its head (`Jolt` in `three/pieceMotion.tsx`); with reduced motion none
+of this plays. At mate the king is knocked over by the mating piece's arrival (`Topple` and
+`KNOCK_FALL` in `three/pieceMotion.tsx`): the knock tips him back onto the rim of his base,
+away from the piece that mated him, fast at first, then slowing almost to a stop at the edge
+of his balance, where he hangs for a moment before gravity takes him over (a rigid body on
+its rim, simulated; the knock gives barely enough to reach his tipping point). He is turned
+aside if straight away would take him off his platform (`three/mate.ts`). As he strikes the
+floor a pulse of light spreads across his level (`scene/fx.tsx`), the light under him sinks
+into the glass and is gone, and the winning army hops in a wave out from him. The result
+card follows `onToppled` after a hold on the final board (`screens/useEndCard.ts`), in the
+middle of the screen. It can be closed (its close button, Escape, a click outside it) to
+turn and zoom the final position, with the rematch left below the tower. From history he
+simply falls. The knock lands 85 ms before the mating piece comes to rest (its glide eases
+in so slowly that it looks landed by then), the pulse spreads at 4.5 world units a second,
+the wave sets off 370 ms after the king strikes and travels at 15, and the card follows 1.3
+s after the strike (`lib/mate.ts`).
 
 **The entrance.** Opening the game plays a short entrance, just under 4 seconds when the
 game starts while the page is open and 1.3 when the page opens on a game already under
@@ -879,9 +889,11 @@ How the code is split:
   the parts named in The garden),
   the levels and labels (`plates.tsx`, `grid.tsx`, `smartLabels.tsx`), the piece bodies
   (`pieces.tsx`), the marks of play (`markers.tsx`, `line.tsx`, `selection.tsx`,
-  `blades.tsx`) and the capture and mate (`fx.tsx`). `three/intro/` times the entrance. `palette.ts` holds the colours, the
+  `checkLight.tsx`) and the capture and mate (`fx.tsx`). `three/intro/` times the entrance. `palette.ts` holds the colours, the
   layout and the sizes they share. Every see-through part writes no depth and draws in a
-  fixed order (`layers.ts`), so the glass never hides or tints a marker or a label.
+  fixed order (`layers.ts`): the boards and the light lying on them beneath the pieces, the
+  rest over them, so the glass never hides or tints a marker or a label; a piece draws the
+  boards before it over itself, faintly (`veil.ts`).
   Board, PieceMesh and GameCanvas import these parts directly; unit tests stand them in
   with `vi.mock`.
 
@@ -894,6 +906,113 @@ frame every display frame and fell further behind: in the browser bench a move a
 over two seconds after it was made, and the board's start-up during a join waited behind
 the lobby's queued frames. Under a stepped clock (the showcase's `window.__vclock`) every
 frame is drawn.
+
+### The look of it
+
+The board is read before it is looked at: five boards stand behind one another with two
+armies on them, so whatever is not a piece, a square, a level's edge or a mark is kept out
+of the tower, and an effect stays only if it costs no clarity. (Tried and taken out for that
+reason: polished and metal pieces, their mirror images and shadows on the glass, glass with
+a sheen, grain and depth of its own, clear glass, whose five checkers add up to a plaid,
+nearly solid boards, which hid the squares beneath them, a haze behind the top level, and a
+veil of bloom.) Round it, the garden is a misty night court
+of dark stone under a low moon.
+
+- **The pieces** (`scene/pieces.tsx`) are satin: image-based lighting by the split sum from a
+  small HDR studio (`scene/environment.ts`: a 32-pixel octahedral map with four levels of
+  roughness, none smoother than the pieces, and nine irradiance colours), one broad rough sheen and no highlight, over
+  stone whose grain and veins show close up alone (`scene/glazeDetail.ts`, one small tile
+  holding its slope, roughness and veins). The studio rides with the camera, so both armies
+  look the same from both seats; its key also lights the stone directly, from high on the
+  left of the board however high the eye is, so every piece has a lit side and a shaded one.
+  The black army is a slate well over the night's own dark, with moonlight from behind down
+  both its sides. The studio is authored in `scene/environmentBake.ts` and shipped baked
+  (`npm run bake:environment` writes `scene/environment.studio.ts`;
+  `environmentData.test.ts` fails while it is stale).
+- **The boards** (`scene/plates.tsx`): a checker in two shades of the level's colour, about
+  as light on one level as on another (`squares.ts`), in a lit edge, and nothing else. Each
+  adds its own light to seven tenths of what lies behind it (`boards` in `scene/look.ts`): enough
+  held back that the nearest checker leads and five never add up to one plaid, enough let
+  through that the lower boards' squares and hairlines read. A board's own light doesn't
+  depend on that share, so a clearer board shows more of the ones behind it and no less of
+  itself; so the light all its squares share (`brightness`), which adds up from board to
+  board and tells no square from another, is kept low, apart from what the light squares
+  give off beyond it (`checker`). They are drawn before the pieces, from the farthest to the nearest (`sheetOrder` in
+  `scene/layers.ts`, by their height from the eye's), in three.js's opaque list (`BENEATH`
+  in `scene/overlay.ts`), and the pieces go over them all. An edge gives up half its light
+  behind each board in front of it (`EDGE_HELD`), which tells the nearer board from the
+  farther where they cross, down to a third of it (`EDGE_LEFT`), so every board keeps its
+  outline however many stand before it. The level the pointer is on closes up a little
+  (`FOCUS_COVER`) and the others open (`OPEN` in `focus.ts`), so its squares show plainly
+  through the ones in front.
+- **The boards before a piece** (`scene/veil.ts`): drawn over every board, a piece would seem
+  to float in front of the ones above it, on no square at all. So its shader finds where the
+  line of sight to each of its pixels crosses the boards between, and lays their squares'
+  tint and hairlines over it: 41% of it behind one board, 55% behind two and 63% behind four
+  (`pieces` in `look.ts`, and `LET`). That is more than a board covers of the squares behind
+  it: a piece still reads at half its light, and it is the square it stands on that is hard to
+  see. (Set to cover a piece less than the squares, a board shows its light over the piece by
+  that much less, so the piece keeps its own colour.) A
+  board that opens up while the pointer is on another level opens for the pieces too, and one
+  covers nothing until the entrance has built it (`boardsSeen`, which `plates.tsx` keeps).
+  The lobby's kings, which no board stands before, leave it out of their shader (`unveiled`).
+- **Light lying on a board** (under the pointer's piece, under a king in check, under a piece
+  as it forms) is drawn straight after its own board (`lyingOrder` in `layers.ts`), so the
+  boards above cover it as they cover its squares: drawn over them, it lit the wrong board in
+  the wrong colour. A piece at rest throws none. (A round glow at its foot read as a glow, not
+  as a place; its whole square lit was one more shade among the squares.)
+- **The look's five numbers** (`scene/look.ts`: how much a board lets through of the squares
+  behind it and of a piece, the light all a board's squares share, the checker's contrast, the
+  hairlines) are uniforms all the boards and pieces on the page share, so the tutorial's sliders
+  (see The tutorial) change them in the next frame and link no program. They are kept in
+  `localStorage` (`3dchess:look`, nothing while they are the game's own), so what a player
+  sets there holds in that browser's games and start page as well.
+- **The garden** (`scene/court.tsx`, `scene/courtPaving.ts`, `scene/skyColor.ts`,
+  `scene/horizonRuins.ts`): a palace court's paving; a low, dim moon at the left of either seat's
+  opening view (well clear of the turn pill, whose white disc it could be taken for), over a ruined arcade and banks of mist, lighting the edges that face it. All
+  of it sinks to nothing behind the tower (`airShadeOfClip` and `towerShade`,
+  `scene/mask.ts`).
+
+### The post pipeline
+
+Every canvas (the start page's preview, the lobby's, the game's, the tutorial's) draws its
+scene into a half-float target with four samples a pixel, where light may go past the
+display's white, and finishes it for the display from there (`client/src/three/post/`):
+
+- **Bloom** (`BRIGHT`, `DOWN` and `UP` in `shaders.ts`): only what is brighter than white (a
+  held piece's light, a check), spread over four sizes from a quarter of the canvas down. The
+  pieces, the glass and its edges stay under it, so nothing hazes the squares beside them.
+- **A filmic tone curve**: a shoulder that leaves everything below about two thirds of
+  white as it was painted and rolls off the light above it, so the marks' and levels'
+  colours stay the ones chosen for them.
+- **A grade, a vignette and a dither**: a little more contrast in the lights alone (the darks,
+  where the glass's checkers lie, stay as painted), a slight fall-off at the corners (none in
+  the start page's preview, whose picture is cropped to any window), and noise of one step,
+  which keeps the night sky free of bands.
+- **Motion blur** (`motionBlur.ts`): while the view turns, the garden is smeared along each
+  pixel's own velocity, worked out from the camera's last two poses, before the tower is
+  drawn over it. The tower never blurs: a player reads it while turning it.
+- **Temporal antialiasing** (`refine.ts`, the game's board and the lobby): the game draws
+  only when something changes, so there is no stream of frames to blend, and nothing to
+  ghost. Instead, once the view has rested for 220 ms, the same picture is drawn nine more
+  times, each a fraction of a pixel aside, one at a time as the GPU finishes them, and their
+  average takes its place. Any frame ends it. A GPU that takes over 45 ms for one stops.
+
+`installPipeline` (`pipeline.ts`, called by `setUpRenderer`) puts all of it inside the
+renderer's own `render()`, so nothing that draws a frame knows of it. The scene's shaders
+still write what the display would show (sRGB-encoded) and blend in those values, as they
+were painted to; the target says it is a WebXR one (`isXRRenderTarget`), which is what makes
+three.js write them so into a target and keep one program per material for both. A frame at
+rest is still drawn in part: the target keeps the scene's last picture, and the post passes
+run once, after the frame's last pass, over what each of its changes can reach through the
+bloom, to the texel (`reach.ts`): two far apart, a move's two ends, are finished each by
+itself. The garden's copy is a blit out of the target in the middle of the draw
+(`copyScene`). On a GPU that draws by tiles (a phone's, `drawsByTiles`) the target's samples
+and depth are let go as soon as they are resolved (`discardSamples`), so it need not store them.
+
+Software rendering (a browser with no GPU, CI) gets the same picture without the motion
+blur and the refining (`quality.ts`); in development `?fx=full` in the address turns them on
+anywhere.
 
 ### The garden
 
@@ -913,7 +1032,7 @@ the lobby's dimming (`gardenDetail.ts`):
   (`skyChart.ts`, placed by `skyPlace.ts`, two programs for all of it in `skyShaders.ts`).
   Two asterisms have no lines: the tower's echo (five stars climbing in the levels' colours)
   and the eight queens as a faint board of dots with the queens' squares left dark.
-- **The colossal board** (`boardGround.ts`, `boardDetail.tsx`, `boardFallen.ts`): a framed
+- **The colossal board** (`boardGround.ts`, `boardDetail.tsx`): a framed
   board of faint light, its dark squares given an even polish, and the twelve sculptures in
   white neon tube. Every stroke is a capsule drawn per pixel (`neonStrokes.ts`), so a line is
   one even tube however it bends: no spurs, no breaks. Turned pieces show their outline to
@@ -922,19 +1041,32 @@ the lobby's dimming (`gardenDetail.ts`):
   knights, outlined by their real silhouette from wherever the camera is
   (`sculptureStrokes.ts`, `knightSilhouette.ts`), so nothing mirrors as the view turns.
   Each sculpture lights the stone round its foot with a broad, even disc lying on the ground
-  (`sculptureGlow.tsx`); past the board's edge lie a few fallen giants. A figure the camera
+  (`sculptureGlow.tsx`). A figure the camera
   has passed and stands behind is not drawn: it is shown or hidden whole, and changes only
   on a frame when none of it is on screen (`gardenSides.ts`, through `gardenWhole`).
-- **The court** (`court.tsx`, `courtLayout.ts`): the near ground round the tower's foot,
-  the quietest part: polished slabs seen only as a change of sheen, two whole rings of
-  light with spokes pointing the knight's eight ways, and stepping stones a knight's jump
-  apart.
-- **The horizon** (`horizon.tsx`, `horizonGround.ts`, `horizonSkyline.ts`): the plain is a
-  disc nearly as wide as the sky, thickening into the sky's own colour, so it meets the
-  night at a level horizon with no edge; two ranges of hills, a few crags among them a chess
-  piece's silhouette; mist and a few far lights; on White's side a far rook's tower with one warm window lit
-  (dark once a game is won), and on Black's another game's tower, five plates of light in
-  the levels' colours, square from the side.
+- **The paving** (`courtPaving.ts`): the board out to its frame is laid as a palace court
+  is, square slabs with their corners cut round a small dark diamond, four slabs to a square
+  of the board. One tile of it (slope, tone and gloss) is worked out once as a texture and
+  read once a pixel, so its mipmaps fade it into plain stone with distance, with no
+  shimmer, and it costs less than working a slab out in the shader did. Its joints and
+  slopes smooth out in the tower's shade, so none reads through the glass as a crack, and
+  in the lobby, which dims the garden (and hides the moon's disc, leaving its glow, behind
+  its words). The paving goes under still water over the
+  board's last squares (`FLOODED`), so it ends in no line; past the frame the plain is all water.
+- **The court** (`court.tsx`, `courtLayout.ts`): the near ground round the tower's foot: two
+  whole rings of light with spokes pointing the knight's eight ways, and stepping stones a
+  knight's jump apart.
+- **The horizon** (`horizon.tsx`, `horizonGround.ts`, `horizonSkyline.ts`,
+  `horizonRuins.ts`): the plain is a disc nearly as wide as the sky, thickening into the
+  sky's own colour, so it meets the night at a level horizon with no edge; between the
+  giants and the hills stands a ruined arcade, a length to either side of the tower from
+  each seat's opening view and none behind it, with a square tower whose one warm window
+  goes dark once a game is won (two whole arches stand near enough the tower to show in a
+  phone's narrow view); banks of mist lie in front of it and behind it, broken into
+  billows, so they slide over one another as the view turns; then two ranges of hills, moonlit
+  along their ridges and dipping under the moon, a few crags among them a chess piece's
+  silhouette; a few far lights; and on Black's side another game's tower, five plates of
+  light in the levels' colours, square from the side.
 
 Rare events (`shootingStar.tsx`, `skyEvents.tsx`: a constellation tracing itself, a
 satellite, paired meteors; `horizonEvents.tsx`: a lighthouse's sweep) never wake the
@@ -1099,7 +1231,9 @@ until the row fits the width).
   king has formed (CSS, held until the scene's first frame sets `data-scene` on the layout,
   or 1.5 s).
 - **Choosing a side** (`/new`, `screens/lobby/ChooseSide.tsx`). "Choose your side" over
-  three kings, porcelain, one split porcelain and charcoal for Random, and charcoal, with a
+  three kings, porcelain, one split porcelain and charcoal for Random, and charcoal (drawn
+  some 300 px tall, so their turned parts get three times the game's sides, worked out from
+  the game's king as the lobby opens: `three/pieces/round.ts`), with a
   button under each named only "White", "Random" or "Black" (sized with the kings as
   they stand on screen, `--king-height`: word, height and width all scale, from 15 px text
   in a 92 by 46 px button under a phone's small kings to 200 by 60 px with 20 px text under
@@ -1392,11 +1526,11 @@ level up, and misses its own follow-ups, the way a person does, and the player w
 move that beats it has found something hard to see; its own moves this turn are always all
 considered.
 
-| Level  | Knows               | Looks ahead                 | Overlooks, from hardness | Chooses within, at middling tension |
-| ------ | ------------------- | --------------------------- | ------------------------ | ----------------------------------- |
-| Easy   | beginner (11)       | 1 ply, 4 of captures        | 0, up to all             | 60 cp (temperature 30, ±10 cp)      |
-| Medium | advanced (47)       | 30,000 positions, 8 of captures | 0.05, up to all      | 53 cp (temperature 29, ±5 cp)       |
-| Hard   | expert (all, tuned) | 30,000 positions, 16 of captures | 0.45, up to half    | 40 cp (temperature 28)              |
+| Level  | Knows               | Looks ahead                      | Overlooks, from hardness | Chooses within, at middling tension |
+| ------ | ------------------- | -------------------------------- | ------------------------ | ----------------------------------- |
+| Easy   | beginner (11)       | 1 ply, 4 of captures             | 0, up to all             | 60 cp (temperature 30, ±10 cp)      |
+| Medium | advanced (47)       | 30,000 positions, 8 of captures  | 0.05, up to all          | 53 cp (temperature 29, ±5 cp)       |
+| Hard   | expert (all, tuned) | 30,000 positions, 16 of captures | 0.45, up to half         | 40 cp (temperature 28)              |
 
 Measured by self-play (`chooseMove`, alternating colours; `research/levels/`, its README) on
 one scale with Medium at 1,300: every match fitted at once (44,161 games over 121 pairings,
@@ -1495,7 +1629,7 @@ unicorn three, and the ways out of a square are counted as lines ("12 lines"). O
 its top, the lesson (the unicorn's badged as the new piece; the pawn's step named beside its
 name, with a dot for each step at the right, the current one a longer bar, a tap on one going
 to it), and Next. Each lesson stands the piece alone on Cc3, the middle of the board,
-picked up, every square it can reach ringed in gold, beside a little cube with its lines
+picked up, every square it can reach ringed, beside a little cube with its lines
 drawn from the middle (a rook's to the faces, a bishop's to the edges, a unicorn's to the
 corners) and how many moves it has from where it stands. A tapped ring plays the move (the
 glide, the last move's line): the piece is picked up again where it lands and the count follows
@@ -1533,6 +1667,14 @@ stand (a hit area reaching into the foot's room), so the card keeps its height.
 a 320 px phone either way up, and fails on a lesson within 10 px of the foot, one that has
 to scroll, anything past the card's sides, or a card out of the window.
 
+"Look" at the top right puts five sliders in the lesson's place (`BoardLook.tsx`), over the
+same board: board transparency, piece visibility, board brightness, checker contrast and
+grid lines (`scene/look.ts`, see The look of it). What they set shows as they
+move and holds in the browser's games; Reset, there once something is changed, brings back
+the game's own look, and Copy values puts the numbers in words on the clipboard. The card
+keeps the lesson's size, so the tower keeps its place, and "Lessons" brings the lesson back
+as it was. `e2e/learn.spec.ts` checks the sliders' card at the same six sizes.
+
 The board is the game's `Board` with `showMovesOf`, a square whose piece it keeps picked
 up (on mount and in each new position, once a live move has landed). The lessons have no
 kings, which the engine needs to tell a legal move; `LessonBoard` (a `Board` of the
@@ -1554,7 +1696,7 @@ publishes `__r3fState`.
 client/          React app (Vite). Engine in src/engine, log-derived game state in src/game,
                  the computer player in src/ai, UI in src/screens + src/three.
 client/e2e/      Playwright tests; boots the real server and Vite (see playwright.config.ts).
-client/scripts/  Showcase recorder, piece gallery, piece bake, browser benchmark, README image.
+client/scripts/  Showcase recorder, piece gallery, piece and environment bakes, browser benchmark, README image.
 client/bench/    Client benchmarks (vitest bench) and their seeded fixtures.
 server/          FastAPI app + Modal deployment (modal_app.py), schema, generated models, pytest suite.
 server/bench/    Server benchmarks: store operations, live WebSocket load, adversarial input.

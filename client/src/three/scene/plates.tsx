@@ -5,13 +5,20 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
+  MathUtils,
   MeshBasicMaterial,
+  OneFactor,
   PlaneGeometry,
   ShaderMaterial,
 } from 'three';
+import type { Mesh } from 'three';
 import { GRID_SIZE } from '../layout';
-import { LEVEL_FOCUS_MS, STEP_BACK, useLevelFocus } from './focus';
-import { LAYER } from './layers';
+import { FOCUS_COVER, FOCUS_LIGHT, LEVEL_FOCUS_MS, OPEN, STEP_BACK, useLevelFocus } from './focus';
+import { LAYER, sheetOrder } from './layers';
+import { BENEATH } from './overlay';
+import { lookUniforms, onLook } from './look';
+import { LINE_WIDTH, SQUARES } from './squares';
+import { boardsSeen } from './veil';
 import { noRaycast } from '../noRaycast';
 import { GRID_LINES } from './gridLines';
 import { FRAME, LEVEL_COLORS, LEVEL_EDGE_COLORS, MARGIN } from './palette';
@@ -19,21 +26,23 @@ import { useIntro } from '../intro/clock';
 import { levelBuild } from '../intro/timeline';
 import { retireMaterial } from './programs';
 
-// The levels: five sheets of clear glass, each edged by one thin square of
-// light in its level's colour. On the glass, the 3D chess checker (dark
-// where x + y + z is even, so a bishop keeps to its colour through the
-// levels): the light squares faintly frosted with the level's light, the
-// dark squares left clear with a breath of smoke. Crisp hairlines of the
-// level's colour divide the 25 squares, running whole from edge to edge and
-// joined where they cross by taking the brighter of the two (never summed),
-// so no crossing ever shows a dot. The checker holds from any side. Looking
-// straight down, where the five would average into a grey plaid, the lead
-// level (the one attended to, else the top one) keeps its checker whole and
-// the others ease back part of the way, still clearly there, their inner
-// hairlines thinner; each level's frost leans toward its own hue, so the
-// nested checkers part by colour. The level the pointer is on brightens its
-// lines and edge; the others step back well behind it (STEP_BACK), glass,
-// lines and edge.
+// The levels: five boards of dark glass, each edged by one thin square of
+// light in its level's colour. On each the 3D chess checker (dark where
+// x + y + z is even, so a bishop keeps to its colour through the levels), its
+// squares a light and a dark shade of the level's own colour, so a board
+// tells its level wherever it is seen, divided by hairlines of the same
+// colour, running whole from edge to edge and joined where they cross by
+// taking the brighter of the two (never summed), so no crossing shows a dot.
+//
+// The boards are drawn from the farthest to the nearest, and each lets
+// through a share of what lies behind it (look.ts): the squares of the boards
+// beneath show, empty ones too, each board fainter than the one before it, so
+// the nearest checker leads and five of them never add up to one plaid. The
+// pieces, drawn after them all, show through more than the squares do
+// (veil.ts), and the square each stands on is lit, on its own board, under
+// the ones before it (pieces.tsx). The level the pointer is on brightens and
+// closes up (FOCUS_COVER); the others open up (OPEN), so it shows through the
+// ones in front of it, and their lines and edges step back (STEP_BACK).
 
 // How a level builds itself in the game's entrance (intro/timeline.ts: its
 // uBuild runs from 0 to 1): its edge first, growing out of its four corners
@@ -60,35 +69,32 @@ const vertexShader = /* glsl */ `
   uniform float uHalf;
   uniform float uPitch;
   varying vec2 vCell;
-  varying vec3 vWorld;
   void main() {
-    vec4 w = modelMatrix * vec4(position, 1.0);
-    vWorld = w.xyz;
     // Squares from the board's corner: lines fall on whole numbers, 0 to 5
     // (in the glass's own frame, so they turn with it: the lobby's leaving)
     vCell = (position.xz * vec2(1.0, -1.0) + uHalf) / uPitch;
-    gl_Position = projectionMatrix * viewMatrix * w;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 
 const fragmentShader = /* glsl */ `
   uniform vec3 uColor;
-  uniform vec3 uFrost;
-  uniform vec3 uSmoke;
+  uniform vec3 uLight;
+  uniform vec3 uDark;
+  uniform float uCover;
+  uniform float uBright;
+  uniform float uChecker;
   uniform float uCells;
   uniform float uLevel;
   uniform float uReach;
   uniform float uFill;
-  uniform float uFrostA;
-  uniform float uSmokeA;
   uniform float uLine;
   uniform float uWidth;
   uniform float uFocus;
   uniform float uDim;
-  uniform float uLead;
   uniform float uBuild;
   varying vec2 vCell;
-  varying vec3 vWorld;
   #define STEP_BACK ${STEP_BACK.toFixed(3)}
+  #define OPEN ${OPEN.toFixed(3)}
   ${GRID_LINES}
   ${BUILD_GLSL}
 
@@ -98,30 +104,15 @@ const fragmentShader = /* glsl */ `
 
   void main() {
     vec2 uv = vCell;
-    vec3 v = normalize(cameraPosition - vWorld);
-    // 1 looking straight down the stack, 0 from the side
-    float above = smoothstep(0.8, 0.97, abs(v.y));
-    float grazing = pow(1.0 - abs(v.y), 2.0);
     // The glass runs out under the edge's square of light, and so does the
     // checker: the outer squares reach the border whole, never stopping
     // short of it in a thin dark seam (the glass used to end at the outer
     // squares, a margin inside the edge)
     float inside = step(-uFill, uv.x) * step(uv.x, uCells + uFill)
       * step(-uFill, uv.y) * step(uv.y, uCells + uFill);
-
-    // The checker: dark where x + y + z is even, as in 3D chess.
-    // Every level keeps it from any side. Looking straight down all five
-    // ease back a little (so pieces three levels down keep their own
-    // colour), the lead level least, so one clear 5 x 5 reads through the
-    // rest; each level's frost leans toward its own hue there
+    // The checker: dark where x + y + z is even, as in 3D chess
     vec2 sq = floor(clamp(uv, 0.0, uCells - 0.001));
     float light = mod(sq.x + sq.y + uLevel, 2.0);
-    float back = above * (1.0 - uLead);
-    float keep = (1.0 - mix(0.15, 0.3, back) * above) * mix(1.0, 0.5, back) * (1.0 + 0.35 * grazing);
-    // The level pointed at a little more; the others well back
-    float attended = 1.0 - STEP_BACK * uDim;
-    float focus = (1.0 + 0.25 * uFocus) * attended;
-    vec3 frost = mix(uFrost, uColor, 0.5 * above);
     // Built (the game's entrance): the glass floods in from its edge to its
     // middle behind a faint bright front, once the edge has drawn itself
     float flood = 1.0;
@@ -132,10 +123,11 @@ const fragmentShader = /* glsl */ `
       flood = smoothstep(0.0, 0.3, k);
       floodFront = exp(-pow((k - 0.06) / 0.05, 2.0)) * (1.0 - buildPhase(uBuild, 0.85, 1.0));
     }
-    vec4 c = vec4(0.0);
-    c = over(c, uSmoke, (1.0 - light) * uSmokeA * inside * keep * attended * flood);
-    c = over(c, frost, light * uFrostA * inside * keep * focus * flood);
-    c = over(c, mix(frost, vec3(1.0), 0.4), 0.09 * floodFront * inside);
+    // The board's own light, the same however much of what lies behind it the
+    // board hides: a clearer board shows more of the ones behind it, never less of itself
+    vec3 square = (uDark * uBright + (uLight - uDark) * light * uChecker) * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * uFocus);
+    vec4 c = vec4(square, mix(uCover, 1.0, ${FOCUS_COVER.toFixed(2)} * uFocus)) * (1.0 - OPEN * uDim) * inside * flood;
+    c = over(c, mix(uColor, vec3(1.0), 0.6), 0.09 * floodFront * inside);
 
     // Hairlines between the squares, running out to the edge of the light
     vec2 lines = gridLines(uv, uWidth);
@@ -168,21 +160,22 @@ const fragmentShader = /* glsl */ `
       glow = 1.0 + 0.7 * (1.0 - buildPhase(uBuild, 0.55, 1.0));
     }
     // The brighter of the two where they cross: an even line, never a dot
-    float line = max(lines.x, lines.y) * uLine * (1.0 - 0.15 * above) * (1.0 - 0.5 * back);
-    line *= (1.0 + 0.4 * uFocus) * attended * glow;
+    float line = max(lines.x, lines.y) * uLine;
+    line *= (1.0 + 0.4 * uFocus) * (1.0 - STEP_BACK * uDim) * glow;
     c = over(c, uColor, min(line, 1.0));
     c = over(c, vec3(1.0), min(hot, 1.0) * 0.85);
 
     if (c.a < 0.002) discard;
-    gl_FragColor = vec4(c.rgb / c.a, c.a);
-    #include <colorspace_fragment>
+    // (display values already, multiplied by the cover: blendSrc below)
+    gl_FragColor = c;
   }`;
 
 const WHITE = new Color('#ffffff');
-const FROST = 0.108;
-const SMOKE = 0.054;
-const LINE = 0.5;
 const EDGE = 0.8;
+/** The share of a board's edge light that each board before it takes, so the nearer board reads as the nearer. */
+const EDGE_HELD = 0.48;
+/** What is always left of it: from steep above, four boards deep, every board keeps its outline. */
+const EDGE_LEFT = 0.32;
 /** The edge's brightness: the level attended to reaches past full opacity. */
 const EDGE_BRIGHT = 1.1;
 /**
@@ -311,13 +304,19 @@ const rimGeometry = (inner: number, width: number, height: number) => {
  * its inner and outer half-sides and its top and bottom, taken in the ring's
  * own frame (turned with it about the tower's axis: the lobby's leaving).
  */
-const rimShader = (m: MeshBasicMaterial, top: number, inner: boolean, build: { value: number }) => {
+const rimShader = (
+  m: MeshBasicMaterial,
+  top: number,
+  inner: boolean,
+  { build, held }: Record<'build' | 'held', { value: number }>,
+) => {
   const shape = {
     uRimInner: { value: REACH },
     uRimOuter: { value: REACH + EDGE_WIDTH },
     uRimTop: { value: top },
     uRimBottom: { value: top - EDGE_HEIGHT },
     uBuild: build,
+    uHeld: held,
   };
   m.customProgramCacheKey = () => (inner ? 'rim-inner' : 'rim-caps');
   m.onBeforeCompile = (shader) => {
@@ -344,7 +343,21 @@ const rimShader = (m: MeshBasicMaterial, top: number, inner: boolean, build: { v
         uniform float uRimTop;
         uniform float uRimBottom;
         uniform float uBuild;
+        uniform float uHeld;
         ${BUILD_GLSL}
+        // What is left of the light where other boards lie before it
+        float rimSeen(vec3 c, vec3 p) {
+          float seen = 1.0;
+          for (int k = 0; k < ${FRAME.levelY.length}; k++) {
+            float h = ${FRAME.levelY[0].toFixed(4)} + ${(FRAME.levelY[1] - FRAME.levelY[0]).toFixed(4)} * float(k);
+            float d = p.y - c.y;
+            float t = (h - c.y) / (abs(d) < 1e-4 ? 1e-4 : d);
+            vec2 q = abs(c.xz + (p.xz - c.xz) * t);
+            if (t > 0.0 && t < 1.0 && abs(h - p.y) > 0.1 && max(q.x, q.y) < uRimInner)
+              seen *= 1.0 - uHeld;
+          }
+          return max(seen, ${EDGE_LEFT.toFixed(2)});
+        }
         // Whether the segment from the camera to p crosses the plane y = h
         // within the band between the inner and outer squares
         bool rimCapHit(vec3 c, vec3 d, float h) {
@@ -380,6 +393,7 @@ const rimShader = (m: MeshBasicMaterial, top: number, inner: boolean, build: { v
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        diffuseColor.a *= rimSeen(vRimCam, vRim);
         if (uBuild < 1.0) {
           float k = buildPhase(uBuild, 0.0, EDGE_TO);
           k = 1.0 - (1.0 - k) * (1.0 - k);
@@ -397,6 +411,9 @@ const rimShader = (m: MeshBasicMaterial, top: number, inner: boolean, build: { v
       );
   };
 };
+
+/** How much of a board's glass is there, as it builds itself (the shader's flood). */
+const glassThere = (build: number) => MathUtils.smoothstep(build, FILL_FROM, 1);
 
 const ALL_LEVELS: readonly number[] = [0, 1, 2, 3, 4];
 
@@ -427,39 +444,40 @@ export const Levels = ({
         const tint = new Color(hex);
         // How far the level has built itself (1: whole), shared by its glass and edge
         const build = { value: 1 };
+        const held = { value: EDGE_HELD };
         // The edge: one thin square of the level's light, lifted only a breath
         // toward white (in OKLab), so it keeps the level's colour and hue
         const edgeColor = new Color(LEVEL_EDGE_COLORS[z]);
+        const glass = new ShaderMaterial({
+          ...BENEATH,
+          blendSrc: OneFactor,
+          side: DoubleSide,
+          uniforms: {
+            uColor: { value: tint.clone().convertLinearToSRGB() },
+            uLight: { value: SQUARES[z].light },
+            uDark: { value: SQUARES[z].dark },
+            uCover: lookUniforms.uCover,
+            uBright: lookUniforms.uBright,
+            uChecker: lookUniforms.uChecker,
+            uCells: { value: GRID_SIZE },
+            uLevel: { value: z },
+            uReach: { value: MARGIN / FRAME.pitch },
+            // Under the inner half of the edge's light, and inside its
+            // rounded corners: the glass's square corner never shows past them
+            uFill: { value: (MARGIN + FILL) / FRAME.pitch },
+            uLine: lookUniforms.uLine,
+            uWidth: { value: LINE_WIDTH },
+            uFocus: { value: 0 },
+            uDim: { value: 0 },
+            uHalf: { value: FRAME.half },
+            uPitch: { value: FRAME.pitch },
+            uBuild: build,
+          },
+          vertexShader,
+          fragmentShader,
+        });
         return {
-          glass: new ShaderMaterial({
-            transparent: true,
-            depthWrite: false,
-            side: DoubleSide,
-            uniforms: {
-              uColor: { value: tint.clone() },
-              // The frost: the level's light, mostly white
-              uFrost: { value: tint.clone().lerp(WHITE, 0.55) },
-              uSmoke: { value: new Color('#000000') },
-              uCells: { value: GRID_SIZE },
-              uLevel: { value: z },
-              uReach: { value: MARGIN / FRAME.pitch },
-              // Under the inner half of the edge's light, and inside its
-              // rounded corners: the glass's square corner never shows past them
-              uFill: { value: (MARGIN + FILL) / FRAME.pitch },
-              uFrostA: { value: FROST },
-              uSmokeA: { value: SMOKE },
-              uLine: { value: LINE },
-              uWidth: { value: 0.011 },
-              uFocus: { value: 0 },
-              uDim: { value: 0 },
-              uLead: { value: z === LEVEL_COLORS.length - 1 ? 1 : 0 },
-              uHalf: { value: FRAME.half },
-              uPitch: { value: FRAME.pitch },
-              uBuild: build,
-            },
-            vertexShader,
-            fragmentShader,
-          }),
+          glass,
           edgeColor,
           // It writes no depth, so it hides nothing behind it (a glow, a
           // marker, a label): light, not a wall. Its faces never stack all
@@ -473,10 +491,11 @@ export const Levels = ({
               toneMapped: false,
               fog: false,
             });
-            rimShader(m, FRAME.levelY[z], inner, build);
+            rimShader(m, FRAME.levelY[z], inner, { build, held });
             return m;
           }),
           build,
+          held,
         };
       }),
     [],
@@ -496,6 +515,7 @@ export const Levels = ({
   // opacity the light is the edge's opacity; past it, its colour, which keeps
   // its hue at full strength and then pales a little toward white, so a
   // focused edge still stands out, in its own colour, at any brightness
+  const seen = boardsSeen(gl);
   const edgeLight = useRef(LEVEL_COLORS.map(() => EDGE));
   const applyEdge = (z: number) => {
     const m = materials[z];
@@ -519,9 +539,11 @@ export const Levels = ({
         const dim = any * (1 - w);
         m.glass.uniforms.uFocus.value = w;
         m.glass.uniforms.uDim.value = dim;
-        // The lead from above: the level attended to, else the top one
-        const top = z === weights.length - 1 ? 1 : 0;
-        m.glass.uniforms.uLead.value = Math.min(1, w + (1 - any) * top);
+        // (what the pieces see of the boards before them: veil.ts)
+        seen.value[3 * z] = w;
+        seen.value[3 * z + 1] = dim;
+        // (whole on the level attended to; the boards before it open up)
+        m.held.value = EDGE_HELD * (1 - w);
         edgeLight.current[z] = EDGE * (1 - STEP_BACK * dim) + (1 - EDGE) * w;
         applyEdge(z);
       });
@@ -529,12 +551,21 @@ export const Levels = ({
     { ms: LEVEL_FOCUS_MS, key: materials },
   );
 
+  // A frame for a change of the look (its uniforms are in every material)
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => onLook(() => invalidate()), [invalidate]);
+
   // The entrance: each level's build, read from the intro clock every frame
   // (the entrance requests the frames while it plays)
   const intro = useIntro();
-  useFrame(() => {
+  const sheets = useRef<(Mesh | null)[]>([]);
+  useFrame(({ camera }) => {
+    sheets.current.forEach((sheet, z) => {
+      if (sheet) sheet.renderOrder = sheetOrder(FRAME.levelY[z], camera.position.y);
+    });
     materials.forEach((m, z) => {
       m.build.value = levelBuild(intro.plan, z, intro.t);
+      seen.value[3 * z + 2] = levels.includes(z) ? glassThere(m.build.value) : 0;
     });
   });
 
@@ -543,10 +574,12 @@ export const Levels = ({
       {levels.map((z) => (
         <group key={z} position={[0, FRAME.levelY[z], 0]}>
           <mesh
+            ref={(sheet) => {
+              sheets.current[z] = sheet;
+            }}
             geometry={plane}
             material={materials[z].glass}
             position={[0, -0.002, 0]}
-            renderOrder={LAYER.plate}
             raycast={noRaycast}
           />
           <mesh

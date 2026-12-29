@@ -1,25 +1,14 @@
 import { useMemo } from 'react';
 import { PieceType } from '../../engine/pieces';
 import { PROFILES } from '../pieces';
-import type { GardenDetailProps } from './gardenDetail';
 import { GROUND_Y } from './palette';
 import { useDisposeOnUnmount } from './dispose';
-import {
-  ALWAYS_WHOLE,
-  FALLEN_SLOT,
-  GARDEN,
-  gardenNeon,
-  GardenTubes,
-  SCALE,
-  squareCentre,
-  useKnightTubes,
-} from './stage';
+import { ALWAYS_WHOLE, GARDEN, gardenNeon, GardenTubes, SCALE, squareCentre } from './stage';
 import { moreRingsOf, sculptureOf } from './sculptures';
 import { neonStrokes, ringPoints } from './neonStrokes';
 import type { NeonStroke, V3 } from './neonStrokes';
 import { knightEyes } from './knightSilhouette';
 import { facingOf, lightOn, RING_LIGHT, toWorld } from './sculptureStrokes';
-import { fallenKnightLines, fallenStrokes } from './boardFallen';
 
 // Detail added to the colossal board's twelve neon pieces and round them,
 // all drawn with the sculptures' own tubes (one stroke mesh and its
@@ -35,8 +24,7 @@ import { fallenKnightLines, fallenStrokes } from './boardFallen';
 //   side only; the a5 knight winks at its twin, on one side);
 // - the rings left by the pawns gone from ranks 2 and 7 (the e-pawns'
 //   squares bare: they went where the tower stands);
-// - a pawn no taller than a hand at the white king's foot;
-// - captured giants lying past the board's edge (boardFallen.ts).
+// - a pawn no taller than a hand at the white king's foot.
 //
 // The footprints and the pawns' rings are as clear on a dark square as on a
 // light one (lightOn).
@@ -135,22 +123,19 @@ export const detailStrokes = (): NeonStroke[] => {
   return strokes;
 };
 
-export const BoardDetail = ({ turn }: GardenDetailProps) => {
+export const BoardDetail = () => {
   const parts = useMemo(
     () => ({
-      geometry: neonStrokes([...detailStrokes(), ...fallenStrokes(SCALE, GROUND_Y, FALLEN_SLOT)]),
+      geometry: neonStrokes(detailStrokes()),
       ...gardenNeon(),
     }),
     [],
   );
   useDisposeOnUnmount(parts);
-  const knight = useMemo(() => fallenKnightLines(SCALE, GROUND_Y, FALLEN_SLOT), []);
-  const knightGeometry = useKnightTubes(knight, turn);
   const { geometry, tubes, reflection } = parts;
   return (
     <group name="garden-detail">
       <GardenTubes geometry={geometry} materials={{ tubes, reflection }} order={1} />
-      <GardenTubes geometry={knightGeometry} materials={{ tubes, reflection }} order={1} />
     </group>
   );
 };

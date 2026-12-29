@@ -203,7 +203,7 @@ const columnFragment = /* glsl */ `
     float facing = abs(dot(normalize(vN), v));
     // A soft band of light just inside its outline, never a hard edge: a
     // beam, not a glass; clear in front of the piece
-    float edge = pow(1.0 - facing, 1.3) * smoothstep(0.0, 0.35, facing);
+    float edge = pow(1.0 - facing, 1.1) * smoothstep(0.0, 0.62, facing);
     float fade = pow(1.0 - vH, 1.9);
     // Faint bands of light rising slowly
     float bands = 0.84 + 0.16 * sin((vH * 3.2 - uTime * 0.28) * 6.2831853);

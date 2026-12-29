@@ -7,10 +7,14 @@ import {
   BufferGeometry,
   Color,
   CustomBlending,
+  DataTexture,
   DoubleSide,
+  LinearFilter,
   ShaderMaterial,
-  SrcColorFactor,
-  ZeroFactor,
+  OneFactor,
+  RedFormat,
+  RepeatWrapping,
+  OneMinusSrcAlphaFactor,
 } from 'three';
 import { dimNow } from './gardenDetail';
 import type { GardenDetailProps } from './gardenDetail';
@@ -24,7 +28,11 @@ import { gardenBoost, neonMaterial } from './stage';
 import { neonStrokes } from './neonStrokes';
 import type { NeonStroke, V3 } from './neonStrokes';
 import { rng } from './textures';
+import { addNoise } from './courtPaving';
+import { RUIN_WINDOW, ruinsGeometry } from './horizonRuins';
+import { MOON_GLOW, MOON_WAY } from './skyColor';
 import { Lighthouse } from './horizonEvents';
+import { shared } from './dispose';
 
 // The horizon and the far ground beyond the colossal board.
 //
@@ -58,7 +66,8 @@ const DEG = Math.PI / 180;
 const ORDER = {
   farHills: -894,
   nearHills: -893,
-  tower: -892,
+  farMist: -892.5,
+  ruins: -892,
   otherTower: -891.5,
   mist: -891,
   lights: -890,
@@ -67,12 +76,12 @@ const ORDER = {
 /** A colour as the display's values (a multiplier applied to what the canvas holds). */
 const displayColor = (hex: string) => new Color(hex).convertLinearToSRGB();
 
-/** Multiplies what is already drawn: dst × src. */
-const multiply = {
+/** Over what is already drawn, its colour already times its cover: src + dst × (1 - its alpha). */
+const over = {
   blending: CustomBlending,
   blendEquation: AddEquation,
-  blendSrc: ZeroFactor,
-  blendDst: SrcColorFactor,
+  blendSrc: OneFactor,
+  blendDst: OneMinusSrcAlphaFactor,
 } as const;
 
 /** The lobby's quieting of the garden, as a uniform kept up to date each frame. */
@@ -99,16 +108,18 @@ const useDim = (dim: GardenDetailProps['dim']) => {
 const rangeGeometry = (range: Range) => {
   const { azimuth, columns } = skylineOf(range);
   const pos: number[] = [];
+  const crest: number[] = [];
   const index: number[] = [];
-  const at = (a: number, y: number) => {
+  const at = (a: number, y: number, top: number) => {
     pos.push(Math.sin(a) * range.radius, y, Math.cos(a) * range.radius);
+    crest.push(top, a);
     return pos.length / 3 - 1;
   };
   const quad = (a0: number, lo0: number, hi0: number, a1: number, lo1: number, hi1: number) => {
-    const p = at(a0, lo0);
-    const q = at(a0, hi0);
-    const r = at(a1, lo1);
-    const s = at(a1, hi1);
+    const p = at(a0, lo0, hi0);
+    const q = at(a0, hi0, hi0);
+    const r = at(a1, lo1, hi1);
+    const s = at(a1, hi1, hi1);
     index.push(p, r, q, q, r, s);
   };
   for (let k = 0; k + 1 < azimuth.length; k++) {
@@ -121,7 +132,9 @@ const rangeGeometry = (range: Range) => {
     for (let j = 0; j + 1 < c0.length; j += 2)
       quad(a0, c0[j], c0[j + 1], a1, same ? c1[j] : c0[j], same ? c1[j + 1] : c0[j + 1]);
   }
-  return withReflection(pos, index);
+  const g = withReflection(pos, index);
+  g.setAttribute('aCrest', new BufferAttribute(new Float32Array([...crest, ...crest]), 2));
+  return g;
 };
 
 /** A drawing's corners and triangles, then again marked as its reflection (aMirror). */
@@ -139,57 +152,80 @@ const withReflection = (pos: number[], index: number[]) => {
 const hillVertex = /* glsl */ `
   uniform float uGround;
   attribute float aMirror;
+  // The height of the ridge over this column, and its azimuth
+  attribute vec2 aCrest;
   varying float vMirror;
   varying float vY;
-  varying vec3 vWorld;
+  varying vec2 vCrest;
+  varying float vUp;
   varying float vLit;
+  varying float vGlow;
+  ${MOON_GLOW}
   ${SHADE_AT_VERTEX}
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
     vY = w.y - uGround;
+    vCrest = aCrest;
     // Given back by the polished stone: mirrored about the ground
     vMirror = aMirror;
     if (aMirror > 0.5) w.y = 2.0 * uGround - w.y;
-    vWorld = w.xyz;
+    vec3 ray = normalize(w.xyz - cameraPosition);
+    vUp = ray.y;
+    // How near the moon it stands: what its light rims
+    vGlow = moonGlow(ray);
     gl_Position = projectionMatrix * viewMatrix * w;
     // The tower's shade per vertex (a ridge's columns are 0.4° apart)
-    vLit = 1.0 - shadeOfClip(gl_Position);
+    vLit = 1.0 - airShadeOfClip(gl_Position);
   }`;
 
 const hillFragment = /* glsl */ `
-  uniform vec3 uShadow;
+  uniform vec3 uBody;
+  uniform vec3 uMoonlight;
   uniform float uFoot;
+  uniform float uSpurs;
   uniform float uDim;
   varying float vMirror;
   varying float vY;
-  varying vec3 vWorld;
+  varying vec2 vCrest;
+  varying float vUp;
   varying float vLit;
+  varying float vGlow;
   void main() {
     // Mist lies at their feet: the foot fades to no shadow at all
     float amount = smoothstep(0.0, uFoot, vY);
     if (vMirror > 0.5) {
       // The reflection: fainter, fading down into the stone
-      amount *= 0.22 * (1.0 - 0.6 * smoothstep(0.0, 18.0, vY));
+      amount *= 0.2 * (1.0 - 0.6 * smoothstep(0.0, 18.0, vY));
     } else {
       // Seen from above, against the far plain's haze, they are haze
       // themselves, half gone; against the sky, dark
-      float up = normalize(vWorld - cameraPosition).y;
-      amount *= mix(0.45, 1.0, smoothstep(-0.035, 0.0, up));
+      amount *= mix(0.5, 1.0, smoothstep(-0.035, 0.0, vUp));
     }
     amount *= vLit * mix(0.5, 1.0, uDim);
-    // Written as a multiplier for what is behind (no colour conversion)
-    gl_FragColor = vec4(mix(vec3(1.0), uShadow, amount), 1.0);
+    // The moon along the ridge, and down the flanks of the spurs that run
+    // out from it, slanting away and fading into the hill's own dark
+    float down = max(vCrest.x - vY, 0.0);
+    float run = vCrest.y * uSpurs;
+    float spur = sin(run + down * 0.55 + 1.6 * sin(run * 0.37)) * sin(run * 0.61 - down * 0.24 + 2.0);
+    float form = smoothstep(-0.1, 0.9, spur) * exp(-down * 0.2) * smoothstep(0.0, 1.2, down);
+    float rim = exp(-down * 1.7);
+    vec3 rock = uBody + uMoonlight * (rim * (0.22 + 0.8 * vGlow) + form * (0.07 + 0.2 * vGlow));
+    // The display's own values, their share of what is behind (premultiplied)
+    gl_FragColor = vec4(rock * amount, amount * 0.88);
   }`;
 
-const hillMaterial = (shadow: string, foot: number, dim: { value: number }) =>
+const hillMaterial = (body: string, foot: number, spurs: number, dim: { value: number }) =>
   new ShaderMaterial({
     depthWrite: false,
     side: DoubleSide,
-    ...multiply,
+    ...over,
     uniforms: {
       ...shadeUniforms(),
-      uShadow: { value: displayColor(shadow) },
+      uBody: { value: displayColor(body) },
+      uMoonlight: { value: displayColor(HORIZON.moonlit) },
       uFoot: { value: foot },
+      // Whole waves round the horizon, so they close up behind
+      uSpurs: { value: spurs },
       uGround: { value: GROUND_Y },
       uDim: dim,
     },
@@ -203,8 +239,8 @@ const Hills = ({ dim }: { dim: { value: number } }) => {
     return {
       far,
       near,
-      farMaterial: hillMaterial(HORIZON.hillFar, 7, dim),
-      nearMaterial: hillMaterial(HORIZON.hillNear, 3, dim),
+      farMaterial: hillMaterial(HORIZON.hillFar, 7, 100, dim),
+      nearMaterial: hillMaterial(HORIZON.hillNear, 3, 100, dim),
     };
   }, [dim]);
   useDisposeOnUnmount(parts);
@@ -227,94 +263,88 @@ const Hills = ({ dim }: { dim: { value: number } }) => {
   );
 };
 
-// --- The far tower and its window --------------------------------------------------
+// --- The ruined arcade ---------------------------------------------------------------
 
-/** Where it stands: on white's side of the world, left of the tower in the opening view. */
-const TOWER_AT = { azimuth: WHITE_LOOK + 15, radius: 175 } as const;
-
-/**
- * A rook's tower drawn flat (world units, x across, y up): a slender shaft
- * on a flared foot, corbelled out under a battlement of three merlons.
- */
-const TOWER_BODY: [number, number][] = [
-  [1.45, 0],
-  [1.05, 0.7],
-  [0.86, 6.3],
-  [1.22, 6.8],
-  [1.22, 7.7],
-];
-const MERLONS = [-0.86, 0, 0.86].map((x) => [x - 0.24, x + 0.24, 7.7, 8.35] as const);
-/** The drawing's scale (world units per unit above). */
-const TOWER_SCALE = 0.75;
-/** The window, high on the shaft. */
-const WINDOW_Y = 5.6 * TOWER_SCALE;
-
-/** The tower as quads facing +z, turned to the camera in the shader. */
-const towerGeometry = () => {
-  const pos: number[] = [];
-  const index: number[] = [];
-  const quad = (x0: number, x1: number, x2: number, x3: number, y0: number, y1: number) => {
-    const b = pos.length / 3;
-    pos.push(x0, y0, 0, x1, y0, 0, x3, y1, 0, x2, y1, 0);
-    for (let i = b * 3; i < pos.length; i++) pos[i] *= TOWER_SCALE;
-    index.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  };
-  for (let i = 0; i < TOWER_BODY.length - 1; i++) {
-    const [w0, y0] = TOWER_BODY[i];
-    const [w1, y1] = TOWER_BODY[i + 1];
-    quad(-w0, w0, -w1, w1, y0, y1);
-  }
-  for (const [x0, x1, y0, y1] of MERLONS) quad(x0, x1, x0, x1, y0, y1);
-  // And its reflection in the stone, in the same draw
-  return withReflection(pos, index);
-};
-
-const towerVertex = /* glsl */ `
-  uniform vec3 uAnchor;
+const ruinVertex = /* glsl */ `
+  uniform float uGround;
   attribute float aMirror;
   varying float vMirror;
   varying float vY;
+  varying float vMoon;
   varying float vLit;
+  ${MOON_WAY}
   ${SHADE_AT_VERTEX}
   void main() {
-    vec3 anchor = (modelMatrix * vec4(uAnchor, 1.0)).xyz;
-    vec2 h = normalize((cameraPosition - anchor).xz + vec2(1e-5, 0.0));
-    vec3 right = vec3(h.y, 0.0, -h.x);
-    vec3 p = anchor + right * position.x + vec3(0.0, position.y, 0.0);
-    vY = position.y;
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vec3 n = mat3(modelMatrix) * normal;
+    vY = w.y - uGround;
     vMirror = aMirror;
-    if (aMirror > 0.5) p.y = 2.0 * anchor.y - p.y;
-    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-    vLit = 1.0 - shadeOfClip(gl_Position);
+    // The moon on what faces it: the most on a pier's side turned to it, less
+    // on the weathered fronts across the plain from it, some on every top
+    float fronts = max(-dot(n.xz, normalize(w.xz)), 0.0);
+    vMoon = max(dot(n.xz, MOON_WAY), 0.0) * mix(0.5, 0.24, fronts) + max(n.y, 0.0) * 0.6 
+      + fronts * (0.05 + 0.1 * (1.0 - max(dot(normalize(w.xz), MOON_WAY), 0.0)));
+    if (aMirror > 0.5) w.y = 2.0 * uGround - w.y;
+    gl_Position = projectionMatrix * viewMatrix * w;
+    vLit = 1.0 - airShadeOfClip(gl_Position);
   }`;
 
-const towerFragment = /* glsl */ `
-  uniform vec3 uShadow;
+const ruinFragment = /* glsl */ `
+  uniform vec3 uBody;
+  uniform vec3 uMoonlight;
   uniform float uDim;
   varying float vMirror;
   varying float vY;
+  varying float vMoon;
   varying float vLit;
   void main() {
-    float amount = smoothstep(0.0, 1.2, vY);
-    if (vMirror > 0.5) amount *= 0.4 * (1.0 - 0.6 * smoothstep(0.0, 8.0, vY));
-    amount *= vLit * mix(0.5, 1.0, uDim);
-    gl_FragColor = vec4(mix(vec3(1.0), uShadow, amount), 1.0);
+    // Mist lies at its foot, and takes it by degrees; its twin in the wet
+    // plain takes up from there, fading with its depth
+    float amount = vMirror > 0.5
+      ? 0.4 * exp(-vY / 2.4)
+      : smoothstep(-2.2, 2.6, vY);
+    amount *= vLit * mix(0.12, 1.0, uDim);
+    float worn = 0.9 + 0.1 * sin(vY * 7.5);
+    vec3 stone = uBody + uMoonlight * (vMoon * worn * (0.2 + 0.35 * smoothstep(0.5, 6.5, vY)));
+    // The display's own values, its share of what is behind it (premultiplied)
+    gl_FragColor = vec4(stone * amount, amount * 0.9);
   }`;
 
-const towerMaterial = (anchor: number[], dim: { value: number }) =>
-  new ShaderMaterial({
-    depthWrite: false,
-    side: DoubleSide,
-    ...multiply,
-    uniforms: {
-      ...shadeUniforms(),
-      uAnchor: { value: anchor },
-      uShadow: { value: displayColor(HORIZON.tower) },
-      uDim: dim,
-    },
-    vertexShader: towerVertex,
-    fragmentShader: towerFragment,
-  });
+/** The ruined arcade between the giants and the hills (horizonRuins.ts), one draw. */
+const Ruins = ({ dim }: { dim: { value: number } }) => {
+  const parts = useMemo(
+    () => ({
+      geometry: ruinsGeometry(),
+      material: new ShaderMaterial({
+        depthWrite: false,
+        side: DoubleSide,
+        ...over,
+        uniforms: {
+          ...shadeUniforms(),
+          uGround: { value: GROUND_Y },
+          uBody: { value: displayColor(HORIZON.ruin) },
+          uMoonlight: { value: displayColor(HORIZON.moonlit) },
+          uDim: dim,
+        },
+        vertexShader: ruinVertex,
+        fragmentShader: ruinFragment,
+      }),
+    }),
+    [dim],
+  );
+  useDisposeOnUnmount(parts);
+  return (
+    <mesh
+      name="horizon-ruins"
+      geometry={parts.geometry}
+      material={parts.material}
+      position={[0, GROUND_Y, 0]}
+      renderOrder={ORDER.ruins}
+      frustumCulled={false}
+      raycast={noRaycast}
+    />
+  );
+};
 
 // --- Points of light (the window, the far lights) ---------------------------------
 
@@ -346,7 +376,9 @@ const lightFragment = /* glsl */ `
   varying vec3 vColor;
   void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0;
-    float a = exp(-dot(p, p) * 3.0) * vBright * uLight * uDim;
+    // Nothing at all by its sprite's edge, so a wide faint one has none
+    float d = dot(p, p);
+    float a = exp(-d * 2.4) * max(1.0 - d, 0.0) * vBright * uLight * uDim;
     if (a < 0.002) discard;
     gl_FragColor = vec4(vColor * a, 1.0);
     #include <colorspace_fragment>
@@ -407,16 +439,13 @@ const onPlain = (azimuth: number, radius: number, up: number): [number, number, 
   Math.cos(azimuth * DEG) * radius,
 ];
 
-const FarTower = ({ dim }: { dim: { value: number } }) => {
+/** The one lit window, high in the arcade's square tower (horizonRuins.ts). */
+const FarWindow = ({ dim }: { dim: { value: number } }) => {
   const dpr = useThree((s) => s.viewport.dpr);
   const parts = useMemo(() => {
-    const anchor = onPlain(TOWER_AT.azimuth, TOWER_AT.radius, 0);
-    // The window a hair in front of the shaft (toward the plain's centre)
-    const lamp = onPlain(TOWER_AT.azimuth, TOWER_AT.radius - 1, WINDOW_Y);
+    const lamp = onPlain(RUIN_WINDOW.azimuth, RUIN_WINDOW.radius, RUIN_WINDOW.y);
     return {
-      geometry: towerGeometry(),
-      material: towerMaterial(anchor, dim),
-      window: lightGeometry([{ at: lamp, size: 2.2, bright: 0.55, color: HORIZON.window }], 0.2),
+      window: lightGeometry([{ at: lamp, size: 3.4, bright: 0.7, color: HORIZON.window }], 0),
       windowMaterial: lightMaterial(dim),
     };
   }, [dim]);
@@ -434,13 +463,6 @@ const FarTower = ({ dim }: { dim: { value: number } }) => {
   });
   return (
     <group name="horizon-tower">
-      <mesh
-        geometry={parts.geometry}
-        material={parts.material}
-        renderOrder={ORDER.tower}
-        frustumCulled={false}
-        raycast={noRaycast}
-      />
       <points
         geometry={parts.window}
         material={parts.windowMaterial}
@@ -465,12 +487,12 @@ const OTHER_TOWER_AT = { azimuth: BLACK_LOOK + 23, radius: 215 } as const;
  * that it faces; the tubes' radius and light, and the reflection's.
  */
 export const OTHER_TOWER = {
-  side: 4.2,
-  foot: 0.35,
+  side: 3.6,
+  foot: 0.6,
   faces: 22,
   width: 0.07,
-  intensity: 0.38,
-  reflection: 0.2,
+  intensity: 0.24,
+  reflection: 0.3,
 } as const;
 
 /**
@@ -585,7 +607,15 @@ const OtherTower = ({ turn, dim }: { turn: number; dim: { value: number } }) => 
  */
 const farLights = (): Light[] => {
   const random = rng(4417);
-  const out: Light[] = [];
+  const out: Light[] = [
+    // The other tower's light in the mist round it: far off, more glow than lines
+    {
+      at: onPlain(OTHER_TOWER_AT.azimuth, OTHER_TOWER_AT.radius, OTHER_TOWER.side * 0.55),
+      size: 64,
+      bright: 0.01,
+      color: HORIZON.otherTower,
+    },
+  ];
   const clusters = [
     { azimuth: WHITE_LOOK - 24, radius: 270, count: 5 },
     // In the narrow view of an upright phone, beside its line, under the HUD
@@ -638,94 +668,120 @@ const FarLights = ({ dim }: { dim: { value: number } }) => {
 
 // --- Mist on the far plain ---------------------------------------------------------
 
-/** The banks: distance, the height of their densest layer, their depth and light. */
-const BANKS = [
-  { radius: 105, y: 1.6, depth: 2.2, light: 0.016, seed: 1.3 },
-  { radius: 175, y: 2.6, depth: 3.6, light: 0.02, seed: 4.1 },
-  { radius: 250, y: 4.0, depth: 5.5, light: 0.022, seed: 2.2 },
+/**
+ * The banks: distance, the height their billows reach, their light, how many
+ * times the billows' noise goes round the plain, and where in it each
+ * starts. Low ones pool between the giants and in front of the ruined
+ * arcade; tall ones stand behind it, before the hills: layers that slide
+ * over one another as the view turns.
+ */
+const NEAR_BANKS = [
+  { radius: 46, top: 3.4, light: 0.012, round: 9, seed: 0.13 },
+  { radius: 84, top: 5.6, light: 0.012, round: 8, seed: 0.57 },
 ] as const;
+const FAR_BANKS = [
+  { radius: 160, top: 12, light: 0.013, round: 7, seed: 0.31 },
+  { radius: 262, top: 22, light: 0.014, round: 6, seed: 0.79 },
+] as const;
+type Bank = (typeof NEAR_BANKS | typeof FAR_BANKS)[number];
 
-/**
- * How high a bank's cylinder reaches, in its depths above its densest layer:
- * past this its light (exp(-dy²), at most every bank's light at full clump)
- * is under the least the shader draws, so nothing is cut off.
- */
-const BANK_TOP = 1.85;
-
-/**
- * Bank's clump round the plain (whole waves round, so they close up), as the
- * shader's: worked out per vertex, 1.5° apart, where it bends gently.
- */
-const clumpOf = (az: number, seed: number) =>
-  Math.min(
-    Math.max(
-      0.55 +
-        0.3 * Math.sin(az * 3 + seed) +
-        0.2 * Math.sin(az * 7 + seed * 2.7) +
-        0.12 * Math.sin(az * 13 + seed * 5.1),
-      0,
+/** Texels across the billows' noise. */
+const BILLOW = 128;
+let billows: DataTexture | null = null;
+/** The banks' noise, closing up at its sides, worked out once for the page. */
+const billowMap = (): DataTexture => {
+  if (billows) return billows;
+  const noise = new Float32Array(BILLOW * BILLOW);
+  const random = rng(907);
+  addNoise(noise, 4, 0.9, random);
+  addNoise(noise, 9, 0.55, random);
+  addNoise(noise, 21, 0.3, random);
+  billows = shared(
+    new DataTexture(
+      Uint8Array.from(noise, (n) => Math.min(Math.max((n * 0.75 + 0.5) * 255, 0), 255)),
+      BILLOW,
+      BILLOW,
+      RedFormat,
     ),
-    1,
   );
+  billows.wrapS = RepeatWrapping;
+  billows.wrapT = RepeatWrapping;
+  billows.magFilter = LinearFilter;
+  billows.minFilter = LinearFilter;
+  billows.needsUpdate = true;
+  return billows;
+};
 
 /**
  * An open cylinder round the axis for each bank, its foot on the ground
- * (y = 0), each vertex carrying its bank's layer (height, depth, light,
- * and its clump there).
+ * (y = 0), each vertex carrying where it lies in the noise (across, up) and
+ * its share of the bank's height and light.
  */
-const bankGeometry = () => {
-  const segments = 240;
+const bankGeometry = (banks: readonly Bank[]) => {
+  const segments = 96;
   const pos: number[] = [];
+  const cloud: number[] = [];
   const layer: number[] = [];
   const index: number[] = [];
-  BANKS.forEach(({ radius, y, depth, light, seed }) => {
+  for (const { radius, top, light, round, seed } of banks) {
     const base = pos.length / 3;
-    const top = y + depth * BANK_TOP;
     for (let i = 0; i <= segments; i++) {
       const a = (i / segments) * Math.PI * 2;
-      const x = Math.sin(a) * radius;
-      const z = Math.cos(a) * radius;
-      const clump = clumpOf(Math.atan2(x, z), seed);
-      pos.push(x, 0, z, x, top, z);
-      layer.push(y, depth, light * clump, y, depth, light * clump);
+      for (const up of [0, 1]) {
+        pos.push(Math.sin(a) * radius, up * top, Math.cos(a) * radius);
+        cloud.push((i / segments) * round, seed + up * 0.3);
+        layer.push(up, light);
+      }
     }
     for (let i = 0; i < segments; i++) {
       const a = base + i * 2;
       index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     }
-  });
+  }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('aLayer', new BufferAttribute(new Float32Array(layer), 3));
+  g.setAttribute('aCloud', new BufferAttribute(new Float32Array(cloud), 2));
+  g.setAttribute('aLayer', new BufferAttribute(new Float32Array(layer), 2));
   g.setIndex(index);
   return g;
 };
 
 const bankVertex = /* glsl */ `
   uniform float uDim;
-  attribute vec3 aLayer;
-  varying float vY;
-  varying vec2 vLayer;
+  attribute vec2 aCloud;
+  attribute vec2 aLayer;
+  varying vec2 vCloud;
+  varying float vUp;
   varying float vLight;
+  varying float vGlow;
+  ${MOON_GLOW}
   ${SHADE_AT_VERTEX}
   void main() {
-    vY = position.y;
-    vLayer = aLayer.xy;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    // Its light in banks and gaps round the plain, into the tower's shade
-    vLight = aLayer.z * uDim * (1.0 - shadeOfClip(gl_Position));
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vCloud = aCloud;
+    vUp = aLayer.x;
+    gl_Position = projectionMatrix * viewMatrix * w;
+    // Into the tower's shade, and brighter toward the moon behind it
+    vLight = aLayer.y * uDim * (1.0 - airShadeOfClip(gl_Position));
+    vGlow = moonGlow(normalize(w.xyz - cameraPosition));
   }`;
 
 const bankFragment = /* glsl */ `
   uniform vec3 uColor;
-  varying float vY;
-  varying vec2 vLayer;
+  uniform sampler2D uBillows;
+  varying vec2 vCloud;
+  varying float vUp;
   varying float vLight;
+  varying float vGlow;
   void main() {
-    // Lying low and thinning upward
-    float dy = (vY - vLayer.x) / vLayer.y;
-    float v = exp(-dy * dy) * smoothstep(0.0, vLayer.x * 1.6, vY);
-    float a = v * vLight;
+    // Broken into billows: how far under its own top this point lies, the
+    // top as high as the noise there, and none at all where it runs out
+    float n = texture2D(uBillows, vCloud).r;
+    float under = n * 1.55 - 0.32 - vUp;
+    float body = smoothstep(0.0, 0.34, under) * smoothstep(0.0, 0.5, vUp);
+    // Its crest catches the moon behind it
+    float crest = body * (1.0 - smoothstep(0.12, 0.5, under));
+    float a = (body * (0.6 + 0.8 * vGlow) + crest * (0.8 + 1.5 * vGlow)) * vLight;
     if (a < 0.0008) discard;
     gl_FragColor = vec4(uColor * a, 1.0);
     #include <colorspace_fragment>
@@ -734,7 +790,8 @@ const bankFragment = /* glsl */ `
 const FarMist = ({ dim }: { dim: { value: number } }) => {
   const parts = useMemo(
     () => ({
-      geometry: bankGeometry(),
+      near: bankGeometry(NEAR_BANKS),
+      far: bankGeometry(FAR_BANKS),
       material: new ShaderMaterial({
         depthWrite: false,
         side: DoubleSide,
@@ -742,6 +799,7 @@ const FarMist = ({ dim }: { dim: { value: number } }) => {
         uniforms: {
           ...shadeUniforms(),
           uColor: { value: new Color(HORIZON.mist) },
+          uBillows: { value: billowMap() },
           uDim: dim,
         },
         vertexShader: bankVertex,
@@ -752,15 +810,18 @@ const FarMist = ({ dim }: { dim: { value: number } }) => {
   );
   useDisposeOnUnmount(parts);
   return (
-    <mesh
-      name="horizon-mist"
-      geometry={parts.geometry}
-      material={parts.material}
-      position={[0, GROUND_Y, 0]}
-      renderOrder={ORDER.mist}
-      frustumCulled={false}
-      raycast={noRaycast}
-    />
+    <group name="horizon-mist" position={[0, GROUND_Y, 0]}>
+      {(['far', 'near'] as const).map((which) => (
+        <mesh
+          key={which}
+          geometry={parts[which]}
+          material={parts.material}
+          renderOrder={which === 'far' ? ORDER.farMist : ORDER.mist}
+          frustumCulled={false}
+          raycast={noRaycast}
+        />
+      ))}
+    </group>
   );
 };
 
@@ -771,7 +832,8 @@ export const Horizon = ({ turn, dim }: GardenDetailProps) => {
     <>
       <group name="horizon" rotation-y={turn < 0 ? Math.PI : 0}>
         <Hills dim={quiet} />
-        <FarTower dim={quiet} />
+        <Ruins dim={quiet} />
+        <FarWindow dim={quiet} />
         <FarMist dim={quiet} />
         <FarLights dim={quiet} />
         <OtherTower turn={turn} dim={quiet} />

@@ -31,7 +31,7 @@ import {
   towerOutlineOnScreen,
   updateTowerOutline,
 } from './mask';
-import { GROUND_Y, layout, PALETTE } from './palette';
+import { COURT, GROUND_Y, layout, PALETTE } from './palette';
 import { ShootingStar } from './shootingStar';
 import { useDisposeOnUnmount } from './dispose';
 import { Heavens } from './heavens';
@@ -42,11 +42,11 @@ import { neonStrokes, STROKE_TUBE, STROKE_VERTEX, updateStrokes } from './neonSt
 import { KNIGHT_SEGMENTS, KnightLines, sculptureStrokes } from './sculptureStrokes';
 import type { Place } from './sculptureStrokes';
 import { boardGroundGlsl } from './boardGround';
-import { FALLEN, fallenBodies } from './boardFallen';
 import { SkyDetail, skyAirUniforms } from './skyDetail';
-import { SKY_COLOR } from './skyColor';
+import { SKY_CLOUDS, SKY_COLOR } from './skyColor';
 import { BoardDetail } from './boardDetail';
 import { Court, COURT_REACH, COURT_GLSL, courtUniforms } from './court';
+import { PAVING_GLSL, pavingMap } from './courtPaving';
 import { Horizon } from './horizon';
 import { SculptureGlow } from './sculptureGlow';
 import { groundParts, VEIL_MIX, VEIL_VERTEX_GLSL } from './horizonGround';
@@ -74,17 +74,22 @@ import { groundParts, VEIL_MIX, VEIL_VERTEX_GLSL } from './horizonGround';
 // --- The night sky ------------------------------------------------------------------
 
 /**
- * The sky drawn: its colour in each direction from its centre (skyColor.ts).
+ * The sky drawn: its colour in each direction from its centre (skyColor.ts),
+ * and over it thin clouds the moon catches (SKY_CLOUDS).
  * Its light sinks into the tower's shade, taken per vertex (its sphere is
  * fine): the air is faint and the shade smooth, and per pixel the shade
  * would be most of the sky's cost in software.
  */
 const SKY_FRAGMENT = /* glsl */ `
   ${SKY_COLOR}
+  ${SKY_CLOUDS}
   varying vec3 vDir;
   varying float vShade;
   void main() {
-    gl_FragColor = vec4(skyColorShaded(normalize(vDir), vShade), 1.0);
+    vec3 d = normalize(vDir);
+    vec3 col = skyColorShaded(d, vShade);
+    col += skyClouds(d) * (1.0 - vShade);
+    gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }`;
 
@@ -95,7 +100,7 @@ const SKY_VERTEX = /* glsl */ `
   void main() {
     vDir = normalize(position);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    vShade = shadeOfClip(gl_Position);
+    vShade = airShadeOfClip(gl_Position);
   }`;
 
 /**
@@ -128,6 +133,7 @@ const Sky = () => {
           uHorizon: { value: new Color(PALETTE.skyHorizon) },
           uBottom: { value: new Color(PALETTE.skyBottom) },
           uMist: { value: new Color(PALETTE.mist) },
+          uDim: gardenDim,
           ...skyAirUniforms(),
         },
         vertexShader: SKY_VERTEX,
@@ -162,19 +168,25 @@ const CLEAR = [17, 27] as const;
 /** The brightness of the colossal board: its lines and its light squares together. */
 const BOARD = 1.1;
 
+/** The light of the mist lying on the plain, where it is thickest (linear). */
+const MIST = 0.007;
+/** The paving's own stone under the night (linear, times its sheen's colour). */
+const STONE = 0.009;
+
 /** How far out from the board's edge its frame's band reaches (world units). */
 const FRAME_BAND = 6;
 
 /**
  * What one part of the plain draws: the board's detail that lies in it
- * (boardGround.ts), whether the court's stone and inlay do (court.tsx), and
- * whether it lies wholly in the clear ground round the tower's foot (inside
+ * (boardGround.ts), whether the court's inlay does (court.tsx), and whether it lies wholly in the clear ground round the tower's foot (inside
  * CLEAR[0]), where the board draws nothing at all.
  */
 interface GroundPart {
   detail: ReturnType<typeof boardGroundGlsl> | null;
   court: boolean;
   clear: boolean;
+  /** Whether the board's paving lies in it (courtPaving.ts): all but the far plain, still water. */
+  paved: boolean;
 }
 
 const groundVertex = ({ clear }: GroundPart) => /* glsl */ `
@@ -185,6 +197,8 @@ const groundVertex = ({ clear }: GroundPart) => /* glsl */ `
   ${SKY_COLOR}
   varying vec4 vVeil;
   ${clear ? 'varying float vLit;' : ''}
+  varying vec3 vSky;
+  varying float vMist;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
     vP = w.xz;
@@ -196,6 +210,16 @@ const groundVertex = ({ clear }: GroundPart) => /* glsl */ `
       // vertex (the part's mesh is fine)
       clear ? 'vLit = 1.0 - shadeOfClip(gl_Position);' : ''
     }
+    // The sky the polish gives back, the moon's glow and all: smooth enough
+    // to work out here
+    vec3 back = normalize(w.xyz - cameraPosition);
+    back.y = abs(back.y);
+    float shade = airShadeOfClip(gl_Position);
+    vSky = skyColorShaded(back, shade);
+    // Mist lying on the plain: thicker with distance, in slow drifts
+    vec2 q = w.xz * 0.045;
+    float drift = 1.0 + 0.32 * sin(q.x + 1.7 * sin(q.y * 0.7)) + 0.26 * sin(q.y * 1.6 - q.x * 0.6 + 2.0);
+    vMist = (1.0 - exp(-length(w.xyz - cameraPosition) / 85.0)) * drift * (1.0 - shade);
   }`;
 
 /**
@@ -224,7 +248,7 @@ const groundOutput = (court: boolean, courtLit: string) => /* glsl */ `
       court
         ? `{
       float courtLit = ${courtLit};
-      vec3 cc = courtLight(bp, r, view) * courtLit;
+      vec3 cc = courtLight(bp, r) * courtLit;
       if (courtLit >= 0.003 && max(cc.r, max(cc.g, cc.b)) >= 0.0002)
         shown.rgb += faintToDisplay(cc);
     }`
@@ -233,13 +257,24 @@ const groundOutput = (court: boolean, courtLit: string) => /* glsl */ `
     gl_FragColor = shown;`;
 
 /**
+ * The paving goes under the still water it stands in over the board's last
+ * squares, so it ends in no line against the mist: `col` there is the plain's.
+ */
+const FLOODED = /* glsl */ `{
+      vec2 inside = 4.0 - abs(bp) / uSquare;
+      float dry = smoothstep(0.0, 1.6, min(inside.x, inside.y));
+      if (dry < 1.0)
+        col = mix(uGround + vSky * (0.08 + fresnel * 0.95) + uMist * (vMist * ${MIST}), col, dry);
+    }`;
+
+/**
  * The ground's shader for one part of the plain: with the colossal board's
  * detail that lies in that part (boardGround.ts), the court's stone and
  * inlay in the court's parts (court.tsx), and the veil that thickens the far
  * plain into the night (horizonGround.ts), each mixed in here rather than
  * blended over the plain in a pass of its own.
  */
-const groundFragment = ({ detail, court, clear }: GroundPart) => {
+const groundFragment = ({ detail, court, clear, paved }: GroundPart) => {
   const head = /* glsl */ `
   uniform vec3 uGround;
   uniform vec3 uLine;
@@ -251,7 +286,28 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
   varying vec2 vP;
   varying vec3 vWorld;
   varying vec4 vVeil;
+  varying vec3 vSky;
+  varying float vMist;
+  uniform vec3 uMist;
+  ${paved ? `uniform vec3 uSheen;\n  ${PAVING_GLSL}` : ''}
   ${court ? `${COURT_GLSL}\n  ${FAINT_TO_DISPLAY}` : ''}`;
+  // The plain under the night, `lit` 1 less the tower's shade. Paved: each
+  // slab's own stone, the sky given back by its gloss and its lean.
+  // Past the board's frame: still water, the sky in it.
+  const surface = (lit: string) =>
+    paved
+      ? /* glsl */ `
+    vec4 pave = pavingAt(bp, ${lit} * uDim);
+    vec2 slope = pave.xy * uTurn;
+    float gloss = clamp(pave.w, 0.0, 1.0);
+    float lean = clamp(1.0 - 5.0 * dot(slope, view.xz), 0.0, 2.5);
+    vec3 col = uGround
+      + uSheen * (${STONE} * pave.z * ${lit})
+      + vSky * ((0.03 + 0.17 * gloss + fresnel * mix(0.55, 1.35, gloss)) * lean)
+      + uMist * (vMist * ${MIST});
+    ${clear ? '' : FLOODED}`
+      : /* glsl */ `
+    vec3 col = uGround + vSky * (0.08 + fresnel * 0.95) + uMist * (vMist * ${MIST});`;
   if (clear)
     return /* glsl */ `
   ${head}
@@ -264,7 +320,7 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
     // are nothing here (each fades in with uClear, from 0 at its start),
     // the polish alone is left
     float fresnel = pow(1.0 - abs(view.y), 5.0);
-    vec3 col = uGround + uHorizon * fresnel * 0.9;
+    ${surface('vLit')}
     ${groundOutput(court, 'vLit * uDim')}
   }`;
   return /* glsl */ `
@@ -285,7 +341,8 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
     vec2 lines = gridLines(uv, 0.006);
     float onBoard = step(-0.02, uv.x) * step(uv.x, 8.02) * step(-0.02, uv.y) * step(uv.y, 8.02);
     vec2 span = vec2(step(-0.01, uv.y) * step(uv.y, 8.01), step(-0.01, uv.x) * step(uv.x, 8.01));
-    lines *= span;
+    // The board's own lines, none carried on past its edge
+    lines *= span * onBoard;
     // The board's own edge a little brighter than its inner lines
     vec2 edge = step(3.5, abs(floor(uv + 0.5) - 4.0));
     float line = max(lines.x * mix(1.0, 1.7, edge.x), lines.y * mix(1.0, 1.7, edge.y));
@@ -303,9 +360,10 @@ const groundFragment = ({ detail, court, clear }: GroundPart) => {
     ${detail?.lines ?? ''}
     float lit = (line * 0.04 + lightSq * 0.004) * ${BOARD.toFixed(1)} * clear * far * hidden;
     lit += glow * far * hidden;
-    // Polished: toward the horizon it gives back the mist
+    // Polished: toward the horizon it gives back the sky
     float fresnel = pow(1.0 - abs(view.y), 5.0);
-    vec3 col = uGround + uLine * lit + uHorizon * fresnel * 0.9;
+    ${surface('hidden')}
+    col += uLine * lit;
     ${detail?.polish ?? ''}
     ${groundOutput(court, 'hidden * uDim')}
   }`;
@@ -336,6 +394,9 @@ const groundMaterials = () => {
         uMist: { value: new Color(PALETTE.mist) },
         ...skyAirUniforms(),
         ...(part.court ? courtUniforms() : {}),
+        ...(part.paved
+          ? { uSheen: { value: new Color(COURT.sheen) }, uPaving: { value: pavingMap() } }
+          : {}),
         uSquare: { value: SQUARE },
         uClear: { value: [...CLEAR] },
         uTurn: gardenTurn,
@@ -345,10 +406,10 @@ const groundMaterials = () => {
       fragmentShader: groundFragment(part),
     });
   return {
-    middle: material({ detail: null, court: true, clear: true }),
-    court: material({ detail: boardGroundGlsl(false), court: true, clear: false }),
-    board: material({ detail: boardGroundGlsl(true), court: false, clear: false }),
-    far: material({ detail: null, court: false, clear: false }),
+    middle: material({ detail: null, court: true, clear: true, paved: true }),
+    court: material({ detail: boardGroundGlsl(false), court: true, clear: false, paved: true }),
+    board: material({ detail: boardGroundGlsl(true), court: false, clear: false, paved: true }),
+    far: material({ detail: null, court: false, clear: false, paved: false }),
   };
 };
 
@@ -432,9 +493,8 @@ export const GARDEN = PLACES.map(({ type, square, faces }) => ({
   toward: faces ? squareCentre(faces) : ([0, 0] as [number, number]),
 }));
 
-/** gardenWhole's slots: the sculptures', then the fallen pieces', then one always drawn. */
-export const FALLEN_SLOT = PLACES.length;
-export const WHOLE_SLOTS = FALLEN_SLOT + FALLEN.length + 1;
+/** gardenWhole's slots: the sculptures', then one always drawn. */
+export const WHOLE_SLOTS = PLACES.length + 1;
 export const ALWAYS_WHOLE = WHOLE_SLOTS - 1;
 
 /**
@@ -470,8 +530,8 @@ export const gardenTurn = { value: 1 };
 export const gardenDim = { value: 1 };
 /**
  * Whether each figure of the garden is drawn (1) or left out (0, one the
- * camera stands behind: gardenSides.ts): the twelve sculptures, then the
- * fallen pieces, and a last slot always drawn. Their tubes, reflections and
+ * camera stands behind: gardenSides.ts): the twelve sculptures, and a last
+ * slot always drawn. Their tubes, reflections and
  * glow on the ground all take it.
  */
 export const gardenWhole = { value: new Float32Array(WHOLE_SLOTS).fill(1) };
@@ -560,8 +620,29 @@ export const gardenView = (camera: Camera, aspect: number, turn = 1): SculptureV
   });
 };
 
-/** The fallen pieces' outlines on the ground, as points round them (boardFallen.ts). */
-const FALLEN_BODIES = fallenBodies(SCALE, GROUND_Y);
+/**
+ * How much of a sculpture the tower stands in front of (the shade over it,
+ * from its foot to its crown) before it fades, and when it is gone: one all
+ * but hidden would only show its head as a scribble behind the back rank.
+ */
+const BEHIND = { from: 0.5, gone: 0.8 } as const;
+const HEIGHTS = [0.12, 0.5, 0.95];
+
+/** How far each sculpture stands behind the tower on screen, 0 to 1 (pure, for tests). */
+export const behindTower = (camera: Camera, aspect: number, turn = 1): number[] => {
+  const hull = towerOutlineOnScreen(camera, aspect);
+  return SIZES.map(({ at, height }) => {
+    let sum = 0;
+    for (const share of HEIGHTS) {
+      corner.set(at[0] * turn, GROUND_Y + height * share, at[2] * turn);
+      corner.applyMatrix4(camera.matrixWorldInverse);
+      if (corner.z > -0.1) return 0;
+      corner.applyMatrix4(camera.projectionMatrix);
+      sum += shadeAt(hull, [corner.x * aspect, corner.y]);
+    }
+    return sum / HEIGHTS.length;
+  });
+};
 
 /**
  * How far round its foot a sculpture's light on the ground reaches (world
@@ -571,47 +652,35 @@ const FALLEN_BODIES = fallenBodies(SCALE, GROUND_Y);
 const GROUND_REACH = 7;
 
 /**
- * Every figure of the garden (the twelve sculptures, then the fallen
- * pieces, as gardenWhole's slots) with boxes round all it draws: its tubes
+ * Every figure of the garden (the twelve sculptures, as gardenWhole's
+ * slots) with boxes round all it draws: its tubes
  * and their reflection, and its light on the ground (gardenSides.ts).
  */
-export const GARDEN_FIGURES: GardenFigure[] = [
-  ...GARDEN.map(({ type, at }): GardenFigure => {
-    const drawing = sculptureOf(type);
-    const across = drawing.outlines.reduce(
-      (r, o) => o.points.reduce((m, [x]) => Math.max(m, Math.abs(x)), r),
-      PROFILES.radius[type],
-    );
-    // Wide enough for a knight's head whichever way it faces
-    const r = across * SCALE + 1;
-    const h = drawing.top * SCALE + 0.5;
-    const [x, , z] = at;
-    return {
-      at: [x, z],
-      boxes: [
-        [x - r, GROUND_Y - h, z - r, x + r, GROUND_Y + h, z + r],
-        [
-          x - GROUND_REACH,
-          GROUND_Y - 1,
-          z - GROUND_REACH,
-          x + GROUND_REACH,
-          GROUND_Y + 1,
-          z + GROUND_REACH,
-        ],
+export const GARDEN_FIGURES: GardenFigure[] = GARDEN.map(({ type, at }): GardenFigure => {
+  const drawing = sculptureOf(type);
+  const across = drawing.outlines.reduce(
+    (r, o) => o.points.reduce((m, [x]) => Math.max(m, Math.abs(x)), r),
+    PROFILES.radius[type],
+  );
+  // Wide enough for a knight's head whichever way it faces
+  const r = across * SCALE + 1;
+  const h = drawing.top * SCALE + 0.5;
+  const [x, , z] = at;
+  return {
+    at: [x, z],
+    boxes: [
+      [x - r, GROUND_Y - h, z - r, x + r, GROUND_Y + h, z + r],
+      [
+        x - GROUND_REACH,
+        GROUND_Y - 1,
+        z - GROUND_REACH,
+        x + GROUND_REACH,
+        GROUND_Y + 1,
+        z + GROUND_REACH,
       ],
-    };
-  }),
-  ...FALLEN_BODIES.map((points): GardenFigure => {
-    const lo = [0, 1, 2].map((k) => Math.min(...points.map((p) => p[k])) - 0.5);
-    const hi = [0, 1, 2].map((k) => Math.max(...points.map((p) => p[k])) + 0.5);
-    // Down to its reflection's foot
-    lo[1] = Math.min(lo[1], 2 * GROUND_Y - hi[1]);
-    return {
-      at: [(lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2],
-      boxes: [[lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]],
-    };
-  }),
-];
+    ],
+  };
+});
 
 /**
  * Every frame, the tower's outline on screen for the shade (mask.ts), which
@@ -621,7 +690,7 @@ export const GARDEN_FIGURES: GardenFigure[] = [
 const GardenUniforms = ({
   turn,
   shade,
-  dim = 1,
+  dim,
   sides = false,
 }: {
   turn: number;
@@ -651,6 +720,9 @@ const GardenUniforms = ({
       figures.shown.forEach((shown, i) => {
         w[i] = shown;
       });
+      behindTower(camera, aspect, turn).forEach((share, i) => {
+        w[i] *= 1 - MathUtils.smoothstep(share, BEHIND.from, BEHIND.gone);
+      });
     }
   });
   return null;
@@ -662,6 +734,7 @@ export const REVEAL_SOFT = 0.12;
 /** The tubes' light (neonStrokes.ts's tube). */
 const neonFragment = /* glsl */ `
   uniform vec3 uColor;
+  uniform vec3 uHaze;
   uniform float uCore;
   uniform float uHalo;
   uniform float uIntensity;
@@ -682,7 +755,8 @@ const neonFragment = /* glsl */ `
     light *= (1.0 - uShaded * towerShade()) * uDim;
     light *= 1.0 - smoothstep(uReveal - ${REVEAL_SOFT.toFixed(2)}, uReveal, depth + uGround);
     if (light < 0.001) discard;
-    gl_FragColor = vec4(uColor * light, 1.0);
+    // The tube burns its own colour; its faint light in the air is cooler
+    gl_FragColor = vec4(uColor * mix(uHaze, vec3(1.0), smoothstep(0.02, 0.22, light)) * light, 1.0);
     #include <colorspace_fragment>
   }`;
 
@@ -715,6 +789,8 @@ export const neonMaterial = (o: {
   shaded?: boolean;
   dim?: { value: number };
   whole?: { value: Float32Array };
+  /** What its faint light is tinted by, its halo and its reflection (none unless given). */
+  haze?: string;
 }) =>
   new ShaderMaterial({
     transparent: true,
@@ -727,6 +803,7 @@ export const neonMaterial = (o: {
     blendDst: OneFactor,
     uniforms: {
       uColor: { value: new Color(PALETTE.neon) },
+      uHaze: { value: new Color(o.haze ?? '#ffffff') },
       ...shadeUniforms(),
       uTurn: o.turn ?? gardenTurn,
       uShaded: { value: o.shaded === false ? 0 : 1 },
@@ -747,15 +824,24 @@ export const neonMaterial = (o: {
   });
 
 /** The sculptures' tubes. */
-const TUBES = { width: 0.26, core: 0.12, halo: 0.06, intensity: 0.078, mirror: false, fade: 0 };
+const TUBES = {
+  width: 0.5,
+  core: 0.066,
+  halo: 0.13,
+  intensity: 0.17,
+  mirror: false,
+  fade: 0,
+  haze: PALETTE.haze,
+};
 /** Their reflections: softer and dimmer in the polished stone, fading with depth. */
 const REFLECTION = {
-  width: 0.45,
+  width: 0.5,
   core: 0.05,
   halo: 0.14,
-  intensity: 0.025,
+  intensity: 0.04,
   mirror: true,
-  fade: 3.2,
+  fade: 3.4,
+  haze: PALETTE.haze,
 };
 
 /**
@@ -897,7 +983,7 @@ export const Stage = ({
       <Sculptures turn={turn} shade={shade} dim={dim} sides />
       <SculptureGlow />
       <SkyDetail />
-      <BoardDetail turn={turn} />
+      <BoardDetail />
       <Court turn={turn} dim={dim} />
       <Horizon turn={turn} dim={dim} />
       <ShootingStar />

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PieceType } from '../../engine/pieces';
 import { boardGroundGlsl } from './boardGround';
-import { FALLEN, fallenPose, fallenStrokes } from './boardFallen';
 import { moreRingsOf, sculptureOf } from './sculptures';
-import { GROUND_Y } from './palette';
-import { FALLEN_SLOT, GARDEN, SCALE, SQUARE, WHOLE_SLOTS } from './stage';
+import { GARDEN, SCALE } from './stage';
 import { detailStrokes } from './boardDetail';
 import { isLightSquare, lightOn, ON_DARK, RING_LIGHT, sculptureStrokes } from './sculptureStrokes';
 
@@ -34,38 +32,6 @@ describe("the sculptures' detail", () => {
         expect(r.radius).toBeGreaterThan(0.03);
         expect(r.radius).toBeLessThanOrEqual(sculptureOf(type).rings[0].radius + 1e-6);
       }
-    }
-  });
-});
-
-describe('the fallen giants', () => {
-  it('lie past the board and its frame, resting on the ground, never under it', () => {
-    const edge = 4 * SQUARE + 2.2;
-    for (const f of FALLEN) {
-      const { at, axis, radius } = fallenPose(f, SCALE, GROUND_Y);
-      expect(Math.max(Math.abs(at[0]), Math.abs(at[2])), f.type).toBeGreaterThan(edge + radius);
-      // Its axis lies level or dips toward the head, never up
-      expect(axis[1]).toBeLessThanOrEqual(0);
-      expect(Math.hypot(...axis)).toBeCloseTo(1);
-      // However its drawing turns about the axis, nothing sinks into the ground
-      const cosDip = Math.hypot(axis[0], axis[2]);
-      let lowest = Infinity;
-      for (const o of sculptureOf(f.type).outlines) {
-        for (const [x, y] of o.points) {
-          lowest = Math.min(lowest, at[1] + axis[1] * y * SCALE - Math.abs(x) * SCALE * cosDip);
-        }
-      }
-      expect(lowest, f.type).toBeGreaterThan(GROUND_Y - 0.15);
-      expect(lowest, f.type).toBeLessThan(GROUND_Y + 0.3);
-    }
-  });
-
-  it('take a slot each of gardenWhole, after the sculptures', () => {
-    const slots = new Set(fallenStrokes(SCALE, GROUND_Y, FALLEN_SLOT).map((c) => c.sculpt));
-    expect(slots.size).toBe(FALLEN.length);
-    for (const s of slots) {
-      expect(s!).toBeGreaterThanOrEqual(FALLEN_SLOT);
-      expect(s!).toBeLessThan(WHOLE_SLOTS - 1);
     }
   });
 });

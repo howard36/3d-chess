@@ -22,6 +22,15 @@ export const LEVEL_FOCUS_MS = 160;
  */
 export const STEP_BACK = 0.6;
 
+/** The share of itself, its light and its cover, a board gives up while the pointer is on another. */
+export const OPEN = 0.85;
+
+/** How much brighter the squares under the pointer's level are (a share, as the display shows them). */
+export const FOCUS_LIGHT = 0.15;
+
+/** How much of what lies behind it the pointer's level hides, from what it hides at rest (0) to all (1). */
+export const FOCUS_COVER = 0.6;
+
 /**
  * One eased weight per level, 1 for `focusLevel` and 0 for the others,
  * moving at a steady rate so a change of focus takes `ms` (a calm ease, never

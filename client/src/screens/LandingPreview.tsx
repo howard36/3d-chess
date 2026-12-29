@@ -1,6 +1,6 @@
 import React from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { NeutralToneMapping } from 'three';
+import type { RootState } from '@react-three/fiber';
 import Board from '../three/Board';
 import { AutoOrbit } from '../three/AutoOrbit';
 import { FitCameraToBoard } from '../three/FitCameraToBoard';
@@ -15,13 +15,24 @@ import { demoFrame, demoLog, demoOrder } from '../game/demo';
 import type { DemoFrame } from '../game/demo';
 import { deriveHistory } from '../game/history';
 import type { GameHistory } from '../game/history';
-import { linkBeforeFirstFrame, setUpRenderer } from '../three/rendererSetup';
+import { pipelineOf } from '../three/post/pipeline';
+import { linkBeforeFirstFrame, RENDERER, setUpRenderer } from '../three/rendererSetup';
 
 /** The longest step one frame may advance the demo: a background tab resumes it, never skips it. */
 const MAX_STEP_S = 0.1;
 
 /** Seconds the preview takes to fade in over the start page's picture of it. */
 const REVEAL_S = 0.3;
+
+/**
+ * The preview's renderer: no vignette, which falls off from the window's own
+ * middle, where the picture it fades in over is cropped and scaled to any window.
+ */
+const setUpPreview = ({ gl }: Pick<RootState, 'gl'>) => {
+  setUpRenderer({ gl });
+  const pipeline = pipelineOf(gl);
+  if (pipeline) pipeline.options.vignette = 0;
+};
 
 /**
  * Where the demo starts, in seconds: from the start, but in development a
@@ -191,14 +202,14 @@ export function LandingPreview({
         style={{ height: '100%', width: '100%', pointerEvents: 'none' }}
         camera={{ position: landingViewDirection, fov: CAMERA_FOV }}
         dpr={picture ? window.devicePixelRatio : pixelRatio}
-        gl={{ antialias: true, toneMapping: NeutralToneMapping, toneMappingExposure: 1 }}
+        gl={RENDERER}
         // The turn and the demo ask for their own frames; until they set
         // off, the preview draws only when something changes
         frameloop="demand"
         // The scene built in a transition, and its first frame's programs
         // linked before it, the page free meanwhile (Yielding): a click in
         // the first seconds waits on neither
-        onCreated={setUpRenderer}
+        onCreated={setUpPreview}
       >
         <Yielding>
           <Stage orientation="white" />
