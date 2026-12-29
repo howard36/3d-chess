@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PieceType } from '../../engine/pieces';
+import { lookUniforms } from './look';
 import { FRAME } from './palette';
 import { bodyMaterial } from './pieces';
 import { boardsBefore, boardsSeen, setVeil, unveiled } from './veil';
@@ -48,9 +49,16 @@ describe('the boards before a piece', () => {
     expect(boardsSeen({})).not.toBe(boardsSeen(canvas));
   });
 
+  it('cover it by the look’s one measure, shared with every piece', () => {
+    const m = bodyMaterial('white', PieceType.Rook, 0, 'steady');
+    expect(m.uniforms.uVeil).toBe(lookUniforms.uVeil);
+    // Less than they cover of the squares behind them
+    expect(lookUniforms.uVeil.value).toBeLessThan(lookUniforms.uCover.value);
+  });
+
   it('are left out whole of a piece no board stands before (the lobby’s kings)', () => {
     const shader = bodyMaterial('white', PieceType.King, 0).fragmentShader;
-    expect(shader).toContain('col = veiled(col, vWorld);');
+    expect(shader).toContain('veiled(gl_FragColor.rgb, vWorld)');
     expect(unveiled(shader)).not.toMatch(/veiled\(|uVeil|uBoards|gridLines/);
   });
 });

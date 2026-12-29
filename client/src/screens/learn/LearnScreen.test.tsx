@@ -1,10 +1,11 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import LearnScreen from './LearnScreen';
 import type { LearnCanvasProps } from './LearnCanvas';
 import { toZXY } from '../../engine/coords';
+import { getLook, LOOK } from '../../three/scene/look';
 import { ChunkLoadError } from '../../lib/cachedImport';
 
 const canvas = vi.hoisted(() => ({ fails: false }));
@@ -317,4 +318,30 @@ test('goes without its board, its lessons still there to read', async () => {
     canvas.fails = false;
     vi.mocked(console.error).mockRestore();
   }
+});
+
+test('turns the tower’s look on sliders in the lesson’s place, and back to the lesson', async () => {
+  const user = userEvent.setup();
+  await renderAt('/learn/rook');
+  await user.click(screen.getByRole('button', { name: 'Look' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Look' })).toBeVisible();
+  // The lesson waits behind it, over the same board
+  expect(screen.queryByRole('heading', { level: 1, name: 'Rook' })).toBeNull();
+  expect(board()).toHaveAttribute('data-focus', 'Cc3');
+  expect(screen.getAllByRole('slider')).toHaveLength(5);
+  expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
+
+  const boards = screen.getByRole('slider', { name: 'Board transparency' });
+  fireEvent.change(boards, { target: { value: '65' } });
+  expect(getLook().boards).toBe(0.65);
+  expect(boards).toHaveValue('65');
+  await user.click(screen.getByRole('button', { name: 'Copy values' }));
+  expect(await navigator.clipboard.readText()).toMatch(/^Board transparency 65, Piece visibility /);
+  expect(screen.getByRole('button', { name: 'Copied ✓' })).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: 'Reset' }));
+  expect(getLook()).toEqual(LOOK);
+  await user.click(screen.getByRole('button', { name: 'Lessons' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Rook' })).toBeVisible();
+  expect(screen.queryAllByRole('slider')).toHaveLength(0);
 });

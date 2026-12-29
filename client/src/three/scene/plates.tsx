@@ -7,15 +7,17 @@ import {
   DoubleSide,
   MathUtils,
   MeshBasicMaterial,
+  OneFactor,
   PlaneGeometry,
   ShaderMaterial,
 } from 'three';
 import type { Mesh } from 'three';
 import { GRID_SIZE } from '../layout';
-import { FOCUS_LIGHT, LEVEL_FOCUS_MS, OPEN, STEP_BACK, useLevelFocus } from './focus';
+import { FOCUS_COVER, FOCUS_LIGHT, LEVEL_FOCUS_MS, OPEN, STEP_BACK, useLevelFocus } from './focus';
 import { LAYER, sheetOrder } from './layers';
 import { BENEATH } from './overlay';
-import { COVER, LINE, LINE_WIDTH, SQUARES } from './squares';
+import { lookUniforms, onLook } from './look';
+import { LINE_WIDTH, SQUARES } from './squares';
 import { boardsSeen } from './veil';
 import { noRaycast } from '../noRaycast';
 import { GRID_LINES } from './gridLines';
@@ -32,15 +34,15 @@ import { retireMaterial } from './programs';
 // colour, running whole from edge to edge and joined where they cross by
 // taking the brighter of the two (never summed), so no crossing shows a dot.
 //
-// A board covers most of what lies behind it (COVER), drawn from
-// the farthest to the nearest: five checkers seen through one another add up
-// to a plaid no one can read, so wherever boards overlap the nearest one's
-// checker is the one that shows. The pieces, drawn after them all, stay plain
-// to see through every board, which covers only a little of them (veil.ts);
-// the light they throw lies on their own board, under the ones before it
-// (pieces.tsx). The level the pointer is
-// on brightens; the others open up (OPEN), so it shows through the ones in
-// front of it, and their lines and edges step back (STEP_BACK).
+// The boards are drawn from the farthest to the nearest, and each lets
+// through a share of what lies behind it (look.ts): the squares of the boards
+// beneath show, empty ones too, each board fainter than the one before it, so
+// the nearest checker leads and five of them never add up to one plaid. The
+// pieces, drawn after them all, show through more than the squares do
+// (veil.ts), and the square each stands on is lit, on its own board, under
+// the ones before it (pieces.tsx). The level the pointer is on brightens and
+// closes up (FOCUS_COVER); the others open up (OPEN), so it shows through the
+// ones in front of it, and their lines and edges step back (STEP_BACK).
 
 // How a level builds itself in the game's entrance (intro/timeline.ts: its
 // uBuild runs from 0 to 1): its edge first, growing out of its four corners
@@ -79,6 +81,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uLight;
   uniform vec3 uDark;
   uniform float uCover;
+  uniform float uChecker;
   uniform float uCells;
   uniform float uLevel;
   uniform float uReach;
@@ -119,9 +122,10 @@ const fragmentShader = /* glsl */ `
       flood = smoothstep(0.0, 0.3, k);
       floodFront = exp(-pow((k - 0.06) / 0.05, 2.0)) * (1.0 - buildPhase(uBuild, 0.85, 1.0));
     }
-    vec3 square = mix(uDark, uLight, light) * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * uFocus);
-    vec4 c = vec4(square, mix(uCover * (1.0 - OPEN * uDim), 1.0, uFocus) * inside * flood);
-    c.rgb *= c.a;
+    // The board's own light, the same however much of what lies behind it the
+    // board hides: a clearer board shows more of the ones behind it, never less of itself
+    vec3 square = (uDark + (uLight - uDark) * light * uChecker) * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * uFocus);
+    vec4 c = vec4(square, mix(uCover, 1.0, ${FOCUS_COVER.toFixed(2)} * uFocus)) * (1.0 - OPEN * uDim) * inside * flood;
     c = over(c, mix(uColor, vec3(1.0), 0.6), 0.09 * floodFront * inside);
 
     // Hairlines between the squares, running out to the edge of the light
@@ -161,8 +165,8 @@ const fragmentShader = /* glsl */ `
     c = over(c, vec3(1.0), min(hot, 1.0) * 0.85);
 
     if (c.a < 0.002) discard;
-    gl_FragColor = vec4(c.rgb / c.a, c.a);
-    #include <colorspace_fragment>
+    // (display values already, multiplied by the cover: blendSrc below)
+    gl_FragColor = c;
   }`;
 
 const WHITE = new Color('#ffffff');
@@ -445,20 +449,21 @@ export const Levels = ({
         const edgeColor = new Color(LEVEL_EDGE_COLORS[z]);
         const glass = new ShaderMaterial({
           ...BENEATH,
+          blendSrc: OneFactor,
           side: DoubleSide,
           uniforms: {
-            uColor: { value: tint.clone() },
-            // (as seen over the night, however much a board covers)
-            uLight: { value: SQUARES[z].light.clone().multiplyScalar(1 / COVER) },
-            uDark: { value: SQUARES[z].dark.clone().multiplyScalar(1 / COVER) },
-            uCover: { value: COVER },
+            uColor: { value: tint.clone().convertLinearToSRGB() },
+            uLight: { value: SQUARES[z].light },
+            uDark: { value: SQUARES[z].dark },
+            uCover: lookUniforms.uCover,
+            uChecker: lookUniforms.uChecker,
             uCells: { value: GRID_SIZE },
             uLevel: { value: z },
             uReach: { value: MARGIN / FRAME.pitch },
             // Under the inner half of the edge's light, and inside its
             // rounded corners: the glass's square corner never shows past them
             uFill: { value: (MARGIN + FILL) / FRAME.pitch },
-            uLine: { value: LINE },
+            uLine: lookUniforms.uLine,
             uWidth: { value: LINE_WIDTH },
             uFocus: { value: 0 },
             uDim: { value: 0 },
@@ -543,6 +548,10 @@ export const Levels = ({
     },
     { ms: LEVEL_FOCUS_MS, key: materials },
   );
+
+  // A frame for a change of the look (its uniforms are in every material)
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => onLook(() => invalidate()), [invalidate]);
 
   // The entrance: each level's build, read from the intro clock every frame
   // (the entrance requests the frames while it plays)

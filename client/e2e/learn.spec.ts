@@ -157,6 +157,28 @@ for (const [width, height] of CARD_SIZES) {
         if (found.spill > 0) problems.push(`${at}: ${found.spill} px past the card's side`);
       }
     }
+    // The look's sliders, in the same card
+    await page.getByRole('button', { name: 'Look', exact: true }).click();
+    const boards = page.getByRole('slider', { name: 'Board transparency' });
+    await boards.fill('65');
+    await expect(page.getByRole('button', { name: 'Reset' })).toBeVisible();
+    const look = await page.evaluate(() => {
+      const card = document.querySelector('.learn-look')!.getBoundingClientRect();
+      const rows = document.querySelector('.learn-sliders')!;
+      let spill = 0;
+      for (const el of Array.from(
+        document.querySelectorAll('.learn-slider > *, .learn-look .learn-foot > *'),
+      )) {
+        const b = el.getBoundingClientRect();
+        spill = Math.max(spill, b.right - card.right, card.left - b.left, b.bottom - card.bottom);
+      }
+      return {
+        spill: Math.round(spill),
+        scrolls: rows.scrollHeight - rows.clientHeight > 1,
+        out: card.top < 56 || card.bottom > innerHeight,
+      };
+    });
+    expect(look).toEqual({ spill: 0, scrolls: false, out: false });
     expect(problems).toEqual([]);
   });
 }

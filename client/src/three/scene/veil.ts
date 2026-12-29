@@ -4,42 +4,43 @@ import { GRID_SIZE } from '../layout';
 import { FOCUS_LIGHT, OPEN, STEP_BACK } from './focus';
 import { GRID_LINES } from './gridLines';
 import { FRAME, LEVEL_COLORS, MARGIN } from './palette';
-import { COVER, LINE, LINE_WIDTH, SQUARES } from './squares';
+import { lookUniforms } from './look';
+import { LINE_WIDTH, SQUARES } from './squares';
 
 // The boards before a piece, seen over it. A board is drawn beneath every
 // piece (layers.ts), so nothing of it would ever cross one, and a piece under
 // it would seem to float in front of it. So each piece draws over itself, a
 // little, the boards that lie between it and the eye: their squares' tint and
-// their hairlines, just where they cross it. Far less than a board covers of
-// the squares behind it (COVER), as the pieces are what a player looks for.
+// their hairlines, just where they cross it. Less than a board covers of the
+// squares behind it (look.ts, `pieces` over `boards`), as the pieces are what
+// a player looks for.
 
-/** How much of a piece one board before it takes, and how much a hairline of it shows there. */
-const VEIL = 0.32;
-const VEIL_LINE = LINE;
 /**
  * Each further board takes less, so a piece deep in the tower still stands
  * out: all of them together cover a share `a` of it as `a * (1 - LET * a)`
- * (one board 28%, two 44%, four 57%).
+ * (a board that covers 30% by itself: one 27%, two 42%, four 56%).
  */
 const LET = 0.35;
 
 const LEVELS = FRAME.levelY.length;
 const colors = (list: Color[]) =>
   `vec3[${LEVELS}](${list.map((c) => `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(5)).join(', ')})`).join(', ')})`;
-const asBoard = (c: Color) => c.clone().multiplyScalar(1 / COVER);
 
 /**
  * GLSL: `vec3 veiled(vec3 col, vec3 at)`, the light `col` of a piece at `at`
  * (world space) seen through the boards before it.
  */
 export const VEIL_GLSL = /* glsl */ `
+  uniform float uVeil;
+  uniform float uChecker;
+  uniform float uLine;
   uniform int uVeils;
   uniform int uVeilFrom;
   uniform int uVeilStep;
   uniform vec3 uBoards[${LEVELS}];
-  const vec3 BOARD_LIGHT[${LEVELS}] = ${colors(SQUARES.map((s) => asBoard(s.light)))};
-  const vec3 BOARD_DARK[${LEVELS}] = ${colors(SQUARES.map((s) => asBoard(s.dark)))};
-  const vec3 BOARD_LINE[${LEVELS}] = ${colors(LEVEL_COLORS.map((c) => new Color(c)))};
+  const vec3 BOARD_LIGHT[${LEVELS}] = ${colors(SQUARES.map((s) => s.light))};
+  const vec3 BOARD_DARK[${LEVELS}] = ${colors(SQUARES.map((s) => s.dark))};
+  const vec3 BOARD_LINE[${LEVELS}] = ${colors(LEVEL_COLORS.map((c) => new Color(c).convertLinearToSRGB()))};
   ${GRID_LINES}
   vec3 veiled(vec3 col, vec3 at) {
     // Where the line of sight crosses each board, and how that moves from one
@@ -60,22 +61,24 @@ export const VEIL_GLSL = /* glsl */ `
         float dim = uBoards[k].y;
         float built = uBoards[k].z;
         vec2 sq = floor(clamp(cell, 0.0, ${(GRID_SIZE - 0.001).toFixed(3)}));
-        vec3 board = mix(BOARD_DARK[k], BOARD_LIGHT[k], mod(sq.x + sq.y + float(k), 2.0));
-        float cover = ${VEIL.toFixed(3)} * (1.0 - ${OPEN.toFixed(2)} * dim) * built;
-        veil = mix(veil, vec4(board * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * focus), 1.0), cover);
+        float light = mod(sq.x + sq.y + float(k), 2.0);
+        vec3 board = (BOARD_DARK[k] + (BOARD_LIGHT[k] - BOARD_DARK[k]) * light * uChecker)
+          * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * focus);
+        float there = (1.0 - ${OPEN.toFixed(2)} * dim) * built;
+        veil = vec4(board, uVeil) * there + veil * (1.0 - uVeil * there);
         vec2 nearest = floor(cell + 0.5);
         vec2 lines = gridLinesAt(cell, ${LINE_WIDTH.toFixed(4)}, dd * t / ${FRAME.pitch.toFixed(4)})
           * step(0.5, nearest) * step(nearest, vec2(${(GRID_SIZE - 0.5).toFixed(1)}));
-        veil = mix(veil, vec4(BOARD_LINE[k], 1.0), max(lines.x, lines.y) * ${VEIL_LINE.toFixed(3)}
+        veil = mix(veil, vec4(BOARD_LINE[k], 1.0), max(lines.x, lines.y) * uLine
           * (1.0 + 0.4 * focus) * (1.0 - ${STEP_BACK.toFixed(2)} * dim) * built);
       }
     }
     float some = 1.0 - ${LET.toFixed(2)} * veil.a;
-    return col * (1.0 - veil.a * some) + veil.rgb * some;
+    return col * (1.0 - veil.a * some) + veil.rgb;
   }`;
 
 /** The line that lays the boards over a piece's light, in its shader's main. */
-export const VEIL_CALL = 'col = veiled(col, vWorld);';
+export const VEIL_CALL = 'gl_FragColor.rgb = veiled(gl_FragColor.rgb, vWorld);';
 
 /** A piece's shader without the veil, for one no board ever stands before (the lobby's kings). */
 export const unveiled = (fragmentShader: string) =>
@@ -95,6 +98,9 @@ export const boardsSeen = (gl: WebGLRenderer | object) => {
 
 /** The uniforms of `veiled`, seen through no board until `setVeil`. */
 export const veilUniforms = (): Record<string, IUniform> => ({
+  uVeil: lookUniforms.uVeil,
+  uChecker: lookUniforms.uChecker,
+  uLine: lookUniforms.uLine,
   uVeils: { value: 0 },
   uVeilFrom: { value: 0 },
   uVeilStep: { value: 1 },

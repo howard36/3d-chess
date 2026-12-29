@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { useThree } from '@react-three/fiber';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { Color, CustomBlending, Mesh, ShaderMaterial, Vector3 } from 'three';
 import type { Object3D } from 'three';
@@ -8,12 +9,13 @@ import { LAYER, lyingOrder, sheetOrder } from './layers';
 import { FRAME } from './palette';
 import { PieceBody } from './pieces';
 import { Levels } from './plates';
-import { lightness, SQUARES } from './squares';
+import { LOOK, lookUniforms, setLook } from './look';
+import { SQUARES } from './squares';
 
-// Five checkers seen through one another add up to a plaid, so a board covers
-// the ones behind it. The order they are drawn in is what decides it: garden,
-// boards from the farthest to the nearest, each with the light lying on it,
-// and the pieces whole over all of them.
+// A board lets through a share of the squares behind it (look.ts), so the
+// order they are drawn in decides which leads: garden, boards from the
+// farthest to the nearest, each with the light lying on it, and the pieces
+// over all of them.
 
 const meshes = (root: Object3D) => {
   const out: Mesh[] = [];
@@ -77,6 +79,34 @@ describe('the boards', () => {
     expect(sheetOrder(FRAME.levelY[4], eye)).toBeLessThan(sheetOrder(FRAME.levelY[3], eye));
   });
 
+  it('read one look between them, and ask for a frame when it changes', async () => {
+    const { sheets } = await mountLevels(null, 6);
+    for (const m of sheets) {
+      expect(shaderOf(m).uniforms.uCover).toBe(lookUniforms.uCover);
+      expect(shaderOf(m).uniforms.uChecker).toBe(lookUniforms.uChecker);
+      expect(shaderOf(m).uniforms.uLine).toBe(lookUniforms.uLine);
+    }
+    const invalidate = vi.fn();
+    const Probe = () => {
+      const get = useThree((s) => s.get);
+      get().invalidate = invalidate;
+      return null;
+    };
+    const r = await ReactThreeTestRenderer.create(
+      <>
+        <Probe />
+        <Levels focusLevel={null} />
+      </>,
+    );
+    invalidate.mockClear();
+    setLook({ boards: 0.6 });
+    expect(invalidate).toHaveBeenCalled();
+    await r.unmount();
+    invalidate.mockClear();
+    setLook(LOOK);
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
   it('opens the others while the pointer is on one', async () => {
     const { sheets } = await mountLevels(2, 6);
     expect(sheets.map((m) => shaderOf(m).uniforms.uFocus.value)).toEqual([0, 0, 1, 0, 0]);
@@ -87,18 +117,19 @@ describe('the boards', () => {
     const { sheets } = await mountLevels(null, 6);
     const of = (name: string) =>
       sheets.map((m) => {
-        const c: Color = shaderOf(m).uniforms[name].value;
+        // (display values: back to light)
+        const c = (shaderOf(m).uniforms[name].value as Color).clone().convertSRGBToLinear();
         return new Vector3(c.r, c.g, c.b).dot(LUMA);
       });
     const [light, dark] = [of('uLight'), of('uDark')];
-    light.forEach((l, z) => expect(l / dark[z]).toBeCloseTo(light[0] / dark[0], 5));
+    light.forEach((l, z) => expect(l / dark[z]).toBeCloseTo(light[0] / dark[0], 3));
     expect(light[0]).toBeGreaterThan(4 * dark[0]);
     expect(Math.max(...light) / Math.min(...light)).toBeLessThan(1.5);
   });
 });
 
-describe('the light round a piece’s foot', () => {
-  const LYING = ['footlight', 'hover', 'check', 'form'] as const;
+describe('the light lying under a piece', () => {
+  const LYING = ['square', 'hover', 'check', 'form'] as const;
 
   it('lies on its own board: over it, and under every nearer one', () => {
     for (const eye of [-9, -2, FRAME.levelY[1] + 0.2, FRAME.levelY[3] - 0.1, 6, 30])
@@ -137,30 +168,42 @@ describe('the light round a piece’s foot', () => {
       expect(lights).toHaveLength(2);
       const y = FRAME.levelY[level];
       expect(lights.map((m) => m.renderOrder)).toEqual([
-        lyingOrder('footlight', y, eye),
+        lyingOrder('square', y, eye),
         lyingOrder('hover', y, eye),
       ]);
       for (const m of lights) {
         expect(shaderOf(m).transparent).toBe(false);
         expect(shaderOf(m).depthWrite).toBe(false);
       }
-      expect(shaderOf(lights[0]).uniforms.uLight.value.equals(SQUARES[level].lightLit)).toBe(true);
+      // Its square, in its level's own colour, by the look's one measure
+      const u = shaderOf(lights[0]).uniforms;
+      const color: Color = u.uColor.value;
+      const own = SQUARES[level].light;
+      expect(color.r / color.b).toBeCloseTo(own.r / own.b, 5);
+      expect(Math.max(color.r, color.g, color.b)).toBeCloseTo(1, 5);
+      expect(u.uSquare).toBe(lookUniforms.uSquare);
     }
   });
 
-  it('is only its square made lighter, by one step on every square of every board', () => {
-    const at = (c: Color) => new Vector3(c.r, c.g, c.b);
-    const steps = SQUARES.flatMap((s) =>
-      [
-        [s.light, s.lightLit],
-        [s.dark, s.darkLit],
-      ].map(([plain, lit]) => {
-        // The square's own colour, brighter
-        expect(at(lit).normalize().distanceTo(at(plain).normalize())).toBeLessThan(1e-6);
-        return lightness(at(lit).dot(LUMA)) - lightness(at(plain).dot(LUMA));
-      }),
+  it('keeps a turned knight’s square in line with the board', async () => {
+    const turned = 0.7;
+    const r = await ReactThreeTestRenderer.create(
+      <group rotation={[0, turned, 0]}>
+        <PieceBody
+          type={PieceType.Knight}
+          color="white"
+          level={1}
+          hovered={false}
+          inCheck={false}
+          selected={false}
+          facing={turned}
+        />
+      </group>,
     );
-    for (const step of steps) expect(step).toBeCloseTo(steps[0], 5);
-    expect(steps[0]).toBeGreaterThan(0);
+    const root = r.scene.instance as unknown as Object3D;
+    root.updateMatrixWorld(true);
+    const square = meshes(root).find((m) => 'uSquare' in (shaderOf(m).uniforms ?? {}))!;
+    const along = new Vector3(1, 0, 0).transformDirection(square.matrixWorld);
+    expect(along.x).toBeCloseTo(1, 6);
   });
 });
