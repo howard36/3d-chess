@@ -744,8 +744,7 @@ board lets most of what lies behind it through, so the squares of the boards ben
 empty ones too, each fainter than the board before it, and porcelain and charcoal Staunton
 pieces (see Piece set) still read through every board, dimmed, tinted and ruled by each, which
 shows that they stand beneath it. Each has a thin band of its level's colour round
-its foot, and the whole square it stands on is lit, so a piece's place reads through the
-boards above it. Far out, a colossal chessboard drawn in faint light
+its foot. Far out, a colossal chessboard drawn in faint light
 carries twelve giant pieces outlined in white neon, which sink into the tower's shade as
 they near it on screen, so nothing competes with the board; overhead are stars and chess
 constellations for a camera that looks up (see The garden). The garden changes only with the
