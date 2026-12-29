@@ -32,6 +32,7 @@ const colors = (list: Color[]) =>
  */
 export const VEIL_GLSL = /* glsl */ `
   uniform float uVeil;
+  uniform float uCover;
   uniform float uChecker;
   uniform float uLine;
   uniform int uVeils;
@@ -50,6 +51,10 @@ export const VEIL_GLSL = /* glsl */ `
     vec3 ry = dFdy(at);
     float down = abs(ray.y) < 1e-4 ? 1e-4 : ray.y;
     vec4 dd = vec4(rx.xz - ray.xz * rx.y / down, ry.xz - ray.xz * ry.y / down);
+    // A board shows less over a piece than over the squares behind it, as it
+    // hides less of the piece: nothing of it where it hides nothing. (By the
+    // root: in proportion, a black piece would sink into the lit squares.)
+    float shows = sqrt(min(1.0, uVeil / max(uCover, 0.01)));
     vec4 veil = vec4(0.0);
     for (int i = 0; i < uVeils; i++) {
       int k = uVeilFrom + i * uVeilStep;
@@ -65,11 +70,11 @@ export const VEIL_GLSL = /* glsl */ `
         vec3 board = (BOARD_DARK[k] + (BOARD_LIGHT[k] - BOARD_DARK[k]) * light * uChecker)
           * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * focus);
         float there = (1.0 - ${OPEN.toFixed(2)} * dim) * built;
-        veil = vec4(board, uVeil) * there + veil * (1.0 - uVeil * there);
+        veil = vec4(board * shows, uVeil) * there + veil * (1.0 - uVeil * there);
         vec2 nearest = floor(cell + 0.5);
         vec2 lines = gridLinesAt(cell, ${LINE_WIDTH.toFixed(4)}, dd * t / ${FRAME.pitch.toFixed(4)})
           * step(0.5, nearest) * step(nearest, vec2(${(GRID_SIZE - 0.5).toFixed(1)}));
-        veil = mix(veil, vec4(BOARD_LINE[k], 1.0), max(lines.x, lines.y) * uLine
+        veil = mix(veil, vec4(BOARD_LINE[k], 1.0), max(lines.x, lines.y) * uLine * shows
           * (1.0 + 0.4 * focus) * (1.0 - ${STEP_BACK.toFixed(2)} * dim) * built);
       }
     }
@@ -99,6 +104,7 @@ export const boardsSeen = (gl: WebGLRenderer | object) => {
 /** The uniforms of `veiled`, seen through no board until `setVeil`. */
 export const veilUniforms = (): Record<string, IUniform> => ({
   uVeil: lookUniforms.uVeil,
+  uCover: lookUniforms.uCover,
   uChecker: lookUniforms.uChecker,
   uLine: lookUniforms.uLine,
   uVeils: { value: 0 },

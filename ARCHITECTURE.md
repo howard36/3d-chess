@@ -948,7 +948,8 @@ of dark stone under a low moon.
   to float in front of the ones above it, on no square at all. So its shader finds where the
   line of sight to each of its pixels crosses the boards between, and lays their squares'
   tint and hairlines over it: 27% of it behind one board, 42% behind two and 56% behind four
-  (`pieces` in `look.ts`, and `LET`), less than a board covers of the squares behind it. A
+  (`pieces` in `look.ts`, and `LET`), less than a board covers of the squares behind it, and
+  its light shows over the piece by that much less, so a piece keeps its own colour. A
   board that opens up while the pointer is on another level opens for the pieces too, and one
   covers nothing until the entrance has built it (`boardsSeen`, which `plates.tsx` keeps).
   The lobby's kings, which no board stands before, leave it out of their shader (`unveiled`).
