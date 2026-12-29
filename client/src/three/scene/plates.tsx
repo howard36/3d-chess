@@ -81,6 +81,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uLight;
   uniform vec3 uDark;
   uniform float uCover;
+  uniform float uBright;
   uniform float uChecker;
   uniform float uCells;
   uniform float uLevel;
@@ -124,7 +125,7 @@ const fragmentShader = /* glsl */ `
     }
     // The board's own light, the same however much of what lies behind it the
     // board hides: a clearer board shows more of the ones behind it, never less of itself
-    vec3 square = (uDark + (uLight - uDark) * light * uChecker) * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * uFocus);
+    vec3 square = (uDark * uBright + (uLight - uDark) * light * uChecker) * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * uFocus);
     vec4 c = vec4(square, mix(uCover, 1.0, ${FOCUS_COVER.toFixed(2)} * uFocus)) * (1.0 - OPEN * uDim) * inside * flood;
     c = over(c, mix(uColor, vec3(1.0), 0.6), 0.09 * floodFront * inside);
 
@@ -456,6 +457,7 @@ export const Levels = ({
             uLight: { value: SQUARES[z].light },
             uDark: { value: SQUARES[z].dark },
             uCover: lookUniforms.uCover,
+            uBright: lookUniforms.uBright,
             uChecker: lookUniforms.uChecker,
             uCells: { value: GRID_SIZE },
             uLevel: { value: z },

@@ -2,11 +2,11 @@
  * Draw order of the tower. The garden (Stage) draws first, below it all
  * (backdropCache.tsx's BACKDROP_END). Then, beneath the pieces (overlay.ts's
  * BENEATH), the boards from the farthest to the nearest, each covering a share
- * of the ones behind it (look.ts), so the nearest checker leads. The light on
- * the square a piece stands on lies on its own board and is drawn with it
- * (lyingOrder), so the boards before that one cover it as they cover the board. Then the pieces, which
- * are opaque, each drawing over itself, faintly, the boards that stand before
- * it (veil.ts).
+ * of the ones behind it (look.ts), so the nearest checker leads. Light lying on
+ * a board (under the pointer's piece, under a king in check) is drawn with it
+ * (lyingOrder), so the boards before that one cover it as they cover the board.
+ * Then the pieces, which are opaque, each drawing over itself the boards that
+ * stand before it (veil.ts).
  * Everything after them is transparent, writes no depth, and is drawn in this
  * order, so:
  *
@@ -38,7 +38,7 @@ export const sheetOrder = (y: number, eye: number) => {
 };
 
 /** What lies on a board, from the bottom up. */
-const LYING = { square: 1, hover: 2, check: 3, form: 4 } as const;
+const LYING = { hover: 1, check: 2, form: 3 } as const;
 
 /**
  * Where light lying on the board at height `y` draws: straight after that

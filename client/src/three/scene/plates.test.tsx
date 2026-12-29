@@ -10,7 +10,6 @@ import { FRAME } from './palette';
 import { PieceBody } from './pieces';
 import { Levels } from './plates';
 import { LOOK, lookUniforms, setLook } from './look';
-import { SQUARES } from './squares';
 
 // A board lets through a share of the squares behind it (look.ts), so the
 // order they are drawn in decides which leads: garden, boards from the
@@ -83,6 +82,7 @@ describe('the boards', () => {
     const { sheets } = await mountLevels(null, 6);
     for (const m of sheets) {
       expect(shaderOf(m).uniforms.uCover).toBe(lookUniforms.uCover);
+      expect(shaderOf(m).uniforms.uBright).toBe(lookUniforms.uBright);
       expect(shaderOf(m).uniforms.uChecker).toBe(lookUniforms.uChecker);
       expect(shaderOf(m).uniforms.uLine).toBe(lookUniforms.uLine);
     }
@@ -129,7 +129,7 @@ describe('the boards', () => {
 });
 
 describe('the light lying under a piece', () => {
-  const LYING = ['square', 'hover', 'check', 'form'] as const;
+  const LYING = ['hover', 'check', 'form'] as const;
 
   it('lies on its own board: over it, and under every nearer one', () => {
     for (const eye of [-9, -2, FRAME.levelY[1] + 0.2, FRAME.levelY[3] - 0.1, 6, 30])
@@ -163,47 +163,12 @@ describe('the light lying under a piece', () => {
       });
       const lights = meshes(r.scene.instance as unknown as Object3D).filter((m) => {
         const u = shaderOf(m).uniforms ?? {};
-        return 'uFloor' in u || 'uPool' in u;
+        return 'uPool' in u;
       });
-      expect(lights).toHaveLength(2);
-      const y = FRAME.levelY[level];
-      expect(lights.map((m) => m.renderOrder)).toEqual([
-        lyingOrder('square', y, eye),
-        lyingOrder('hover', y, eye),
-      ]);
-      for (const m of lights) {
-        expect(shaderOf(m).transparent).toBe(false);
-        expect(shaderOf(m).depthWrite).toBe(false);
-      }
-      // Its square, in its level's own colour, by the look's one measure
-      const u = shaderOf(lights[0]).uniforms;
-      const color: Color = u.uColor.value;
-      const own = SQUARES[level].light;
-      expect(color.r / color.b).toBeCloseTo(own.r / own.b, 5);
-      expect(Math.max(color.r, color.g, color.b)).toBeCloseTo(1, 5);
-      expect(u.uSquare).toBe(lookUniforms.uSquare);
+      expect(lights).toHaveLength(1);
+      expect(lights[0].renderOrder).toBe(lyingOrder('hover', FRAME.levelY[level], eye));
+      expect(shaderOf(lights[0]).transparent).toBe(false);
+      expect(shaderOf(lights[0]).depthWrite).toBe(false);
     }
-  });
-
-  it('keeps a turned knight’s square in line with the board', async () => {
-    const turned = 0.7;
-    const r = await ReactThreeTestRenderer.create(
-      <group rotation={[0, turned, 0]}>
-        <PieceBody
-          type={PieceType.Knight}
-          color="white"
-          level={1}
-          hovered={false}
-          inCheck={false}
-          selected={false}
-          facing={turned}
-        />
-      </group>,
-    );
-    const root = r.scene.instance as unknown as Object3D;
-    root.updateMatrixWorld(true);
-    const square = meshes(root).find((m) => 'uSquare' in (shaderOf(m).uniforms ?? {}))!;
-    const along = new Vector3(1, 0, 0).transformDirection(square.matrixWorld);
-    expect(along.x).toBeCloseTo(1, 6);
   });
 });

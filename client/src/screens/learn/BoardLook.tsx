@@ -9,9 +9,9 @@ import type { Look } from '../../three/scene/look';
 const SLIDERS: readonly { key: keyof Look; label: string }[] = [
   { key: 'boards', label: 'Board transparency' },
   { key: 'pieces', label: 'Piece visibility' },
+  { key: 'brightness', label: 'Board brightness' },
   { key: 'checker', label: 'Checker contrast' },
   { key: 'lines', label: 'Grid lines' },
-  { key: 'squares', label: 'Square under a piece' },
 ];
 
 const percent = (v: number) => Math.round(v * 100);

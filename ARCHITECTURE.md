@@ -740,10 +740,10 @@ the base, the sky at the top, as every gradient of them in the interface runs sk
 left to right and top to bottom; one Okhsv saturation, so all five look equally vivid), with
 the 3D checker on it (dark where x + y + z is even, so a bishop keeps its colour through the
 levels) in a light and a dark shade of the level's colour, divided by hairlines of it. A
-board lets through half of what lies behind it, so the squares of the boards beneath show,
+board lets most of what lies behind it through, so the squares of the boards beneath show,
 empty ones too, each fainter than the board before it, and porcelain and charcoal Staunton
-pieces (see Piece set) stay plain to see through every board, tinted and ruled by each just
-enough to show that they stand beneath it. Each has a thin band of its level's colour round
+pieces (see Piece set) still read through every board, dimmed, tinted and ruled by each, which
+shows that they stand beneath it. Each has a thin band of its level's colour round
 its foot, and the whole square it stands on is lit, so a piece's place reads through the
 boards above it. Far out, a colossal chessboard drawn in faint light
 carries twelve giant pieces outlined in white neon, which sink into the tower's shade as
@@ -932,11 +932,13 @@ of dark stone under a low moon.
   `environmentData.test.ts` fails while it is stale).
 - **The boards** (`scene/plates.tsx`): a checker in two shades of the level's colour, about
   as light on one level as on another (`squares.ts`), in a lit edge, and nothing else. Each
-  adds its own light to half of what lies behind it (`boards` in `scene/look.ts`): enough
+  adds its own light to seven tenths of what lies behind it (`boards` in `scene/look.ts`): enough
   held back that the nearest checker leads and five never add up to one plaid, enough let
   through that the lower boards' squares and hairlines read. A board's own light doesn't
   depend on that share, so a clearer board shows more of the ones behind it and no less of
-  itself. They are drawn before the pieces, from the farthest to the nearest (`sheetOrder` in
+  itself; so the light all its squares share (`brightness`), which adds up from board to
+  board and tells no square from another, is kept low, apart from what the light squares
+  give off beyond it (`checker`). They are drawn before the pieces, from the farthest to the nearest (`sheetOrder` in
   `scene/layers.ts`, by their height from the eye's), in three.js's opaque list (`BENEATH`
   in `scene/overlay.ts`), and the pieces go over them all. An edge gives up half its light
   behind each board in front of it (`EDGE_HELD`), which tells the nearer board from the
@@ -947,23 +949,22 @@ of dark stone under a low moon.
 - **The boards before a piece** (`scene/veil.ts`): drawn over every board, a piece would seem
   to float in front of the ones above it, on no square at all. So its shader finds where the
   line of sight to each of its pixels crosses the boards between, and lays their squares'
-  tint and hairlines over it: 27% of it behind one board, 42% behind two and 56% behind four
-  (`pieces` in `look.ts`, and `LET`), less than a board covers of the squares behind it, and
-  its light shows over the piece by that much less, so a piece keeps its own colour. A
+  tint and hairlines over it: 41% of it behind one board, 55% behind two and 63% behind four
+  (`pieces` in `look.ts`, and `LET`). That is more than a board covers of the squares behind
+  it: a piece still reads at half its light, and it is the square it stands on that is hard to
+  see. (Set to cover a piece less than the squares, a board shows its light over the piece by
+  that much less, so the piece keeps its own colour.) A
   board that opens up while the pointer is on another level opens for the pieces too, and one
   covers nothing until the entrance has built it (`boardsSeen`, which `plates.tsx` keeps).
   The lobby's kings, which no board stands before, leave it out of their shader (`unveiled`).
-- **The square a piece stands on** (`squareMaterial` in `scene/pieces.tsx`): lit evenly from
-  line to line in its level's colour, by the same step on a dark square as on a light one
-  (`squares` in `look.ts`), so the checker still shows and a piece's square reads as plainly
-  through a board as the piece does. It lies on its own board and is drawn straight after it
-  (`lyingOrder` in `layers.ts`), as are the light under the pointer's piece and the red under
-  a king in check, so the boards above cover it as they cover its other squares. (Drawn over
-  them, it lit the wrong board in the wrong colour; and as a round glow at the foot it read
-  as a glow, not as a place.) It goes out while the piece glides from square to square.
+- **Light lying on a board** (under the pointer's piece, under a king in check, under a piece
+  as it forms) is drawn straight after its own board (`lyingOrder` in `layers.ts`), so the
+  boards above cover it as they cover its squares: drawn over them, it lit the wrong board in
+  the wrong colour. A piece at rest throws none. (A round glow at its foot read as a glow, not
+  as a place; its whole square lit was one more shade among the squares.)
 - **The look's five numbers** (`scene/look.ts`: how much a board lets through of the squares
-  behind it and of a piece, the checker's contrast, the hairlines, the light on a piece's
-  square) are uniforms all the boards and pieces on the page share, so the tutorial's sliders
+  behind it and of a piece, the light all a board's squares share, the checker's contrast, the
+  hairlines) are uniforms all the boards and pieces on the page share, so the tutorial's sliders
   (see The tutorial) change them in the next frame and link no program. They are kept in
   `localStorage` (`3dchess:look`, nothing while they are the game's own), so what a player
   sets there holds in that browser's games and start page as well.
@@ -1668,8 +1669,8 @@ a 320 px phone either way up, and fails on a lesson within 10 px of the foot, on
 to scroll, anything past the card's sides, or a card out of the window.
 
 "Look" at the top right puts five sliders in the lesson's place (`BoardLook.tsx`), over the
-same board: board transparency, piece visibility, checker contrast, grid lines and the
-square under a piece (`scene/look.ts`, see The look of it). What they set shows as they
+same board: board transparency, piece visibility, board brightness, checker contrast and
+grid lines (`scene/look.ts`, see The look of it). What they set shows as they
 move and holds in the browser's games; Reset, there once something is changed, brings back
 the game's own look, and Copy values puts the numbers in words on the clipboard. The card
 keeps the lesson's size, so the tower keeps its place, and "Lessons" brings the lesson back

@@ -17,6 +17,7 @@ describe('the look', () => {
     expect(getLook()).toEqual(LOOK);
     expect(lookUniforms.uCover.value).toBeCloseTo(1 - LOOK.boards);
     expect(lookUniforms.uVeil.value).toBeCloseTo(1 - LOOK.pieces);
+    expect(lookUniforms.uBright.value).toBe(LOOK.brightness);
     for (const [k, [least, most]] of Object.entries(LOOK_RANGE)) {
       expect(LOOK[k as keyof typeof LOOK]).toBeGreaterThanOrEqual(least);
       expect(LOOK[k as keyof typeof LOOK]).toBeLessThanOrEqual(most);
@@ -44,10 +45,17 @@ describe('the look', () => {
 
   it('leaves nothing behind once it is the game’s own again', async () => {
     const { LOOK, setLook } = await load();
-    setLook({ squares: 0.3 });
+    setLook({ brightness: 0.3 });
     expect(localStorage.getItem(STORED)).not.toBeNull();
     setLook(LOOK);
     expect(localStorage.getItem(STORED)).toBeNull();
+  });
+
+  it('drops a number the look no longer has, and keeps the rest', async () => {
+    // (the light on a piece's square, once a slider)
+    localStorage.setItem(STORED, JSON.stringify({ boards: 0.6, squares: 0.3 }));
+    const { getLook, LOOK } = await load();
+    expect(getLook()).toEqual({ ...LOOK, boards: 0.6 });
   });
 
   it('keeps each number in its range, and reads nothing it cannot use', async () => {

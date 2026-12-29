@@ -208,7 +208,6 @@ export const PieceMesh: React.FC<PieceMeshProps> = React.memo(function PieceMesh
             level={level}
             focus={focus}
             arrival={arrival}
-            facing={rotation[1]}
           />
         </Lift>
       </Jolt>

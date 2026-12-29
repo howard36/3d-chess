@@ -10,34 +10,37 @@ export interface Look {
   boards: number;
   /** The share of a piece behind it that a board lets through. */
   pieces: number;
-  /** How far a board's light squares stand off its dark ones (1: as squares.ts makes them). */
+  /** The light every square of a board gives off, light or dark (1: as squares.ts makes the dark ones). */
+  brightness: number;
+  /** What a board's light squares give off beyond its dark ones (1: as squares.ts makes them). */
   checker: number;
   /** How strongly the hairlines between the squares show. */
   lines: number;
-  /** The light added to the square a piece stands on (display values). */
-  squares: number;
 }
 
 /**
- * The game's look. A board hides half of the squares behind it: enough that
+ * The game's look. A board hides a third of the squares behind it: enough that
  * the nearest checker leads where boards overlap (five clear ones add up to a
- * plaid), little enough that the squares of the ones beneath still read.
+ * plaid), little enough that the squares of the ones beneath read plainly. The
+ * light common to all its squares is low, as it says nothing and adds up from
+ * board to board. A piece is hidden more than the squares: it reads at half
+ * its light, and what is hard to see is the square it stands on.
  */
 export const LOOK: Readonly<Look> = {
-  boards: 0.5,
-  pieces: 0.7,
+  boards: 0.7,
+  pieces: 0.5,
+  brightness: 0.5,
   checker: 0.8,
   lines: 0.6,
-  squares: 0.14,
 };
 
 /** The least and most each may be set to. */
 export const LOOK_RANGE: Readonly<Record<keyof Look, readonly [number, number]>> = {
   boards: [0, 0.9],
-  pieces: [0.3, 1],
+  pieces: [0, 1],
+  brightness: [0, 2],
   checker: [0, 1.5],
   lines: [0, 1],
-  squares: [0, 0.4],
 };
 
 const KEYS = Object.keys(LOOK) as (keyof Look)[];
@@ -69,16 +72,16 @@ let look: Readonly<Look> = stored();
 export const lookUniforms = {
   uCover: { value: 0 },
   uVeil: { value: 0 },
+  uBright: { value: 0 },
   uChecker: { value: 0 },
   uLine: { value: 0 },
-  uSquare: { value: 0 },
 };
 const apply = () => {
   lookUniforms.uCover.value = 1 - look.boards;
   lookUniforms.uVeil.value = 1 - look.pieces;
+  lookUniforms.uBright.value = look.brightness;
   lookUniforms.uChecker.value = look.checker;
   lookUniforms.uLine.value = look.lines;
-  lookUniforms.uSquare.value = look.squares;
 };
 apply();
 

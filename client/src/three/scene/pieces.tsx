@@ -3,7 +3,6 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { AdditiveBlending, Color, PlaneGeometry, ShaderMaterial, Vector2 } from 'three';
 import type { Mesh } from 'three';
 import { PieceType } from '../../engine/pieces';
-import { GRID_SIZE } from '../layout';
 import { prefersReducedMotion } from '../motion';
 import { FOOT_HEIGHT, pieceTop } from '../pieces';
 import { shared } from './dispose';
@@ -13,12 +12,10 @@ import { noRaycast } from '../noRaycast';
 
 import type { PieceBodyProps, PieceColor } from '../types';
 import { bakedSet, preloadBakedSet, wholePiece } from './occlusion';
-import { FRAME, LEVEL_COLORS, MARGIN, PALETTE, PIECE_SCALE } from './palette';
+import { FRAME, LEVEL_COLORS, PALETTE } from './palette';
 import { smooth, toward } from './ease';
-import { LEVEL_FOCUS_MS, OPEN } from './focus';
+import { LEVEL_FOCUS_MS } from './focus';
 import { BENEATH } from './overlay';
-import { lookUniforms } from './look';
-import { SQUARES } from './squares';
 import { setVeil, VEIL_CALL, VEIL_GLSL, veilUniforms } from './veil';
 import { SelectionLight, selectState, stepSelection } from './selection';
 import { useIntro } from '../intro/clock';
@@ -625,77 +622,6 @@ export const poolMaterial = (level: number) =>
     fragmentShader: poolFragment,
   });
 
-// --- The square a piece stands on --------------------------------------------------------------
-
-// A piece's own square, lit evenly from line to line, so which square it
-// stands on reads through the boards before it: as much light on a dark
-// square as on a light one, so the checker still shows. It lies on the
-// piece's own board: the boards before that one cover it (lyingOrder), as
-// they cover its other squares.
-
-const squareVertex = /* glsl */ `
-  uniform float uFloor;
-  varying vec2 vAt;
-  varying vec2 vCell;
-  varying float vStands;
-  void main() {
-    vec3 at = modelMatrix[3].xyz;
-    vec4 w = modelMatrix * vec4(position, 1.0);
-    vAt = w.xz / ${FRAME.pitch.toFixed(4)};
-    vCell = floor(at.xz / ${FRAME.pitch.toFixed(4)} + 0.5);
-    // On its way between two squares it stands on none
-    vec2 off = abs(at.xz / ${FRAME.pitch.toFixed(4)} - vCell);
-    vStands = (1.0 - smoothstep(0.06, 0.3, abs(at.y - uFloor)))
-      * (1.0 - smoothstep(0.02, 0.2, max(off.x, off.y)));
-    gl_Position = projectionMatrix * viewMatrix * w;
-  }`;
-
-const squareFragment = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uSquare;
-  uniform float uShow;
-  varying vec2 vAt;
-  varying vec2 vCell;
-  varying float vStands;
-  void main() {
-    // The board's outer squares run on to its edge (plates.tsx)
-    vec2 last = vec2(${(GRID_SIZE / 2 - 0.1).toFixed(3)});
-    vec2 off = abs(clamp(vAt, -last, last) - vCell);
-    float fw = max(fwidth(vAt.x), fwidth(vAt.y));
-    float a = clamp((0.5 - max(off.x, off.y)) / max(fw, 1e-5) + 0.5, 0.0, 1.0);
-    a *= vStands * uShow * uSquare;
-    if (a < 0.002) discard;
-    // (display values, added to the square's own)
-    gl_FragColor = vec4(uColor, a);
-  }`;
-
-/** Each level's light, as the display shows it, all five as bright. */
-const SQUARE_LIGHT = SQUARES.map(({ light }) =>
-  light.clone().multiplyScalar(1 / Math.max(light.r, light.g, light.b)),
-);
-
-/** A square and the board's margin round it (piece units). */
-const squarePlane = shared(
-  new PlaneGeometry(
-    (FRAME.pitch + 2 * MARGIN) / PIECE_SCALE,
-    (FRAME.pitch + 2 * MARGIN) / PIECE_SCALE,
-  ).rotateX(-Math.PI / 2),
-);
-
-const squareMaterial = () =>
-  new ShaderMaterial({
-    ...BENEATH,
-    blending: AdditiveBlending,
-    uniforms: {
-      uColor: { value: new Color() },
-      uSquare: lookUniforms.uSquare,
-      uFloor: { value: 0 },
-      uShow: { value: 1 },
-    },
-    vertexShader: squareVertex,
-    fragmentShader: squareFragment,
-  });
-
 // --- The ring of light under a piece as it forms (the game's entrance) ------------------------
 
 // As a piece forms, a flash of its level's light on the glass at its foot, and
@@ -784,9 +710,6 @@ export const PieceBody = (props: PieceBodyProps) => {
     steadyWarm.has(gl) && introDone(intro.plan, intro.t) ? 'steady' : 'form',
   );
   const body = usePieceMaterial(color, type, 0, glaze.current);
-  const square = useMemo(squareMaterial, []);
-  useRetireOnUnmount(square);
-  const squareMesh = useRef<Mesh>(null);
   const poolMesh = useRef<Mesh>(null);
   const floorMaterial = useMemo(() => poolMaterial(level), [level]);
   useEffect(() => () => floorMaterial.dispose(), [floorMaterial]);
@@ -848,20 +771,11 @@ export const PieceBody = (props: PieceBodyProps) => {
       : level;
     colorAtLevel(l, f.uColor.value);
     colorAtLevel(l, u.uBand.value);
-    // The square it stands on, stepping back with its board where the pointer
-    // is on another (plates.tsx)
-    const g = square.uniforms;
-    const z = Math.round(l);
-    g.uColor.value.copy(SQUARE_LIGHT[z]);
-    g.uFloor.value = FRAME.levelY[z];
-    g.uShow.value = u.uForm.value * (1 - OPEN * u.uHaze.value);
     const eye = camera.position.y;
     // (gliding, it stands between the levels it crosses)
     const below = Math.floor(l);
     const y0 = FRAME.levelY[below];
     setVeil(body, gl, y0 + (l - below) * ((FRAME.levelY[below + 1] ?? y0) - y0), eye);
-    if (squareMesh.current)
-      squareMesh.current.renderOrder = lyingOrder('square', FRAME.levelY[z], eye);
     if (poolMesh.current)
       poolMesh.current.renderOrder = lyingOrder('hover', FRAME.levelY[level], eye);
     // Held, its motes drift; for a player who asked for less motion it stands
@@ -877,14 +791,6 @@ export const PieceBody = (props: PieceBodyProps) => {
   return (
     <>
       <group userData={ON_FLOOR}>
-        <mesh
-          ref={squareMesh}
-          geometry={squarePlane}
-          material={square}
-          position={[0, 0.004, 0]}
-          rotation={[0, -(props.facing ?? 0), 0]}
-          raycast={noRaycast}
-        />
         {awake && (
           <mesh
             ref={poolMesh}

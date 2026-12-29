@@ -52,8 +52,10 @@ describe('the boards before a piece', () => {
   it('cover it by the look’s one measure, shared with every piece', () => {
     const m = bodyMaterial('white', PieceType.Rook, 0, 'steady');
     expect(m.uniforms.uVeil).toBe(lookUniforms.uVeil);
-    // Less than they cover of the squares behind them
-    expect(lookUniforms.uVeil.value).toBeLessThan(lookUniforms.uCover.value);
+    // In the boards' own shades, whatever the look makes of them
+    expect(m.uniforms.uBright).toBe(lookUniforms.uBright);
+    expect(m.uniforms.uChecker).toBe(lookUniforms.uChecker);
+    expect(m.uniforms.uLine).toBe(lookUniforms.uLine);
   });
 
   it('are left out whole of a piece no board stands before (the lobby’s kings)', () => {

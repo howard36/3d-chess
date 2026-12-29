@@ -335,6 +335,10 @@ test('turns the tower’s look on sliders in the lesson’s place, and back to t
   fireEvent.change(boards, { target: { value: '65' } });
   expect(getLook().boards).toBe(0.65);
   expect(boards).toHaveValue('65');
+  fireEvent.change(screen.getByRole('slider', { name: 'Board brightness' }), {
+    target: { value: '30' },
+  });
+  expect(getLook().brightness).toBe(0.3);
   await user.click(screen.getByRole('button', { name: 'Copy values' }));
   expect(await navigator.clipboard.readText()).toMatch(/^Board transparency 65, Piece visibility /);
   expect(screen.getByRole('button', { name: 'Copied ✓' })).toBeVisible();

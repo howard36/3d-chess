@@ -76,8 +76,6 @@ export interface PieceBodyProps {
    * entrance the piece is simply there.
    */
   arrival?: number;
-  /** How far the piece is turned, radians (its square is not). */
-  facing?: number;
 }
 
 export interface MarkerProps {
