@@ -5,6 +5,7 @@ import type { Mesh } from 'three';
 import { PieceType } from '../../engine/pieces';
 import { prefersReducedMotion } from '../motion';
 import { FOOT_HEIGHT, pieceTop } from '../pieces';
+import { shared } from './dispose';
 import { lyingOrder } from './layers';
 import { ON_FLOOR, useGlide } from '../pieceMotion';
 import { noRaycast } from '../noRaycast';
@@ -609,7 +610,7 @@ const poolFragment = /* glsl */ `
     #include <colorspace_fragment>
   }`;
 
-const poolPlane = new PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2);
+const poolPlane = shared(new PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2));
 
 export const poolMaterial = (level: number) =>
   new ShaderMaterial({
@@ -663,7 +664,9 @@ const footlightFragment = /* glsl */ `
   }`;
 
 /** A square's width, which the light keeps within (piece units). */
-const footlightPlane = new PlaneGeometry(1 / PIECE_SCALE, 1 / PIECE_SCALE).rotateX(-Math.PI / 2);
+const footlightPlane = shared(
+  new PlaneGeometry(1 / PIECE_SCALE, 1 / PIECE_SCALE).rotateX(-Math.PI / 2),
+);
 
 const footlightMaterial = () =>
   new ShaderMaterial({
@@ -703,7 +706,7 @@ const ringFragment = /* glsl */ `
     #include <colorspace_fragment>
   }`;
 
-const ringPlane = new PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2);
+const ringPlane = shared(new PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2));
 
 /** The ring under a forming piece, `progress` (0 to 1, set each frame) through its life. */
 const FormRing = ({ level, progress }: { level: number; progress: { current: number } }) => {

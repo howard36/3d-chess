@@ -11,6 +11,7 @@ import { lyingOrder } from './layers';
 import { BENEATH } from './overlay';
 import { PALETTE } from './palette';
 import { useRetireOnUnmount } from './programs';
+import { shared } from './dispose';
 
 // The light round a king in check: the glass he stands on glows red round
 // his foot, a soft pool in the check's colour that breathes slowly. It comes
@@ -66,7 +67,9 @@ const useLife = (mated: boolean, strength: number) => {
   return u;
 };
 
-const pool = new PlaneGeometry(2 * REACH, 2 * REACH).rotateX(-Math.PI / 2).translate(0, 0.004, 0);
+const pool = shared(
+  new PlaneGeometry(2 * REACH, 2 * REACH).rotateX(-Math.PI / 2).translate(0, 0.004, 0),
+);
 
 export const checkLightMaterial = (life: Uniforms) =>
   new ShaderMaterial({

@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { fromStoredText } from '../pieces/bytes';
 import { STUDIO_IRRADIANCE, STUDIO_MAP } from './environment.studio';
+import { shared } from './dispose';
 
 // The light the armies stand in: a small HDR environment, a photographer's
 // studio at night (environmentBake.ts says what hangs where), worked out
@@ -37,7 +38,7 @@ let map: DataTexture | null = null;
 export const studioMap = (): DataTexture => {
   if (map) return map;
   const levels = decodeStudio();
-  map = new DataTexture(levels[0].data, SIZE, SIZE, RGBFormat, UnsignedInt5999Type);
+  map = shared(new DataTexture(levels[0].data, SIZE, SIZE, RGBFormat, UnsignedInt5999Type));
   map.mipmaps = levels as unknown as DataTexture['mipmaps'];
   map.generateMipmaps = false;
   map.minFilter = LinearMipmapLinearFilter;

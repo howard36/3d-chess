@@ -9,7 +9,8 @@ A full run takes roughly 35-45 s on a 4-core VM; `--quick` is a smoke run of a
 few seconds. `--only` takes comma-separated section keys (see SECTION_KEYS)
 and starts only the servers those sections need. Every network await has a
 timeout and every section a wall-clock cap, so a failed or slow case becomes a
-row (or a failed section) rather than a hung run. Per-section wall time goes to
+row (or a failed section) rather than a hung run; a failed section also makes the
+script exit 1, once the report is written. Per-section wall time goes to
 raw["timings"] and a summary to stderr.
 
 Each section carries `metrics`, aligned 1:1 with `rows`: null, or the row's
@@ -25,8 +26,8 @@ Sections:
   C. Adversarial/unusual (live): junk floods, oversized/nested frames, seat
      contention, connection churn.
 
-Store models (see bench_app.py): `dict` (local dev), `pickle` (copy-on-
-read/write like modal.Dict's serialization, no latency), `latent:<ms>`
+Store models (see bench_app.py): `dict` (a plain dict, no copies), `pickle`
+(copy-on-read/write like modal.Dict's serialization, no latency), `latent:<ms>`
 (pickle plus a blocking sleep per store call, a MODEL of modal.Dict's sync RPC
 with an ASSUMED latency; the real modal.Dict latency is not measured here).
 """
@@ -276,8 +277,10 @@ class Ctx:
 
 def bench_decode_validate(ctx: Ctx) -> tuple[Table, dict]:
     """json.loads + envelope validate, as the handler does per message."""
-    _, messages, _ = _app_modules()
+    modal_app, messages, _ = _app_modules()
     envelope = messages.WebsocketV1MessageEnvelope
+    cap = modal_app.MAX_MESSAGE_CHARS
+    wide = {f"k{i}": 0 for i in range(cap // 11)}  # `"k123": 0, ` is 11 characters
     n = 1_000 if ctx.quick else 5_000
     n_big = 20 if ctx.quick else 100
 
@@ -307,23 +310,23 @@ def bench_decode_validate(ctx: Ctx) -> tuple[Table, dict]:
         ("bad coordinate", {"type": "move", "from": "Zz9", "to": "Aa1"}, "ValidationError", n),
         ("missing field", {"type": "move", "from": "Aa1"}, "ValidationError", n),
         (
-            "1 MiB junk string",
-            {"type": "join_game", "gameId": "x" * (1 << 20)},
-            "schema-valid huge gameId (rejected later by claim_seat)",
+            "widest object",
+            wide,
+            "ValidationError; near the length cap, each field refused by every message model",
             n_big,
         ),
     ]
     t = Table(
         "decode",
         "Decode + validate (in-process)",
-        "Every frame the relay accepts costs a `json.loads` plus "
-        "`WebsocketV1MessageEnvelope.model_validate` before any game logic runs "
-        "(`receive_json` then validate). This is the fixed per-message CPU floor.",
+        f"Every frame of up to {cap:,} characters costs a `json.loads` plus "
+        "`WebsocketV1MessageEnvelope.model_validate` before any game logic runs; a longer one is "
+        "refused unparsed. This is the fixed per-message CPU floor.",
         LAT_COLUMNS,
         LAT_ALIGN,
         [
-            "A rejected message still pays decode + a full validation against the 11-member "
-            "union (it has no discriminator), so a reject can cost more than an accept.",
+            "A rejected message still pays decode + a full validation against every message "
+            "model (the union has no discriminator), so a reject can cost more than an accept.",
         ],
     )
     raw: dict[str, Any] = {}
@@ -374,14 +377,14 @@ def bench_store_ops(ctx: Ctx) -> tuple[Table, dict]:
         "Store operations (in-process)",
         "The synchronous store ops the handler calls per request. In production the store "
         "is a `modal.Dict` that returns a **copy** on every read, so `record_move` reads and "
-        "rewrites the whole game record each move — the `pickle` model shows that cost "
-        "(the `dict` model is local dev, where the record is shared by reference).",
+        "rewrites the whole game record each move — the `pickle` model shows that cost, which "
+        "local runs pay too (`CopyingStore`); the `dict` model shares the record by reference, so "
+        "it shows the op without the copies.",
         LAT_COLUMNS,
         LAT_ALIGN,
         [
             "`record_move` cost is flat under `dict` (a shared reference) but grows with history "
-            "length under `pickle` (unpickle N moves, repickle N+1) — the source of the per-game "
-            "O(n²) ARCHITECTURE.md warns about.",
+            "length under `pickle` (unpickle N moves, repickle N+1), so a whole game costs O(n²).",
             "`find_seat`/`claim_seat`/`create_game` are O(1) in game count under both models; "
             "modal.Dict's real cost is network round trips, not store size, and is not "
             "modelled here.",
@@ -519,8 +522,8 @@ def bench_rejoin_payload(ctx: Ctx) -> tuple[Table, dict]:
         "rejoin-payload",
         "Rejoin payload build (in-process)",
         "On `rejoin_game` (and a reclaimed `join_game`) the handler re-validates the whole "
-        "history into a `game_state` and serializes it. With no draw rules a game's history "
-        "is unbounded, so this grows without limit.",
+        "history into a `game_state` and serializes it. The server takes a game of any length "
+        "(the draw rules are the client's), so the rows run far past a usual game.",
         LAT_COLUMNS,
         LAT_ALIGN,
         ["Cost is linear in history length; payload bytes scale the same way."],
@@ -630,11 +633,16 @@ class LiveServer:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if self.proc is None or self.proc.poll() is not None:
-                raise RuntimeError(f"uvicorn ({self.name}) exited early; see {self.log_path}")
+                raise RuntimeError(f"uvicorn ({self.name}) exited early: {self.log_tail()}")
             if health_ok(self.http, timeout=1):
                 return
             time.sleep(0.05)
         raise RuntimeError(f"server ({self.name}) not healthy within {timeout}s")
+
+    def log_tail(self) -> str:
+        """The log's last lines, for a report that outlives the log."""
+        with open(self.log_path) as fh:
+            return " ".join(line.strip() for line in fh.readlines()[-3:])
 
     def rss_kb(self) -> int | None:
         return rss_kb(self.proc.pid) if self.proc else None
@@ -1056,9 +1064,8 @@ async def bench_rejoin_live(ctx: Ctx) -> tuple[Table, dict]:
     t = Table(
         "rejoin",
         "Rejoin into long histories",
-        "Games have no draw rules (no repetition or 50-move limit), so histories can grow "
-        "without bound. On rejoin the server rebuilds and resends the entire history as one "
-        "`game_state` (`dict` store; the cost is dominated by validate + serialize + send).",
+        "On rejoin the server rebuilds and resends the entire history as one `game_state` "
+        "(`dict` store; the cost is dominated by validate + serialize + send).",
         LAT_COLUMNS,
         LAT_ALIGN,
     )
@@ -1322,8 +1329,8 @@ async def bench_oversized_and_nested(ctx: Ctx) -> tuple[Table, dict]:
         "oversized",
         "Oversized & deeply nested frames",
         "Malformed but attention-grabbing frames: a huge schema-valid field, a compression "
-        "bomb, JSON nested past Python's recursion limit, and a binary frame. Each row records "
-        "the outcome and whether the server was still healthy afterwards (`dict` store).",
+        "bomb, deeply nested JSON, and a binary frame. Each row records the outcome and whether "
+        "the server was still healthy afterwards (`dict` store).",
         ADV_COLUMNS,
         ADV_ALIGN,
         [
@@ -1334,9 +1341,9 @@ async def bench_oversized_and_nested(ctx: Ctx) -> tuple[Table, dict]:
             "include the client building (masking) the frame; the > 16 MiB row is refused on its "
             "header, so it is almost all client-side. The compression bomb is timed from when its "
             "compressed frame was handed to the socket, excluding client-side compression.",
-            "Deep nesting past ~1000 levels raises `RecursionError` inside `json.loads`, which the "
-            "inner `except (ValueError, KeyError)` does **not** catch; it falls to the outer "
-            "`except Exception`, so that one connection is closed with 1011 (the server survives).",
+            "A frame longer than the server's `MAX_MESSAGE_CHARS` is answered with "
+            "`invalid_message` unparsed, so of these rows only the nestings of up to 1,000 levels "
+            "reach `json.loads`; nesting past Python's recursion limit cannot get under the cap.",
             "uvicorn's `ws_max_size` is 16 MiB, enforced on the decompressed size; a larger "
             "frame is dropped by the WebSocket layer with close 1009 before the app sees it.",
         ],
@@ -1388,10 +1395,12 @@ async def bench_oversized_and_nested(ctx: Ctx) -> tuple[Table, dict]:
             clock_from_sent=True,
         )
     for depth in [100, 1_000] if ctx.quick else [100, 1_000, 10_000, 100_000]:
-        res_key = f"nesting · {depth}"
-        await case(res_key, "deep nesting", f"{depth:,}-deep JSON array", "[" * depth + "]" * depth)
-        if "1011" in raw[res_key]["outcome"]:
-            t.rows[-1][-1] = "RecursionError → 1011; " + t.rows[-1][-1]
+        await case(
+            f"nesting · {depth}",
+            "deep nesting",
+            f"{depth:,}-deep JSON array",
+            "[" * depth + "]" * depth,
+        )
     await case(
         "binary frame",
         "binary frame",
@@ -1740,11 +1749,6 @@ def build_findings(raw: dict) -> list[str]:
         )
 
     adv = raw.get("oversized", {})
-    if any(k.startswith("nesting") and "1011" in str(v.get("outcome")) for k, v in adv.items()):
-        f.append(
-            "Deeply nested JSON (10,000 levels and up in this run) closes that one connection "
-            "with 1011."
-        )
     if "1009" in str(adv.get("oversized · 17 MiB", {}).get("outcome")):
         bomb = "1009" in str(adv.get("deflate bomb · 17 MiB", {}).get("outcome"))
         f.append(
@@ -1755,7 +1759,7 @@ def build_findings(raw: dict) -> list[str]:
                 if bomb
                 else ""
             )
-            + "; smaller huge frames are decoded and rejected normally."
+            + "."
         )
 
     fl = raw.get("floods", {})
@@ -1855,6 +1859,11 @@ class Runner:
         self.sections: list[dict] = []
         self.raw: dict[str, Any] = {}
         self.timings: dict[str, float] = {}
+        self.failures: list[str] = []
+
+    def fail(self, spec: Spec, why: str) -> None:
+        self.sections.append(failed_section(spec, why))
+        self.failures.append(f"{spec.key} ({why})")
 
     async def run_one(self, spec: Spec, ctx: Ctx) -> None:
         t0 = time.perf_counter()
@@ -1866,9 +1875,7 @@ class Runner:
             self.sections.append(table.to_dict())
             self.raw.setdefault(spec.raw_key, {}).update(r)
         except Exception as exc:
-            self.sections.append(
-                failed_section(spec, f"Section raised {type(exc).__name__}: {exc}")
-            )
+            self.fail(spec, f"Section raised {type(exc).__name__}: {exc}")
         self.timings[spec.key] = round(time.perf_counter() - t0, 3)
         log(f"{spec.key:<15} {self.timings[spec.key]:6.2f} s")
 
@@ -1905,7 +1912,7 @@ class Runner:
                 missing = [n for n in spec.servers if n not in up]
                 if missing:
                     why = "; ".join(f"{n}: {failed.get(n)}" for n in missing)
-                    self.sections.append(failed_section(spec, f"Server failed to start: {why}"))
+                    self.fail(spec, f"Server failed to start: {why}")
                     continue
                 await self.run_one(spec, Ctx(self.quick, up))
         finally:
@@ -1927,7 +1934,7 @@ def build_meta(quick: bool, keys: list[str]) -> dict:
         "Mode": "quick" if quick else "full",
         "Sections": "all" if len(keys) == len(SECTION_KEYS) else ", ".join(keys),
         "Store models": (
-            "dict (local dev), pickle (copy-on-access), latent:2 (simulated 2 ms blocking RPC/call)"
+            "dict (no copies), pickle (copy-on-access), latent:2 (simulated 2 ms blocking RPC/call)"
         ),
     }
 
@@ -1977,6 +1984,11 @@ def main() -> None:
     log("timings (s): " + ", ".join(f"{k} {v:.2f}" for k, v in runner.timings.items()))
     mode = "quick" if args.quick else "full"
     log(f"wrote {args.out} ({mode} mode, {runner.timings['total']:.1f} s)")
+    # The exit code is all bench/run.mjs judges a tier by: without it, a run
+    # that measured nothing passes
+    if runner.failures:
+        log(f"{len(runner.failures)} section(s) failed: " + "; ".join(runner.failures))
+        sys.exit(1)
 
 
 if __name__ == "__main__":

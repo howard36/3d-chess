@@ -106,9 +106,11 @@ it('keeps a promotion with the move, and refuses a pawn reaching its last square
 });
 
 it('the computer sits down, then moves only on its turn and only legally', () => {
-  const g = game({ started: false });
-  expect(computerToMove(g)).toBe(false);
-  const started = startGame(g);
+  // Playing White, it has the first move, but not before it sits down
+  const opening = game({ color: 'black', started: false });
+  expect(computerToMove(opening)).toBe(false);
+  expect(computerToMove(startGame(opening).game)).toBe(true);
+  const started = startGame(game({ started: false }));
   expect(started.replies).toEqual([{ type: 'game_start', color: 'white' }]);
   expect(startGame(started.game!).replies).toEqual([]);
   // White's move: not the computer's
@@ -129,6 +131,14 @@ it('has a legal move ready should the computer’s search fail', () => {
   const move = fallbackMove(g);
   expect(move).not.toBeNull();
   expect(computerMove(g, move!).replies).toHaveLength(1);
+  // Black’s first legal move here is a pawn taking on its last square, not
+  // legal without the piece it becomes
+  const promoting = game({
+    moves: records(['Be2-Be3', 'Dd4-Dd3', 'Be3-Be4', 'Dd3-Cd3', 'Bb2-Bb3', 'Cd3-Bd2', 'Bb3-Bb4']),
+  });
+  const promotion = fallbackMove(promoting);
+  expect(promotion).toEqual({ from: 'Bd2', to: 'Ad1', promotion: 'Q' });
+  expect(computerMove(promoting, promotion!).replies).toHaveLength(1);
 });
 
 it('sees a game over: mate, or a record it cannot play', () => {

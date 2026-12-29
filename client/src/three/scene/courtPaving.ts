@@ -7,6 +7,7 @@ import {
   UnsignedByteType,
 } from 'three';
 import { rng } from './textures';
+import { shared } from './dispose';
 
 // The paving of the colossal board: a palace court's floor, square slabs
 // with their corners cut and a small dark diamond let in where four meet,
@@ -153,7 +154,7 @@ let map: DataTexture | null = null;
 export const pavingMap = (): DataTexture => {
   if (map) return map;
   const { data, size } = pavingTexels();
-  map = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
+  map = shared(new DataTexture(data, size, size, RGBAFormat, UnsignedByteType));
   map.wrapS = RepeatWrapping;
   map.wrapT = RepeatWrapping;
   map.magFilter = LinearFilter;

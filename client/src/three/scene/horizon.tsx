@@ -32,6 +32,7 @@ import { addNoise } from './courtPaving';
 import { RUIN_WINDOW, ruinsGeometry } from './horizonRuins';
 import { MOON_GLOW, MOON_WAY } from './skyColor';
 import { Lighthouse } from './horizonEvents';
+import { shared } from './dispose';
 
 // The horizon and the far ground beyond the colossal board.
 //
@@ -695,11 +696,13 @@ const billowMap = (): DataTexture => {
   addNoise(noise, 4, 0.9, random);
   addNoise(noise, 9, 0.55, random);
   addNoise(noise, 21, 0.3, random);
-  billows = new DataTexture(
-    Uint8Array.from(noise, (n) => Math.min(Math.max((n * 0.75 + 0.5) * 255, 0), 255)),
-    BILLOW,
-    BILLOW,
-    RedFormat,
+  billows = shared(
+    new DataTexture(
+      Uint8Array.from(noise, (n) => Math.min(Math.max((n * 0.75 + 0.5) * 255, 0), 255)),
+      BILLOW,
+      BILLOW,
+      RedFormat,
+    ),
   );
   billows.wrapS = RepeatWrapping;
   billows.wrapT = RepeatWrapping;

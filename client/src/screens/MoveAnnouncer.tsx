@@ -6,9 +6,9 @@ import type { GameHistory, Turn } from '../game/history';
  * Says each move as it lands, for screen readers, whatever the HUD shows:
  * "White bishop Ad2 takes pawn on Dd5. Check. Your move." A polite live
  * region, present from the moment the board is, so its first change is
- * announced too. A record that grows shorter (a move taken back, against
- * the computer) is said as that. data-last-move and data-move-count carry the latest move of
- * the record (as the server holds it) for tests and tools.
+ * announced too. A record that grows shorter (a move taken back) is said as
+ * that, each time. data-last-move and data-move-count carry the latest move
+ * of the record (as the server holds it) for tests and tools.
  */
 const MoveAnnouncer: React.FC<{ history: GameHistory; seat: Turn | null }> = ({
   history,
@@ -16,21 +16,26 @@ const MoveAnnouncer: React.FC<{ history: GameHistory; seat: Turn | null }> = ({
 }) => {
   const { moveRecords } = history;
   const last = moveRecords[moveRecords.length - 1];
-  // Whether the record last changed by growing shorter
-  const [seen, setSeen] = React.useState({ history, back: false });
+  // How many changes in a row, up to the last, made the record shorter
+  const [seen, setSeen] = React.useState({ history, backs: 0 });
   if (seen.history !== history) {
-    setSeen({ history, back: moveRecords.length < seen.history.moveRecords.length });
+    const shorter = moveRecords.length < seen.history.moveRecords.length;
+    setSeen({ history, backs: shorter ? seen.backs + 1 : 0 });
   }
-  const back = seen.history === history && seen.back;
+  const backs = seen.history === history ? seen.backs : 0;
+  // Take-backs in a row have the same words, and a live region is said only
+  // when its text changes: every second one ends in a space (a no-break one,
+  // as a plain one at the end is dropped)
+  const ending = backs % 2 === 0 ? '\u00a0' : '';
   // Nothing to say about the opening position; the pill says whose move it is
   const text = React.useMemo(
     () =>
-      back
-        ? `Move taken back. ${describeTurn(history, seat)}`
+      backs > 0
+        ? `Move taken back. ${describeTurn(history, seat)}${ending}`
         : history.lastMove || history.gameOver
           ? announceLastMove(history, seat)
           : '',
-    [history, seat, back],
+    [history, seat, backs, ending],
   );
   return (
     <div

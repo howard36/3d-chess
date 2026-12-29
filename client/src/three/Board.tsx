@@ -35,6 +35,7 @@ import type { FloorSquare } from './hover';
 import { CaptureFx, Celebration } from './scene/fx';
 import { KNOCK_STRIKE_MS } from './pieceMotion';
 import { fallAway } from './mate';
+import { shared } from './scene/dispose';
 import { focusLevelOf } from './scene/focus';
 import { Grid } from './scene/grid';
 import { Better, Capture, Check, LastMove, Quiet } from './scene/markers';
@@ -58,7 +59,7 @@ const cellGeometry = new BoxGeometry(
   layout.hitHeight,
   layout.cellSize[2],
 ).translate(0, layout.floorY + layout.hitHeight / 2, 0);
-const cellMaterial = new MeshBasicMaterial();
+const cellMaterial = shared(new MeshBasicMaterial());
 
 // A destination takes the click on its mark alone, a disc on its floor the
 // size of the mark grown under the pointer (MARK_RADIUS), not on its whole
@@ -71,7 +72,7 @@ const markDisc = (radius: number) =>
   new CircleGeometry(radius, 40).rotateX(-Math.PI / 2).translate(0, layout.floorY, 0);
 const markGeometry = { quiet: markDisc(markReach.quiet), capture: markDisc(markReach.capture) };
 // Seen from under the horizon too
-const markMaterial = new MeshBasicMaterial({ side: DoubleSide });
+const markMaterial = shared(new MeshBasicMaterial({ side: DoubleSide }));
 
 // Drops a cell-centre position to the cell floor, the plane a piece's base
 // stands on and every marker lies on: a mark read as lying on the ground would
@@ -257,8 +258,11 @@ const Board = (props: BoardProps) => {
     taken.current.add(event);
     return true;
   };
-  // The piece under the pointer, which lifts.
+  // The piece under the pointer, which lifts while the player can pick it up.
   const [hovered, setHovered] = useState<string | null>(null);
+  // Whichever piece the pointer is on: r3f tells of it once, as the pointer
+  // arrives, which may be before the player's turn
+  const pointedAt = useRef<{ cell: Coord; piece: Object3D } | null>(null);
   // The cell (or the piece on it) under the pointer: its level stands out,
   // and, when the pointer is on its mark or its piece (not just its floor),
   // its destination marker brightens.
@@ -291,6 +295,13 @@ const Board = (props: BoardProps) => {
     choose(shown, board.generateLegalMoves(shown));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as the clearing above, and the landing
   }, [board, props.currentTurn, disabled, shownKey, landing]);
+  // A piece the pointer already rests on lifts as it can be picked up, with no
+  // need to move. (r3f never says that the pointer has left a piece that went
+  // from under it, taken or moved: that one has no parent any more)
+  useEffect(() => {
+    const at = pointedAt.current;
+    setHovered(at?.piece.parent && latestCanPick.current(at.cell) ? toZXY(at.cell) : null);
+  }, [board, props.currentTurn, disabled]);
   // The played piece goes down once its move is back (a new board), or once
   // the board takes input again without it (the move refused)
   useEffect(() => setCarried(null), [board]);
@@ -382,9 +393,13 @@ const Board = (props: BoardProps) => {
             {
               onPointerOver: (e: ThreeEvent<PointerEvent>) => {
                 e.stopPropagation();
+                pointedAt.current = { cell, piece: e.eventObject };
                 if (latestCanPick.current(cell)) setHovered(key);
               },
-              onPointerOut: () => setHovered((h) => (h === key ? null : h)),
+              onPointerOut: () => {
+                if (pointedAt.current?.cell === cell) pointedAt.current = null;
+                setHovered((h) => (h === key ? null : h));
+              },
             },
           ];
         }),
@@ -597,7 +612,9 @@ const Board = (props: BoardProps) => {
         });
       },
       onPointerMissed: (event: MouseEvent) => {
-        if (take(event)) latestEmptyTap.current(event);
+        // r3f reports a context menu that hits nothing as a miss too: a right
+        // click's, or a long press's, whose tap is decided as the finger lifts
+        if (event.type === 'click' && take(event)) latestEmptyTap.current(event);
       },
     }),
     [],
@@ -611,8 +628,8 @@ const Board = (props: BoardProps) => {
         name="board-grid"
         // A click on an empty square puts the selection down, and so does one
         // that hits nothing on the board (the sky, the gap between levels);
-        // r3f reports only taps as misses, never the end of a drag round the
-        // board. A finger's tap goes first to anything actionable in reach.
+        // r3f never reports the end of a drag round the board as a miss. A
+        // finger's tap goes first to anything actionable in reach.
         onClick={emptyTaps.onClick}
         onPointerMissed={emptyTaps.onPointerMissed}
       >

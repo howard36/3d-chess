@@ -5,9 +5,9 @@ import type { BoardProps, LastMoveInfo } from './Board';
 import { FINGER_SLOP_PX } from './tap';
 import { layout, MARK_HOVER_GROW, MARK_RADIUS, PIECE_SCALE } from './scene/palette';
 import { clearsSourceAtMs, contactAtMs, glidePose, planGlide, touchdownMs } from './glide';
-import { PIECE_LIFT } from './pieceMotion';
+import { JOLT, PIECE_LIFT } from './pieceMotion';
 import { MATE_TUNING } from '../lib/mate';
-import { useThree } from '@react-three/fiber';
+import { events as r3fEvents, useStore, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import type { BufferGeometry, Camera, Object3D, PerspectiveCamera, Scene } from 'three';
 import type {
@@ -27,6 +27,7 @@ import { fromZXY } from '../engine/coords';
 import { IntroContext } from './intro/clock';
 import type { IntroClock } from './intro/clock';
 import { introPlan, replayAt } from './intro/timeline';
+import { onToppled } from './toppled';
 
 type Renderer = { scene: unknown };
 type Color = 'white' | 'black';
@@ -259,12 +260,18 @@ function rookBoard(at: Coord) {
 // Mounts the board beside a probe that hands back the live camera, canvas and
 // scene, with the canvas sized 800x600 for the pointer maths.
 async function mountBoard(props: Partial<BoardProps> = {}) {
-  let three: { camera: Camera; gl: { domElement: HTMLCanvasElement }; scene: Scene } | null = null;
+  let three: {
+    camera: Camera;
+    gl: { domElement: HTMLCanvasElement };
+    scene: Scene;
+    store: ReturnType<typeof useStore>;
+  } | null = null;
   const Grab = () => {
     const camera = useThree((s) => s.camera);
     const gl = useThree((s) => s.gl);
     const scene = useThree((s) => s.scene);
-    three = { camera, gl, scene };
+    const store = useStore();
+    three = { camera, gl, scene, store };
     return null;
   };
   const renderer = await ReactThreeTestRenderer.create(
@@ -273,7 +280,7 @@ async function mountBoard(props: Partial<BoardProps> = {}) {
       <Board board={createTestBoard()} currentTurn="white" {...props} />
     </>,
   );
-  const { camera, gl, scene } = three!;
+  const { camera, gl, scene, store } = three!;
   const rect = { left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600, x: 0, y: 0 };
   vi.spyOn(gl.domElement, 'getBoundingClientRect').mockReturnValue(rect as DOMRect);
   /** Renders the board again with other props, keeping it mounted. */
@@ -289,6 +296,7 @@ async function mountBoard(props: Partial<BoardProps> = {}) {
     camera,
     canvas: gl.domElement,
     scene,
+    store,
     width: rect.width,
     height: rect.height,
     rerender,
@@ -1180,6 +1188,96 @@ describe('Board', () => {
       expect(kingBody().inCheck).toBe(true);
     });
 
+    describe('a mate', () => {
+      // The rook's arrival on TO mates the king beside it, who has a pawn left. The way he falls,
+      // away from the rook, is not the way he falls unless told: the camera's right, here +x.
+      const KING = { x: 1, y: 3, z: 2 };
+      const withLoser = (b: EngineBoard) => {
+        b.setPiece({ x: 4, y: 4, z: 4 }, null);
+        b.setPiece(KING, { type: PieceType.King, color: 'black' });
+        b.setPiece({ x: 3, y: 1, z: 2 }, { type: PieceType.Pawn, color: 'black' });
+        return b;
+      };
+      const matedBoard = () => (
+        <Board
+          board={withLoser(boardAfterMove())}
+          currentTurn="black"
+          lastMove={lastMove(1)}
+          gameOver={{ result: 'checkmate', winner: 'white' }}
+        />
+      );
+
+      // A piece's body as drawn: how high it stands, and which way its top points
+      function bodyOf(renderer: Renderer, type: PieceType, color: Color) {
+        const mesh = findPiece(renderer, type, color).find(
+          (node) => node.props.userData?.hoveredBody !== undefined,
+        ).instance as unknown as Object3D;
+        mesh.updateWorldMatrix(true, false);
+        return {
+          height: mesh.getWorldPosition(new Vector3()).y,
+          top: new Vector3(0, 1, 0).transformDirection(mesh.matrixWorld),
+        };
+      }
+
+      // Plays on for three seconds: when the king strikes the floor, which
+      // way his crown then lies, and the pieces that hop, in turn
+      async function watch(renderer: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>) {
+        // (the farthest from the king first: hopping at once is not in turn)
+        const others = [
+          ['white', PieceType.King],
+          ['white', PieceType.Rook],
+          ['black', PieceType.Pawn],
+        ] as const;
+        const heights = () => others.map(([color, type]) => bodyOf(renderer, type, color).height);
+        const rest = heights();
+        const hopped = new Set<string>();
+        let ms = 0;
+        let struckMs = NaN;
+        const stop = onToppled(() => (struckMs = ms));
+        while (ms < 3000) {
+          ms += 20;
+          await act(async () => {
+            await renderer.advanceFrames(1, 0.02);
+          });
+          heights().forEach((height, i) => {
+            if (height > rest[i] + 0.02) hopped.add(others[i].join(' '));
+          });
+        }
+        stop();
+        const { top } = bodyOf(renderer, PieceType.King, 'black');
+        return { struckMs, top, hopped: [...hopped] };
+      }
+
+      const [kingX, , kingZ] = toWorld(KING, 'white');
+      const [rookX, , rookZ] = toWorld(TO, 'white');
+      const away = new Vector3(kingX - rookX, 0, kingZ - rookZ).normalize();
+
+      it('knocks the king over away from his attacker, and the winners hop, nearest first', async () => {
+        const renderer = await ReactThreeTestRenderer.create(
+          <Board board={withLoser(boardBeforeMove())} currentTurn="white" />,
+        );
+        await renderer.update(matedBoard());
+        const landed = touchdownMs(arriving(FROM, TO));
+        await act(async () => {
+          await renderer.advanceFrames(Math.ceil(landed / 10), 0.01);
+        });
+        const { struckMs, top, hopped } = await watch(renderer);
+        // Knocked, he hangs at the edge of his balance before he goes over
+        expect(struckMs).toBeGreaterThan(800);
+        expect(top.dot(away)).toBeGreaterThan(0.95);
+        expect(hopped).toEqual(['white Rook', 'white King']);
+      });
+
+      it('from history, only lets the king fall, away from his attacker too', async () => {
+        const { struckMs, top, hopped } = await watch(
+          await ReactThreeTestRenderer.create(matedBoard()),
+        );
+        expect(struckMs).toBeLessThan(600);
+        expect(top.dot(away)).toBeGreaterThan(0.95);
+        expect(hopped).toEqual([]);
+      });
+    });
+
     it('times the last move’s mark by the glide of that move', async () => {
       const renderer = await ReactThreeTestRenderer.create(
         <Board board={boardBeforeMove()} currentTurn="white" />,
@@ -1469,6 +1567,39 @@ describe('Board', () => {
         expect(shown()).toBe(true);
       });
 
+      it('calls the winners’ hop off when the mate is stepped back from before it', async () => {
+        const before = <Board board={boardBeforeMove()} currentTurn="white" review />;
+        const mate = (
+          <Board
+            board={boardAfterMove()}
+            currentTurn="black"
+            lastMove={lastMove(1)}
+            gameOver={{ result: 'checkmate', winner: 'white' }}
+            review
+          />
+        );
+        const renderer = await ReactThreeTestRenderer.create(before);
+        // The highest White's king gets over the next `ms` (the Jolt round his Lift)
+        const highest = async (ms: number) => {
+          let top = 0;
+          for (let t = 0; t < ms; t += 20) {
+            await act(async () => renderer.advanceFrames(1, 0.02));
+            const king = findPiece(renderer, PieceType.King, 'white');
+            top = Math.max(top, liftOf(king).parent!.position.y);
+          }
+          return top;
+        };
+        // Left on the board, the mate is cheered
+        await renderer.update(mate);
+        expect(await highest(1000)).toBe(0);
+        expect(await highest(3000)).toBeCloseTo(JOLT.cheerHeight, 2);
+        await renderer.update(before);
+        await renderer.update(mate);
+        expect(await highest(1000)).toBe(0);
+        await renderer.update(before);
+        expect(await highest(3000)).toBe(0);
+      });
+
       it('glides nothing for a player who asked for less motion', async () => {
         // jsdom has no matchMedia: lend the window one
         vi.stubGlobal(
@@ -1491,21 +1622,27 @@ describe('Board', () => {
 
 const last = <T,>(list: T[]): T | undefined => list[list.length - 1];
 
-// Drives Board's hover probe with real pointer events on the test canvas:
-// `moveTo` points at a world position through the live camera.
+// Drives Board's hover with real pointer events on the test canvas, its own
+// probe's and r3f's (which the test renderer leaves off): `moveTo` points at a
+// world position through the live camera.
 async function pointerOn(props: Partial<BoardProps> = {}) {
-  const { renderer, camera, canvas, scene, width, height } = await mountBoard(props);
+  const board = await mountBoard(props);
+  const { renderer, camera, canvas, scene, store, width, height } = board;
+  const { size } = store.getState();
+  store.setState((s) => ({ events: { ...s.events, ...r3fEvents(store) } }));
+  store.getState().events.connect!(canvas);
   const fire = async (type: string, x = 0, y = 0) => {
     await act(async () => {
       await renderer.advanceFrames(1, 0.016);
       // The test renderer never draws, so world matrices are only as fresh as this
       scene.updateMatrixWorld(true);
-      const event = new MouseEvent(type, { clientX: x, clientY: y });
-      canvas.dispatchEvent(event);
+      const offset = { offsetX: (x / width) * size.width, offsetY: (y / height) * size.height };
+      canvas.dispatchEvent(Object.assign(new Event(type), { clientX: x, clientY: y, ...offset }));
     });
   };
   return {
     renderer,
+    rerender: board.rerender,
     moveTo: async ([x, y, z]: [number, number, number]) => {
       const p = new Vector3(x, y, z).project(camera);
       await fire('pointermove', ((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height);
@@ -1634,19 +1771,52 @@ describe('Board and what it hands the scene', () => {
     expect(last(drawn.checks)!.mated).toBe(true);
   });
 
+  const hoveredBodies = (renderer: Renderer) =>
+    root(renderer).findAll((node) => node.props.userData?.hoveredBody);
+  /** The middle of a piece standing on this square. */
+  const bodyOn = (cell: Coord): [number, number, number] => {
+    const [x, y, z] = toWorld(cell, 'white');
+    return [x, y + FLOOR_Y + 0.25, z];
+  };
+
   it('tells a piece body it is under the pointer', async () => {
-    const hoveredBodies = (renderer: Renderer) =>
-      root(renderer).findAll((node) => node.props.userData?.hoveredBody);
-    const renderer = await renderWith();
-    const pawn = findPiece(renderer, PieceType.Pawn, 'white', LEVEL_B_PAWN);
-    await act(async () => pawn.props.onPointerOver({ stopPropagation: () => {} }));
-    expect(hoveredBodies(renderer)).toHaveLength(1);
-    await act(async () => pawn.props.onPointerOut());
-    expect(hoveredBodies(renderer)).toHaveLength(0);
+    const pointer = await pointerOn();
+    await pointer.moveTo(bodyOn(LEVEL_B_PAWN));
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(1);
+    await pointer.leave();
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
     // Not an opposing piece, which the player may not pick up
-    const theirs = findPiece(renderer, PieceType.Pawn, 'black');
-    await act(async () => theirs.props.onPointerOver({ stopPropagation: () => {} }));
-    expect(hoveredBodies(renderer)).toHaveLength(0);
+    await pointer.moveTo(bodyOn({ x: 0, y: 3, z: 3 }));
+    expect(last(focusSeen())!.hovered).toBe(3);
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
+  });
+
+  it('tells a piece body the pointer already rests on as the turn comes', async () => {
+    const pointer = await pointerOn({ currentTurn: 'black' });
+    await pointer.moveTo(bodyOn(LEVEL_B_PAWN));
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
+    await pointer.rerender({ currentTurn: 'white' });
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(1);
+    await pointer.leave();
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
+  });
+
+  it('forgets a piece that went from under the pointer', async () => {
+    const at = { x: 2, y: 3, z: 2 };
+    // On the pawn as the rook takes it, then off before the turn is back
+    const pointer = await pointerOn({ board: rookAndPawnBoard() });
+    await pointer.moveTo(bodyOn(at));
+    await pointer.rerender({ board: rookBoard(at), currentTurn: 'black' });
+    await pointer.leave();
+    await pointer.rerender({ board: rookBoard(at) });
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
+    // On the rook as it moves away, then off before it is back
+    await pointer.moveTo(bodyOn(at));
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(1);
+    await pointer.rerender({ board: rookBoard({ x: 2, y: 4, z: 2 }) });
+    await pointer.leave();
+    await pointer.rerender({ board: rookBoard(at) });
+    expect(hoveredBodies(pointer.renderer)).toHaveLength(0);
   });
 
   it('tells each piece body the level it stands on', async () => {
@@ -1731,9 +1901,9 @@ describe("Board: a finger's taps", () => {
       const p = new Vector3(x, y, z).project(cam);
       return [((p.x + 1) / 2) * W, ((1 - p.y) / 2) * H] as const;
     };
-    const pointer = (type: string, x: number, y: number, pointerType: string) =>
+    const pointer = (type: string, x: number, y: number, pointerType: string, pointerId = 1) =>
       canvas.dispatchEvent(
-        Object.assign(new Event(type), { pointerId: 1, pointerType, clientX: x, clientY: y }),
+        Object.assign(new Event(type), { pointerId, pointerType, clientX: x, clientY: y }),
       );
     const click = (x: number, y: number, pointerType = 'touch', type = 'click') => ({
       type,
@@ -1758,6 +1928,19 @@ describe("Board: a finger's taps", () => {
           pointer('pointerup', x + drift, y, 'touch');
           grid.props.onPointerMissed(click(x + drift, y, clickType));
         }),
+      /** Finger `id` touching at (x, y): its pointerdown, then the touchstart that says how many are down. */
+      touchDown: (id: number, x: number, y: number, fingersDown: number) =>
+        act(async () => {
+          pointer('pointerdown', x, y, 'touch', id);
+          canvas.dispatchEvent(
+            Object.assign(new Event('touchstart'), { targetTouches: { length: fingersDown } }),
+          );
+        }),
+      /** Finger `id` lifting at (x, y). */
+      touchUp: (id: number, x: number, y: number) =>
+        act(async () => {
+          pointer('pointerup', x, y, 'touch', id);
+        }),
       /** A mouse's click at (x, y) whose ray hits an empty square: the grid's own click. */
       mouseOnEmptySquare: (x: number, y: number) =>
         act(async () => {
@@ -1776,12 +1959,19 @@ describe("Board: a finger's taps", () => {
           pointer('pointerup', x, y, 'mouse');
           grid.props.onPointerMissed(click(x, y, 'mouse'));
         }),
-      /** A long press's context menu, which r3f reports as a miss. */
-      longPressMenu: (x: number, y: number) =>
+      /** A long press's context menu, which r3f reports as a miss, then the finger's `end`. */
+      longPressMenu: (x: number, y: number, end: 'pointercancel' | 'pointerup' = 'pointercancel') =>
         act(async () => {
           pointer('pointerdown', x, y, 'touch');
           grid.props.onPointerMissed(click(x, y, 'touch', 'contextmenu'));
-          pointer('pointercancel', x, y, 'touch');
+          pointer(end, x, y, 'touch');
+        }),
+      /** A right click whose ray hits nothing on the board: its context menu is a miss too. */
+      rightClickOnNothing: (x: number, y: number) =>
+        act(async () => {
+          pointer('pointerdown', x, y, 'mouse');
+          grid.props.onPointerMissed({ ...click(x, y, 'mouse', 'contextmenu'), button: 2 });
+          pointer('pointerup', x, y, 'mouse');
         }),
     };
   }
@@ -1844,18 +2034,30 @@ describe("Board: a finger's taps", () => {
     expect(onMove).toHaveBeenCalledTimes(1);
   });
 
-  it('lets the empty squares act once, after the click has passed everything behind them', async () => {
+  it('lets the empty squares act only on a click nothing behind them took', async () => {
     const board = await tapBoard();
     await press(findPiece(board.renderer, PieceType.Pawn, 'white', LEVEL_B_PAWN));
     const grid = gridOf(board.renderer);
-    const mouse = {
+    const knight = findPiece(board.renderer, PieceType.Knight, 'white', { x: 1, y: 0, z: 0 });
+    const mouse = () => ({
       stopPropagation: () => {},
       delta: 0,
       nativeEvent: { type: 'click', button: 0 },
-    };
+    });
+    // Through two empty squares to another of the player's pieces: the player
+    // holds that one now, where the squares would have left them holding nothing
+    const through = mouse();
     await act(async () => {
-      grid.props.onClick(mouse);
-      grid.props.onClick(mouse);
+      grid.props.onClick(through);
+      grid.props.onClick(through);
+      knight.props.onClick(through);
+    });
+    expect(destinationsOf(board.renderer)).toEqual(['Aa3', 'Ac3', 'Bb3', 'Ca1', 'Cb2', 'Cc1']);
+    // Through them to nothing: the held piece goes down
+    const past = mouse();
+    await act(async () => {
+      grid.props.onClick(past);
+      grid.props.onClick(past);
     });
     expect(highlightedCells(board.renderer)).toHaveLength(0);
   });
@@ -1865,6 +2067,20 @@ describe("Board: a finger's taps", () => {
     const [x, y] = beside(board.pixel);
     await board.finger(x, y);
     expect(destinationsOf(board.renderer)).toEqual(['Ba3', 'Ca2']);
+  });
+
+  it('measures the targets on screen only for a tap that hits none of them', async () => {
+    const board = await tapBoard();
+    const on = board.pixel(toWorld(LEVEL_B_PAWN, 'white'));
+    const near = beside(board.pixel);
+    // Every point of a target's shape is projected to the screen
+    const project = vi.spyOn(Vector3.prototype, 'project');
+    await board.finger(...on);
+    expect(destinationsOf(board.renderer)).toEqual(['Ba3', 'Ca2']);
+    expect(project).not.toHaveBeenCalled();
+    await board.finger(...near);
+    expect(project).toHaveBeenCalled();
+    project.mockRestore();
   });
 
   it('reads a tap from the finger, though its click says a mouse made it (Safari)', async () => {
@@ -1883,6 +2099,25 @@ describe("Board: a finger's taps", () => {
     expect(destinationsOf(board.renderer)).toEqual(['Ba3', 'Ca2']);
   });
 
+  it('takes neither finger of a pinch for a tap', async () => {
+    const board = await tapBoard();
+    const [x, y] = beside(board.pixel);
+    await board.touchDown(1, x, y, 1);
+    await board.touchDown(2, x, y, 2);
+    await board.touchUp(2, x, y);
+    await board.touchUp(1, x, y);
+    expect(highlightedCells(board.renderer)).toHaveLength(0);
+  });
+
+  it('hears a tap after a finger whose lift the browser never reported', async () => {
+    const board = await tapBoard();
+    const [x, y] = beside(board.pixel);
+    await board.touchDown(1, x, y, 1);
+    await board.touchDown(2, x, y, 1);
+    await board.touchUp(2, x, y);
+    expect(destinationsOf(board.renderer)).toEqual(['Ba3', 'Ca2']);
+  });
+
   it('leaves a mouse click beside a piece alone', async () => {
     const board = await tapBoard();
     const [x, y] = beside(board.pixel);
@@ -1897,6 +2132,26 @@ describe("Board: a finger's taps", () => {
     const [x, y] = beside(board.pixel);
     await board.longPressMenu(x, y);
     expect(highlightedCells(board.renderer)).toHaveLength(0);
+  });
+
+  it('keeps the held piece up through a right click off the board', async () => {
+    const board = await tapBoard();
+    await press(findPiece(board.renderer, PieceType.Pawn, 'white', LEVEL_B_PAWN));
+    await board.rightClickOnNothing(4, 4);
+    expect(destinationsOf(board.renderer)).toEqual(['Ba3', 'Ca2']);
+    await board.mouseOnNothing(4, 4);
+    expect(highlightedCells(board.renderer)).toHaveLength(0);
+  });
+
+  it("plays a held piece's move for a finger that rested until its context menu", async () => {
+    const onMove = vi.fn();
+    const board = await tapBoard({ onMove });
+    await press(findPiece(board.renderer, PieceType.Pawn, 'white', LEVEL_B_PAWN));
+    const [destination] = highlightedCells(board.renderer);
+    const [x, y] = board.pixel(destination.props.position);
+    await board.longPressMenu(x, y, 'pointerup');
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onMove.mock.calls[0][0].to).toEqual(fromZXY(destination.props.userData.zxy));
   });
 
   it('plays the move a tap in the gap beside a destination was meant for', async () => {

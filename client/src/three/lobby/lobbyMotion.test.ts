@@ -531,7 +531,8 @@ describe('handing over to the game', () => {
     expect(arrivalRing(10)).toEqual(end);
   });
 
-  it("ends on the game's first frame: its fitted distance", () => {
+  // (that it is the game's own first frame, fit and all: screens/GameCanvas.test.tsx)
+  it("ends on the game's opening line of sight, as far off with motion reduced", () => {
     const white = gameOpening(1280, 800);
     const opening = poseFromDirection([0, 0, 0], layout.viewDirection, 1);
     expect(white.pose.elevation).toBeCloseTo(opening.elevation, 12);

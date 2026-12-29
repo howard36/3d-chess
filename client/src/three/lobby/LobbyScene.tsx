@@ -18,6 +18,7 @@ import { PALETTE } from '../scene/palette';
 import { Stage } from '../scene/stage';
 import { BackdropCache } from '../scene/backdropCache';
 import { LAYER } from '../scene/layers';
+import { shared } from '../scene/dispose';
 import { BENEATH } from '../scene/overlay';
 import { CoinKing, LobbyKing } from './LobbyKing';
 import type { KingPair } from './LobbyKing';
@@ -97,7 +98,7 @@ const KING_FOOT_RADIUS = 0.3;
 
 // --- The ring of light when a seat is taken ------------------------------------------------
 
-const ringGeometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const ringGeometry = shared(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
 
 const SeatRing = ({
   x,
@@ -402,7 +403,7 @@ const LobbyRig = ({
 
 // --- The veil over the garden as the lobby leaves --------------------------------------------
 
-const veilGeometry = new SphereGeometry(300, 16, 8);
+const veilGeometry = shared(new SphereGeometry(300, 16, 8));
 
 /**
  * Black over the whole garden, as dark as `veil`, and under everything else:

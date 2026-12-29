@@ -93,20 +93,21 @@ emit('game', {
     [OPEN]:
       'Opening or reloading a game page: the rejoin answers with the whole record in one ' +
       '`game_state`, and `deriveHistory` replays it from the starting position, then tests the ' +
-      'final position for mate and stalemate. The rules have no repetition or fifty-move draw, so ' +
-      'a game can legally run to thousands of plies (the *marathon* rows: both sides shuffling a knight).',
+      'final position for mate and stalemate. The *marathon* rows are very long records: both ' +
+      'sides shuffling a knight, which the game would call a draw by repetition at ply 8, though a ' +
+      'replay still runs through the whole record.',
     [MOVE]:
-      'Each `move_made` changes the record, so the replay starts again from the starting position ' +
-      '(there is no incremental path). This is main-thread time between the echo arriving and the ' +
-      'board updating, on both players’ screens.',
+      'Each `move_made` adds a move to the record: `deriveHistory` carries on from its previous ' +
+      'result, playing that move alone, and tests for the end of the game. This is main-thread ' +
+      'time between the echo arriving and the board updating, on both players’ screens.',
     [OTHER]:
       'A presence, error or any other message leaves the record unchanged: `deriveHistory` must ' +
       'recognise that and hand back its previous result (it scans the log for the latest snapshot ' +
       'and compares the record by identity).',
     [WHOLE]:
-      'The total replay time one client spends over a whole game played live: one replay per move, ' +
-      'each longer than the last, and one end-of-game test per move. The test is a fixed cost per ' +
-      'move; the replay grows with the game (G2), so over a long game its total grows quadratically.',
+      'The total time one client spends deriving a whole game played live: for each move, that ' +
+      'move played, one end-of-game test, and the record so far compared and copied. Only ' +
+      'that last part grows with the game (G2), so over a long game its total grows quadratically.',
     [TAX]:
       'Everything the game screen recomputes when any message lands (`GameScreen.tsx`: the log ' +
       'copy in `useGameSocket`, the seat/presence/error selectors, the replay or its memo, the ' +

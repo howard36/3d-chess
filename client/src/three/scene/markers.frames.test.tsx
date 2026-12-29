@@ -6,10 +6,10 @@ import { PieceType } from '../../engine/pieces';
 import { Better, Quiet } from './markers';
 import { PieceBody } from './pieces';
 
-vi.mock('./textures', async (actual) => ({
-  ...(await actual()),
-  dotTexture: () => null,
-}));
+vi.mock('./textures', async (actual) => {
+  const { Texture } = await import('three');
+  return { ...(await actual()), dotTexture: () => new Texture() };
+});
 
 // A mark asks for a frame when what it draws changes, and only then: the
 // board renders for things no mark shows (a move on its way to the server,

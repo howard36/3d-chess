@@ -153,8 +153,8 @@ export const promotes = (cell: number, side: number) =>
 // piece-square tables and how near each cell is to a king. The board keeps
 // these sums as each move is played (Position.terms), so a position is
 // judged without visiting its pieces. Here, beside the board, so its hot
-// loops read them as its own. Two sets of numbers (numbers.ts): the levels'
-// and the expert's; a position is judged by the set it was made with.
+// loops read them as its own. There is a set of numbers for each player's
+// knowledge (numbers.ts); a position is judged by the set it was made with.
 
 /** Each piece's weight in the game's phase: the opening's 24 down to the endgame's 0. */
 const PHASE = [0, 0, 1, 1, 1, 1, 4, 0];
@@ -197,7 +197,7 @@ export interface Weights {
   /**
    * Whether the board keeps the expert's terms too: each side's pieces and
    * queens (the king's danger), its pawns beside its king, and the enemy
-   * pieces its pawns attack. The levels' numbers leave them at nothing.
+   * pieces its pawns attack. The other sets leave them at nothing.
    */
   readonly extended: boolean;
 }
@@ -279,6 +279,13 @@ export const movePiece = (m: number) => (m >> 21) & 15;
 const encode = (from: number, to: number, promo: number, captured: number, piece: number) =>
   from | (to << 7) | (promo << 14) | (captured << 17) | (piece << 21);
 
+/**
+ * Room for all of a side's moves in one list: a typed array drops writes past
+ * its end without a word. The most a search over placements found, with all
+ * ten pawns queens, is 474.
+ */
+export const MAX_MOVES = 512;
+
 /** What a pawn may become, best first (the engine lists them Q, R, B, N, U). */
 const PROMOTIONS = [QUEEN, KNIGHT, ROOK, BISHOP, UNICORN];
 
@@ -356,7 +363,7 @@ export const TERMS = 19;
 const HISTORY_PLIES = 256;
 
 export class Position {
-  /** The numbers this position is judged by: the levels' (the default) or the expert's. */
+  /** The numbers this position is judged by: the hand-set ones unless it is given others. */
   readonly w: Weights;
   /** The piece code on each cell (0 for empty). */
   readonly board = new Uint8Array(CELLS);
@@ -625,7 +632,7 @@ export class Position {
     const f = cellOf(from.x, from.y, from.z);
     const t = cellOf(to.x, to.y, to.z);
     const promo = record.promotion ? LETTER_PROMO[record.promotion] : 0;
-    const moves = new Int32Array(256);
+    const moves = new Int32Array(MAX_MOVES);
     const n = this.legalMoves(moves);
     for (let i = 0; i < n; i++) {
       const m = moves[i];
@@ -1074,7 +1081,7 @@ export class Position {
 
   /** Writes the side to move's legal moves into `out`; returns how many. */
   legalMoves(out: Int32Array): number {
-    const scratch = new Int32Array(512);
+    const scratch = new Int32Array(MAX_MOVES);
     const end = this.generate(scratch, 0);
     let n = 0;
     for (let i = 0; i < end; i++) {

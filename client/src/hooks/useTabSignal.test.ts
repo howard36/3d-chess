@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OPPONENT_JOINED_TITLE, TURN_ICON, YOUR_MOVE_TITLE, useTabSignal } from './useTabSignal';

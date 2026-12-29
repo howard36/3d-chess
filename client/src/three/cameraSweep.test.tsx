@@ -1,14 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
 import { PerspectiveCamera, Vector3 } from 'three';
+import type { Sprite } from 'three';
 import { FitCameraToBoard } from './FitCameraToBoard';
 import { HUD_TOP_PX, hudTop, orbitSweep } from './cameraFit';
 import { towerFrame } from './layout';
 import { CORNERS, GLYPH_REACH, labelAnchors } from './scene/labelAnchors';
 import type { AnchorState } from './scene/labelAnchors';
 import { layout } from './scene/palette';
+import { SmartLabels } from './scene/smartLabels';
 import { lensShiftOf } from './viewOffset';
 import type { Vec3 } from './types';
 
@@ -59,9 +61,15 @@ const direction = (azimuth: number, elevation: number) =>
 /**
  * FitCameraToBoard in a canvas this size, the camera opening from `from`
  * (azimuth, elevation), with stand-in orbit controls that, like three's
- * OrbitControls, say when they have moved the camera.
+ * OrbitControls, say when they have moved the camera. With `labels`, the
+ * coordinate labels are drawn too.
  */
-async function mount(width: number, height: number, from: [number, number] = [16, 18]) {
+async function mount(
+  width: number,
+  height: number,
+  from: [number, number] = [16, 18],
+  labels = false,
+) {
   const camera = new PerspectiveCamera(36, width / height, 0.1, 1000);
   camera.position.copy(direction(...from));
   const listeners = new Set<() => void>();
@@ -80,7 +88,7 @@ async function mount(width: number, height: number, from: [number, number] = [16
     React.useLayoutEffect(() => set({ controls: controls as never }), [set]);
     return null;
   };
-  await ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <>
       <Controls />
       <FitCameraToBoard
@@ -91,6 +99,7 @@ async function mount(width: number, height: number, from: [number, number] = [16
         balanceInset={HUD_TOP_PX}
         sweep={orbitSweep(layout.orbit)}
       />
+      {labels && <SmartLabels layout={layout} orientation="white" focusLevel={null} />}
     </>,
     { width, height, camera },
   );
@@ -108,7 +117,25 @@ async function mount(width: number, height: number, from: [number, number] = [16
   };
   /** Changes the canvas's size, as a window resize does. */
   const resize = (w: number, h: number) => ReactThreeTestRenderer.act(async () => setSize?.(w, h));
-  return { camera, controls, fitted, turn, resize, top: hudTop(height), size: { width, height } };
+  /** The size (world units) of every label showing, one frame on. */
+  const labelSizes = async () => {
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 1 / 60));
+    const sizes: number[] = [];
+    renderer.scene.instance.traverse((o) => {
+      if (o.userData.labelId && o.visible) sizes.push((o as Sprite).scale.x);
+    });
+    return sizes;
+  };
+  return {
+    camera,
+    controls,
+    fitted,
+    turn,
+    resize,
+    labelSizes,
+    top: hudTop(height),
+    size: { width, height },
+  };
 }
 
 /**
@@ -293,6 +320,30 @@ describe('the fitted view', SWEEP, () => {
     camera.position.setLength(controls.maxDistance);
     await view.resize(1280, 720);
     expect(camera.position.length()).toBeCloseTo(controls.maxDistance, 9);
+  });
+
+  it('draws the labels as large as a fresh load would when the window changes size, at any zoom', async () => {
+    // jsdom has no 2D canvas to draw the glyphs on
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ fillText: () => {} } as never);
+    try {
+      for (const zoom of [1, 0.85]) {
+        const view = await mount(390, 844, [16, 18], true);
+        view.turn(16, 18, view.fitted * zoom);
+        // As opened, then a phone turned on its side and back upright
+        const opened = await view.labelSizes();
+        await view.resize(844, 390);
+        const turned = await view.labelSizes();
+        await view.resize(390, 844);
+        const back = await view.labelSizes();
+        // The files, the ranks and the level letters, at the size sweepRoom takes them to be
+        const size = Array.from({ length: 15 }, () => expect.closeTo(SIZE * zoom ** 0.5, 9));
+        expect({ opened, turned, back }).toEqual({ opened: size, turned: size, back: size });
+      }
+    } finally {
+      getContext.mockRestore();
+    }
   });
 
   it('stands the tower’s centre a little above the middle of the room below the HUD band, from any azimuth', async () => {

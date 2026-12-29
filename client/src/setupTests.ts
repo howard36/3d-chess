@@ -20,7 +20,7 @@ vi.stubGlobal('ResizeObserver', ResizeObserverMock);
 // prefixed webkitAnimationEnd in its place (jsdom's style knows the prefixed
 // property), so no animationend would reach a handler: give it one, as every
 // browser has, before react-dom loads (and outside the stubs a test may undo)
-if (!('AnimationEvent' in window)) {
+if (typeof window !== 'undefined' && !('AnimationEvent' in window)) {
   class AnimationEvent extends Event {
     readonly animationName: string;
     readonly elapsedTime: number;

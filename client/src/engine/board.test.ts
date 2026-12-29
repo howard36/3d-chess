@@ -45,18 +45,6 @@ describe('Board move generation', () => {
       expect(moves).toContainEqual({ from: corner, to: dest, promotion: undefined });
     }
   });
-
-  it('board boundaries enforced', () => {
-    const board = new Board();
-    // Test inside
-    expect(board.isInside({ x: 0, y: 0, z: 0 })).toBe(true);
-    expect(board.isInside({ x: 4, y: 4, z: 4 })).toBe(true);
-    // Test outside
-    expect(board.isInside({ x: -1, y: 0, z: 0 })).toBe(false);
-    expect(board.isInside({ x: 0, y: 5, z: 0 })).toBe(false);
-    expect(board.isInside({ x: 0, y: 0, z: 5 })).toBe(false);
-    expect(board.isInside({ x: 5, y: 5, z: 5 })).toBe(false);
-  });
 });
 
 describe('Pawn move generation and promotion', () => {
@@ -332,7 +320,8 @@ describe('checkers', () => {
             for (let y = 0; y < 5; y++) {
               const piece = board.getPiece({ x, y, z });
               if (!piece || piece.color === side) continue;
-              if (board.generateAttackedSquares({ x, y, z }).some((c) => toZXY(c) === king))
+              // (A piece attacks the enemy king's square exactly when it has a move there)
+              if (board.generatePotentialMoves({ x, y, z }).some((m) => toZXY(m.to) === king))
                 expected.push(toZXY({ x, y, z }));
             }
         const found = board.checkers(side).map(toZXY);
@@ -1108,7 +1097,7 @@ describe('Exchanging rank and level is a symmetry of the rules', () => {
   });
 });
 
-describe('isSquareAttacked on arbitrary squares (generateAttackedSquares)', () => {
+describe('isSquareAttacked on arbitrary squares', () => {
   const W = 'white' as const;
   const B = 'black' as const;
 

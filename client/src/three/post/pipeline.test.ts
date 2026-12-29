@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { PerspectiveCamera, Scene } from 'three';
 import type { Vector2, Vector4, WebGLRenderer, WebGLRenderTarget } from 'three';

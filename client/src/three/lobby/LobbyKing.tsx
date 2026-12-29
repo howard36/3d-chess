@@ -32,6 +32,7 @@ import {
   lobbyStep,
 } from './lobbyMotion';
 import type { Side } from './lobbyMotion';
+import { shared } from '../scene/dispose';
 
 // The lobby's kings. A seat's king is either there, in its army's material,
 // or only its outline in neon, the way the garden's colossal sculptures are
@@ -44,7 +45,7 @@ import type { Side } from './lobbyMotion';
 
 let rounded: BufferGeometry | null = null;
 /** The king as the lobby draws him, some 300 pixels tall: the set's, his turned parts with three times the sides. */
-const lobbyKing = () => (rounded ??= roundTurned(wholePiece(PieceType.King), 3, 48));
+const lobbyKing = () => (rounded ??= shared(roundTurned(wholePiece(PieceType.King), 3, 48)));
 
 const HOVER_RATE = 1 / PIECE_LIFT.hoverSeconds;
 const LIFT_RATE = 1 / PIECE_LIFT.selectSeconds;

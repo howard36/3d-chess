@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { loadComputerGame, newComputerGameId, saveComputerGame } from './computerGames';
 import type { ComputerGame } from '../game/computerGame';
 

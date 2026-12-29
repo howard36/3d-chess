@@ -6,6 +6,7 @@ import type { Group, Mesh } from 'three';
 import { PieceType } from '../../engine/pieces';
 import { MOVE_ANIMATION, prefersReducedMotion } from '../motion';
 import { LAYER } from './layers';
+import { shared } from './dispose';
 import { noRaycast } from '../noRaycast';
 import type { CaptureFxProps, CelebrationProps } from '../types';
 import {
@@ -272,7 +273,7 @@ const pulseVertex = /* glsl */ `
   }`;
 
 const REACH = FRAME.half + MARGIN;
-const levelPlane = new PlaneGeometry(REACH * 2, REACH * 2).rotateX(-Math.PI / 2);
+const levelPlane = shared(new PlaneGeometry(REACH * 2, REACH * 2).rotateX(-Math.PI / 2));
 /** The pulse leaves this soon after the king starts to fall. */
 const PULSE_DELAY_MS = 60;
 /** How fast the pulse's front spreads (world units, one per square, a second). */

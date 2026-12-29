@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WebSocketMessage } from '../types/messages';
 import { fakeSocket, gameScreenAt } from './testSupport';
@@ -209,6 +209,27 @@ describe('take-backs', () => {
     rerender([...replied('white'), { type: 'error', code: 'invalid_takeback', message: 'No' }]);
     act(() => takeBack().click());
     expect(sent).toEqual([{ type: 'request_takeback' }, { type: 'request_takeback' }]);
+  });
+
+  it('names the ply of a move played while the request stands, and of no other', () => {
+    // Granted while the move is on its way, it would be recorded on the board
+    // taken back to: the ply has the server refuse it. A server from before
+    // the field refuses any move that carries it, so no other move does
+    const asked: WebSocketMessage = { type: 'takeback_requested', by: 'white', ply: 2 };
+    const playedOver = (log: WebSocketMessage[]) => {
+      const { sent } = play(log);
+      fireEvent.change(screen.getByRole('textbox', { name: /Type a move/ }), {
+        target: { value: 'Cc2-Dc2' },
+      });
+      fireEvent.submit(screen.getByRole('form', { name: 'Type a move' }));
+      cleanup();
+      return sent;
+    };
+    const move = { type: 'move', from: 'Cc2', to: 'Dc2' };
+    expect(playedOver([...replied('white'), asked])).toEqual([{ ...move, ply: 2 }]);
+    expect(playedOver(replied('white'))).toEqual([move]);
+    const declined: WebSocketMessage = { type: 'takeback_declined', by: 'black', ply: 2 };
+    expect(playedOver([...replied('white'), asked, declined])).toEqual([move]);
   });
 
   it('puts the opponent’s request to the player, to accept or decline', () => {

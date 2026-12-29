@@ -116,7 +116,8 @@ Key decisions:
   both clients in lockstep and makes rejoin trivial. The replay hands back the same
   result object while the move record is unchanged, so a presence or error message
   neither replays the game nor resets the 3D board (which would drop the player's
-  selection).
+  selection). A reconnect's snapshot of the same moves keeps the same board and game end
+  too, so a result card put away stays away.
 - **Server = relay + durable move log.** Per game the server stores `{seats, moves}` (plus
   `claimants`, which client id claimed each seat, and once there are any, `ending`, a
   resignation or an agreed draw, `drawOffer`, the latest draw offer, `takebackRequest`,
@@ -627,7 +628,8 @@ Message flow, happy path:
    than `game_full`, so a tab whose `game_joined` was lost can simply repeat its join; it is
    answered with `game_joined` then a `game_state` snapshot (as a rejoin would be), not a
    second `game_start`.
-3. Moves: `move {from, to, promotion?}` → server checks turn parity → `move_made` to both.
+3. Moves: `move {from, to, promotion?, ply?}` → server checks turn parity, and `ply` when it is
+   given (see 7) → `move_made` to both.
 4. Reload/rejoin: `rejoin_game {gameId, color, clientId?, takeover?}` →
    `game_state {color, started, moves}`.
    If another socket already held that seat, the server closes it with WebSocket close
@@ -670,6 +672,11 @@ Message flow, happy path:
    record keeps the latest request (`takebackRequest`, `{by, ply, declined?}`), which a
    `game_state` carries, and it stands and lapses as a draw offer does (`game/ending.ts`,
    `selectTakebackRequest`); the same refusals apply (`game_not_started`, `game_over`).
+   A player whose request stands on their own turn may play on instead, and the opponent may
+   grant it while that move is on its way: it would still be their turn, on a board two moves
+   back. So such a move names the `ply` it was made at, and the server refuses it with
+   `invalid_move` when the record no longer has that many moves; the player sees the board
+   taken back and the refusal, and moves again. No other move carries `ply`.
 8. A rematch, once the game is over: `offer_rematch` → `rematch_offered {by}` to both; the
    opponent's `decline_rematch` → `rematch_declined {by}` (the side declining), or
    `accept_rematch` (or an `offer_rematch` of their own: both asked) → a new game with both
@@ -1415,9 +1422,9 @@ back the player's last move and the computer's reply if it has made one (`takeBa
 the position before their move. The stand-in answers with a `game_state` of the game as it
 now stands, as the server does for a take-back granted, and the draw offer goes with the
 moves. Taken back while the computer thinks, its answer to the move taken back never lands
-(the worker still finishes that search before it starts on the next). Playing Black, the
-computer's opening move stays; once the game is over (a mate, a draw, a resignation) there
-is nothing to take back.
+(its worker is stopped in the middle of that search, and a new one takes the next). Playing
+Black, the computer's opening move stays; once the game is over (a mate, a draw, a
+resignation) there is nothing to take back.
 
 **The engine** (`client/src/ai/`) is separate from the rules engine, built for speed:
 `position.ts` keeps the board as 125 bytes, cells numbered as `engine/board.ts` numbers
@@ -1677,7 +1684,7 @@ docs/            The README's picture (preview.jpg, from client/scripts/readme-i
 research/piece-values/  How the piece values were measured: test bots (a C port of src/ai) and scripts.
 research/evaluation/  How the expert's numbers were tuned: a C port of src/ai, SPSA and matches (not shipped).
 research/levels/  The players' strength on one Elo scale, their time a move, how the levels err and how they were tuned to play as people do: matches as the game plays them (not shipped).
-.claude/         Claude Code settings, format hook and project skills (check, regen-types, run-3d-chess).
+.claude/         Claude Code settings, format hook and project skills (check, perf-iteration, regen-types, run-3d-chess).
 .github/workflows/  ci.yml (tests, gates, deploy) and claude.yml (@claude on issues and PRs).
 .github/dependabot.yml  Weekly dependency PRs (npm, uv, GitHub Actions).
 ```
@@ -1718,8 +1725,8 @@ cd server && uv run --extra deploy modal app stop 3d-chess-backend-staging -y
 CI (GitHub Actions) runs the server's lint (ruff check and format) and tests, the client's
 lint (ESLint + Prettier check), build and unit tests with coverage, both generated-protocol-type
 checks (`messages.py`, `schema.ts` against `schema.json`), and the E2E suite on every push/PR
-to `main`; the E2E suite is split over six parallel jobs (`E2E_GROUP`: `games`, `session`,
-`framing`, `offers` and `learn`, named in `client/playwright.config.ts` and balanced by
+to `main`; the E2E suite is split over seven parallel jobs (`E2E_GROUP`: `games`, `session`,
+`framing`, `offers`, `learn` and `damage`, named in `client/playwright.config.ts` and balanced by
 their measured time, and `rest`, every spec they don't name),
 and on a failure each job uploads its Playwright HTML report and trace as a workflow
 artifact. On a push to `main`, and only once the server, client and every E2E job pass, it
@@ -1816,9 +1823,9 @@ production build end to end in headless Chromium (`client/scripts/bench-browser.
 software WebGL, so its frame times are only relative; it walks into a game through the UI
 the way the e2e suite does, by role and name, so a change to the way into a game must keep
 it walking). Cases marked ⚠ are adversarial. Numbers compare only between runs on one
-machine; the report records the machine, the commit and each tier's run time. A browser
-section that fails is a "failed" row in the report and fails the tier: `run.mjs` says so
-in the report and exits 1.
+machine; the report records the machine, the commit and each tier's run time. A server or
+browser section that fails is a "failed" row in the report and fails the tier: `run.mjs`
+says so in the report and exits 1.
 
 **The primary rows** (`bench/primary.mjs`) are one number for each moment a player waits
 on (CLAUDE.md "Performance"): the start page usable and answering its first click, a shared
@@ -1827,7 +1834,7 @@ scene opened on such a phone, the first board frame
 (joining a game, playing the computer), a game reopened (a long one, and one against the
 computer on a phone), a finished game's review (from "Review" to every mark in, its marks
 checked the same in every run), a move landing (the player's and the opponent's), a piece
-selected, and the computer's search speed (at a fixed time a move, speed is strength).
+selected, and the computer's search speed (its time over a fixed number of positions).
 Each runs from the player's action (a click, a navigation, the opponent's send) to what
 the player sees,
 never from a point in between, which a change can move without the player noticing. The
@@ -1906,9 +1913,9 @@ different work.
   client replays history defensively — a record it cannot apply, or one that leaves a
   position it cannot evaluate (a captured king), freezes the board at the last good
   position with an explanation instead of crashing — but it cannot repair the record.
-- A game is drawn for want of the material to mate only when the two kings are left alone:
-  any other ending, however short of material, goes on until the fifty moves run out, or
-  the players agree a draw.
+- A game is drawn for want of the material to mate only when no checkmate position exists
+  with the pieces left (`insufficientMaterial`): any other ending, however short of
+  material, goes on until the fifty moves run out, or the players agree a draw.
 - No clock: a player may take as long as they like, and an opponent who has walked away
   can only be resigned against or waited for.
 - A game against the computer lives in the browser that played it: it cannot be opened in

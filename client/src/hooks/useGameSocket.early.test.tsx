@@ -112,6 +112,38 @@ describe('the early socket', () => {
     expect(server.server.clients()).toHaveLength(1);
   });
 
+  // The page's script took the seat, so the session is the game's though the app itself has
+  // sent nothing: kept, it would be refused the next game ("Already in a game")
+  it.each([1, 0])(
+    'is closed on leaving the game its page asked for (answers so far: %i)',
+    async (answers) => {
+      window.history.pushState({}, '', '/game/ABC123');
+      localStorage.setItem(`${ROLE_KEY_PREFIX}ABC123`, 'black');
+      startEarlySocket(WS_URL, keys);
+      await server.connected;
+      await server.nextMessage;
+      const state = { type: 'game_state', color: 'black', started: true, moves: [] };
+      if (answers) server.send(JSON.stringify(state));
+      const { socket } = window.__earlySocket!;
+      const { result } = renderHook(() => useGameSocket());
+      expect(result.current.messages).toHaveLength(answers);
+      act(() => result.current.reset());
+      expect(result.current.messages).toEqual([]);
+      expect(result.current.sessionId).toBe(0);
+      await waitFor(() => expect(result.current.sessionId).toBe(2));
+      expect(socket.readyState).toBe(WebSocket.CLOSED);
+    },
+  );
+
+  it('is kept on the start page, which asks for nothing and resets as it opens', async () => {
+    startEarlySocket(WS_URL, keys);
+    await server.connected;
+    const { result } = renderHook(() => useGameSocket());
+    act(() => result.current.reset());
+    expect(result.current.sessionId).toBe(1);
+    expect(server.server.clients()).toHaveLength(1);
+  });
+
   it('starts its session when it opens after the first render', async () => {
     window.history.pushState({}, '', '/game/XYZ789');
     startEarlySocket(WS_URL, keys);

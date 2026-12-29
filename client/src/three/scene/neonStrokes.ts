@@ -213,8 +213,9 @@ const strokeRunOn = (
 
 /**
  * The corners of a segment's quad on screen (pixels), from its ends, the
- * points before and after them, and the tube's radius at each end (the CPU
- * twin of STROKE_VERTEX's span, for tests).
+ * points before and after them, and the tube's radius at each end: the span
+ * of STROKE_VERTEX in JS, for tests (e2e/shaderTwins.spec.ts holds the two
+ * to the same numbers).
  */
 export const strokeQuad = (
   p: readonly [number, number],

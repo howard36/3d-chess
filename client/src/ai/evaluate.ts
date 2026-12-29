@@ -1,5 +1,5 @@
 // How the computer judges a position, in centipawns for the side to move,
-// by one of two sets of numbers (numbers.ts): the levels' or the expert's.
+// by the numbers for what the player knows (numbers.ts, Knowledge).
 //
 // Material and position together, in tables per piece and cell (position.ts):
 // pieces brought out towards the middle of the cube, pawns pushed on towards

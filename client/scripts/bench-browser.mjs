@@ -2205,14 +2205,14 @@ async function clickAnyMove(page) {
 }
 
 async function computerSection(browser) {
-  // The level that searches for its whole time (the others stop at their
-  // depth first), so its speed is the positions it gets through
+  // The strongest level: it searches up to a budget of positions, not for a
+  // set time (src/ai/levels.ts), so a faster search answers sooner
   const level = 'Hard';
   await section(
     'computer',
     {
       title: 'Playing the computer',
-      intro: `A game against the computer, ${CFG.computerRuns} run(s), each in a new browser profile (${VIEWPORTS.desktop.label}). The player clicks “Play the computer” on the start page, then White, then ${level}, and the lobby plays its way into the game with full motion. The player then makes ${CFG.computerMoves} moves on the board, and the computer answers each one. The computer’s search runs in a worker, which starts (and fetches its code) at the computer’s first move, and searches for a fixed time per level (${level}: 1,800 ms). The app then waits a random, human-like pause before it plays the move (\`thinkTime\`); that pause is not timed here. “Time to answer” runs from the page asking the worker for a move to the worker’s reply. ${SW_NOTE}`,
+      intro: `A game against the computer, ${CFG.computerRuns} run(s), each in a new browser profile (${VIEWPORTS.desktop.label}). The player clicks “Play the computer” on the start page, then White, then ${level}, and the lobby plays its way into the game with full motion. The player then makes ${CFG.computerMoves} moves on the board, and the computer answers each one. The computer’s search runs in a worker, which starts (and fetches its code) at the computer’s first move, and searches to a depth or a budget of positions set by the level (\`ai/levels.ts\`), not for a fixed time. The app then waits a random, human-like pause before it plays the move (\`thinkTime\`); that pause is not timed here. “Time to answer” runs from the page asking the worker for a move to the worker’s reply. ${SW_NOTE}`,
       columns: ['Measure', 'median', 'p95', 'max', 'n', 'Notes'],
       align: ['l', 'r', 'r', 'r', 'r', 'l'],
       timeoutMs: QUICK ? 150000 : 300000,

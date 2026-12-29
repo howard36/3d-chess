@@ -36,8 +36,8 @@ export interface ComputerGame {
 
 /**
  * The computer accepts a draw only when it stands this badly or worse, in
- * centipawns for its own side: about a minor piece and a half down, or
- * facing a winning attack.
+ * centipawns for its own side: about a pawn and a half down, or facing a
+ * winning attack.
  */
 export const ACCEPTS_DRAW_AT = -150;
 
@@ -90,7 +90,7 @@ export const snapshot = (game: ComputerGame): GameState => {
 /** Whether the game has ended (mated, drawn, resigned), or cannot go on. */
 export function isOver(game: ComputerGame): boolean {
   if (game.ending) return true;
-  // By the game's own rules (history.ts): mate, stalemate, the kings alone,
+  // By the game's own rules (history.ts): mate, stalemate, insufficient material,
   // a repetition or the fifty moves, or a record that cannot be played on
   const history = deriveHistory([
     { type: 'game_state', color: game.color, started: true, moves: game.moves },

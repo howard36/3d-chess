@@ -156,7 +156,11 @@ const outlineDistance = (hull: P2[], [px, py]: P2, below = 1) => {
   return inside ? -d : d;
 };
 
-/** The shade at a point on screen, 0–1 (the CPU twin of TOWER_SHADE, for tests). */
+/**
+ * The shade at a point on screen, 0–1: TOWER_SHADE in JS, for what the scene
+ * decides by it (a sculpture gone with the shade over it, a figure of stars
+ * drawn clear of it). e2e/shaderTwins.spec.ts holds the two to the same numbers.
+ */
 export const shadeAt = (hull: P2[] | null, p: P2, below = shadeBelow.value) =>
   hull && hull.length >= 3
     ? 1 - MathUtils.smoothstep(outlineDistance(hull, p, below), -0.25 * SHADE_WIDTH, SHADE_WIDTH)

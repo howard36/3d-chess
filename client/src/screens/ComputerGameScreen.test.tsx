@@ -185,6 +185,34 @@ it('takes the player’s move back at once, and the computer’s reply with it',
   expect(screen.queryByTestId('takeback-pending')).toBeNull();
 });
 
+it('says each take-back in a row: the live region’s text changes every time', async () => {
+  saveComputerGame({
+    id: 'g10',
+    color: 'white',
+    difficulty: 'easy',
+    started: true,
+    moves: [
+      { by: 'white', from: 'Bc2', to: 'Cc2' },
+      { by: 'black', from: 'Dc4', to: 'Cc4' },
+      { by: 'white', from: 'Bb2', to: 'Cb2' },
+      { by: 'black', from: 'Db4', to: 'Cb4' },
+      { by: 'white', from: 'Ba2', to: 'Ca2' },
+      { by: 'black', from: 'Da4', to: 'Ca4' },
+    ],
+  });
+  render(at('g10'));
+  const takeBack = await screen.findByRole('button', { name: 'Take back move' });
+  const announcer = screen.getByTestId('move-announcer');
+  for (const left of ['4', '2', '0']) {
+    const before = announcer.textContent;
+    await userEvent.click(takeBack);
+    expect(announcer).toHaveAttribute('data-move-count', left);
+    expect(announcer).toHaveTextContent('Move taken back. Your move.');
+    // A screen reader says nothing when the text is as it was
+    expect(announcer.textContent).not.toBe(before);
+  }
+});
+
 it('plays again at once after the game: the same level, the colours swapped', async () => {
   saveComputerGame({
     id: 'g7',

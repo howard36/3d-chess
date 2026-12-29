@@ -11,6 +11,9 @@ interface CameraControlsProps {
   maxPolarAngle?: number;
 }
 
+/** OrbitControls' listeners for the Control key (r186), not public API. */
+type ControlKey = Record<'_interceptControlDown' | '_interceptControlUp', EventListener>;
+
 /**
  * The game's camera control: the player turns the view about the board's
  * centre and zooms, nothing else. Pan is off everywhere (right-drag,
@@ -66,7 +69,17 @@ export function CameraControls({
 
   React.useEffect(() => {
     controls.connect(element);
-    return () => controls.disconnect();
+    // three.js listens for the Control key on the element's document, and
+    // looks for that document again to stop: by the time a canvas's effects
+    // are cleaned up it is off the page, so the search ends at its own
+    // wrapper and the listener would stay, holding the canvas in memory
+    const page = element.getRootNode();
+    const { _interceptControlDown, _interceptControlUp } = controls as unknown as ControlKey;
+    return () => {
+      controls.disconnect();
+      page.removeEventListener('keydown', _interceptControlDown, true);
+      page.removeEventListener('keyup', _interceptControlUp, true);
+    };
   }, [controls, element]);
 
   useTouchSafeControls(controls as unknown as OrbitPointerState, element);

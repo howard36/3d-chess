@@ -61,7 +61,8 @@
 // --from <dir> runs nothing: it renders the report from a run's raw output
 // already on disk (bench/out, or a copy), e.g. to compare two saved runs.
 
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import {
   cpSync,
   existsSync,
@@ -74,6 +75,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
+import { text } from 'node:stream/consumers';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -152,24 +155,42 @@ const MAIN = { root: ROOT, out: OUT_DIR, rounds: ROUNDS, repeat: REPEAT, python:
 
 const log = (msg) => process.stderr.write(`[bench] ${msg}\n`);
 
-/** Runs a command, streaming its output to stderr; returns { ok, seconds, tail }. */
-function run(label, cmd, cmdArgs, opts = {}) {
+/** The command run() waits on. */
+let running = null;
+
+// Stopped (Ctrl-C, an agent's timeout), it first stops that command and what it
+// started: npx passes no signal on, and bench-browser.mjs needs the time to
+// close its browser and servers
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => {
+    if (!running) process.exit(130);
+    running.once('close', () => process.exit(130));
+    process.kill(-running.pid, 'SIGTERM');
+  });
+}
+
+/** Runs a command, then writes the end of its output to stderr; returns { ok, seconds, tail }. */
+async function run(label, cmd, cmdArgs, opts = {}) {
   log(`${label}: ${cmd} ${cmdArgs.join(' ')}`);
   const start = Date.now();
-  const res = spawnSync(cmd, cmdArgs, {
+  // Not spawnSync: no signal's handler runs while it waits
+  running = spawn(cmd, cmdArgs, {
     stdio: ['ignore', 'pipe', 'pipe'],
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
+    detached: true, // its own process group, stopped as one
     ...opts,
     env: { ...process.env, ...(opts.env ?? {}) },
   });
-  const output = `${res.stdout ?? ''}${res.stderr ?? ''}`;
+  const [stdout, stderr, [code, signal]] = await Promise.all([
+    text(running.stdout),
+    text(running.stderr),
+    once(running, 'close').catch((e) => [e.code]),
+  ]);
+  running = null;
+  const output = stdout + stderr;
   process.stderr.write(output.split('\n').slice(-15).join('\n') + '\n');
   const seconds = (Date.now() - start) / 1000;
-  const ok = res.status === 0;
-  log(
-    `${label}: ${ok ? 'done' : `FAILED (exit ${res.status ?? res.signal})`} in ${seconds.toFixed(0)} s`,
-  );
+  const ok = code === 0;
+  log(`${label}: ${ok ? 'done' : `FAILED (exit ${code ?? signal})`} in ${seconds.toFixed(0)} s`);
   return { ok, seconds, tail: output.split('\n').slice(-25).join('\n') };
 }
 
@@ -257,7 +278,7 @@ function mergeRounds(vitest) {
   };
 }
 
-function runClient(ctx = MAIN) {
+async function runClient(ctx = MAIN) {
   const client = join(ctx.root, 'client');
   const meta = join(ctx.out, 'client-meta');
   rmSync(meta, { recursive: true, force: true });
@@ -270,7 +291,7 @@ function runClient(ctx = MAIN) {
   const rawJson = join(ctx.out, 'client-vitest.rounds.json');
   rmSync(rawJson, { force: true });
   const steps = [
-    run(
+    await run(
       `client benches (${ctx.rounds} round${ctx.rounds > 1 ? 's' : ''})`,
       'npx',
       [
@@ -293,7 +314,7 @@ function runClient(ctx = MAIN) {
   // skipped when the tier is narrowed to some files or cases
   if (!FILES.length && !GREP) {
     steps.push(
-      run(
+      await run(
         'client startup',
         process.execPath,
         ['--expose-gc', 'node_modules/vite-node/dist/cli.mjs', 'bench/startup.ts'],
@@ -349,7 +370,7 @@ function mergeRepeats(runs) {
 }
 
 /** Runs a tier REPEAT times into `<name>.json` (merged), keeping each run's output beside it. */
-function runRepeated(tier, cmd, argsFor, cwd, ctx) {
+async function runRepeated(tier, cmd, argsFor, cwd, ctx) {
   const out = join(ctx.out, `${tier}.json`);
   rmSync(out, { force: true });
   const steps = [];
@@ -358,7 +379,7 @@ function runRepeated(tier, cmd, argsFor, cwd, ctx) {
     const each = ctx.repeat > 1 ? join(ctx.out, `${tier}.run${i}.json`) : out;
     rmSync(each, { force: true });
     const label = ctx.repeat > 1 ? `${tier}, run ${i} of ${ctx.repeat}` : tier;
-    steps.push(run(label, cmd, argsFor(each), { cwd }));
+    steps.push(await run(label, cmd, argsFor(each), { cwd }));
     const data = readJson(each);
     if (data) datas.push(data);
   }
@@ -724,9 +745,8 @@ function machineState(lastEnd) {
  * waiting on it) before a run: the run before one leaves ~23% behind for its
  * first seconds (1016:AA1). Without /proc it does not wait.
  */
-function settle() {
+async function settle() {
   const start = Date.now();
-  const cell = new Int32Array(new SharedArrayBuffer(4));
   for (;;) {
     let cpu = NaN;
     try {
@@ -735,7 +755,7 @@ function settle() {
       // No pressure file (macOS, an old kernel): nothing to wait on
     }
     if (!(cpu >= 2) || Date.now() - start > 60000) return;
-    Atomics.wait(cell, 0, 0, 1000);
+    await sleep(1000);
   }
 }
 
@@ -890,7 +910,7 @@ function tiersFromDiff(sha) {
   };
 }
 
-function abMain() {
+async function abMain() {
   const { dir, sha, python: basePython } = baseWorktree(BASE);
   const headDir = headWorktree();
   const appFiles = appChanges(sha);
@@ -915,7 +935,7 @@ function abMain() {
     if (!cleaned) [dir, headDir].forEach(removeWorktree);
     cleaned = true;
   };
-  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => (clean(), process.exit(130)));
+  process.on('exit', clean); // stopped by a signal
   try {
     for (let pair = 0; pair < PAIRS; pair++) {
       // Base first, then head first, and so on: a drift of the machine over the
@@ -931,12 +951,12 @@ function abMain() {
         rmSync(ctx.out, { recursive: true, force: true });
         mkdirSync(ctx.out, { recursive: true });
         log(`pair ${pair + 1} of ${PAIRS}: ${side}`);
-        settle();
+        await settle();
         machine.push({ pair: pair + 1, side, ...machineState(lastEnd) });
         const results = {};
-        if (tiers.includes('client')) results.client = runClient(ctx);
-        if (tiers.includes('server')) results.server = runServer(ctx);
-        if (tiers.includes('browser')) results.browser = runBrowser(ctx);
+        if (tiers.includes('client')) results.client = await runClient(ctx);
+        if (tiers.includes('server')) results.server = await runServer(ctx);
+        if (tiers.includes('browser')) results.browser = await runBrowser(ctx);
         for (const [tier, r] of Object.entries(results)) {
           if (!r.ok) failures.push({ side, pair: pair + 1, tier, tail: r.tail });
         }
@@ -1231,7 +1251,7 @@ function abMain() {
 // --- Main ----------------------------------------------------------------------------
 
 mkdirSync(OUT_DIR, { recursive: true });
-if (BASE) abMain();
+if (BASE) await abMain();
 // Before anything runs: the baseline may be bench/out itself, which this run overwrites
 const BASELINE = COMPARE ? loadBaseline(resolve(COMPARE)) : null;
 let started, finished, env, quick;
@@ -1245,9 +1265,9 @@ if (FROM) {
   started = new Date();
   env = environment();
   quick = QUICK;
-  if (ONLY.includes('client')) results.client = runClient();
-  if (ONLY.includes('server')) results.server = runServer();
-  if (ONLY.includes('browser')) results.browser = runBrowser();
+  if (ONLY.includes('client')) results.client = await runClient();
+  if (ONLY.includes('server')) results.server = await runServer();
+  if (ONLY.includes('browser')) results.browser = await runBrowser();
   finished = new Date();
   const tiers = Object.fromEntries(
     Object.entries(results).map(([tier, r]) => [

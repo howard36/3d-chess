@@ -66,7 +66,8 @@ const screenPoints = (
 /**
  * Every target the player can act on, as it stands on screen: a piece's hit
  * proxy (PieceMesh); a destination's mark (Board's disc), with the piece a
- * capture takes. `cellOf` names the cell a piece's group stands on.
+ * capture takes. `cellOf` names the cell a piece's group stands on. The
+ * matrices under `grid` and the camera's must be up to date.
  */
 export function measureTapTargets(
   grid: Object3D,
@@ -76,8 +77,6 @@ export function measureTapTargets(
   actionable: Actionable,
   cellOf: (piece: Object3D) => string | undefined,
 ): TapTarget[] {
-  grid.updateWorldMatrix(true, true);
-  camera.updateMatrixWorld();
   const points = new Map<string, ScreenPoint[]>();
   const add = (cell: string, more: ScreenPoint[]) =>
     points.set(cell, [...(points.get(cell) ?? []), ...more]);
@@ -107,7 +106,8 @@ const ndc = new Vector2();
  * What a tap at `at` (CSS px of a `width` x `height` canvas) hits first on
  * the board under `grid`, as r3f would hear it: a piece's hit proxy, or a
  * destination's mark (the empty squares' boxes take no tap of their own).
- * A capture's victim stands for its destination.
+ * A capture's victim stands for its destination. The matrices must be up to
+ * date, as for measureTapTargets.
  */
 export function directHit(
   grid: Object3D,
@@ -177,10 +177,20 @@ export function useTouchIntent(
     const root = grid.current;
     if (!root) return;
     const actionable = actions.actionable();
-    const targets = measureTapTargets(root, view, width, height, actionable, pieceCell);
-    const direct = directHit(root, view, at, width, height, actionable.destinations, pieceCell);
-    const hit = direct && targets.some((t) => t.id === direct.cell) ? direct.cell : null;
-    const decision = decideTap(at, targets, { holding: actionable.held !== null, direct: hit });
+    const { pieces, destinations, held } = actionable;
+    // (the board may have changed since the last frame drew it)
+    root.updateWorldMatrix(true, true);
+    view.updateMatrixWorld();
+    const direct = directHit(root, view, at, width, height, destinations, pieceCell);
+    const hit =
+      direct && (pieces.has(direct.cell) || destinations.has(direct.cell)) ? direct : null;
+    // A target the ray hits takes the tap, whatever stands near it (decideTap):
+    // only a tap that hits none needs their shapes on screen, thousands of
+    // points to project, most of what deciding a tap costs
+    const targets = hit
+      ? [tapTarget(hit.cell, hit.kind, [])]
+      : measureTapTargets(root, view, width, height, actionable, pieceCell);
+    const decision = decideTap(at, targets, { holding: held !== null, direct: hit && hit.cell });
     if (decision.act === 'take') {
       const target = targets.find((t) => t.id === decision.id)!;
       actions.act(target.id, target.kind);
@@ -196,16 +206,17 @@ export function useTouchIntent(
     // The finger down now, while it may still be a tap: where it touched, and
     // the view as it was then (the view turns under a finger that rolls)
     let finger: { id: number; x: number; y: number; view: Camera } | null = null;
-    const fingers = new Set<number>();
     const down = (e: PointerEvent) => {
       pressedBy.current = e.pointerType;
       if (e.pointerType !== 'touch') return;
-      fingers.add(e.pointerId);
-      // A second finger (a pinch) is no tap
-      finger =
-        fingers.size === 1
-          ? { id: e.pointerId, x: e.clientX, y: e.clientY, view: camera.clone() }
-          : null;
+      finger = { id: e.pointerId, x: e.clientX, y: e.clientY, view: camera.clone() };
+    };
+    // A second finger (a pinch) is no tap. The browser's own list, sent right
+    // after a finger's pointerdown, says how many are down: a count kept here
+    // would stay one too high after an up the browser lost
+    // (useTouchSafeControls.ts), and no later tap would be heard
+    const touchStart = (e: TouchEvent) => {
+      if (e.targetTouches.length > 1) finger = null;
     };
     const move = (e: PointerEvent) => {
       // A finger that travels turns the view: no tap
@@ -214,7 +225,6 @@ export function useTouchIntent(
       }
     };
     const up = (e: PointerEvent) => {
-      fingers.delete(e.pointerId);
       const was = finger;
       if (!was || e.pointerId !== was.id) return;
       finger = null;
@@ -230,12 +240,14 @@ export function useTouchIntent(
     };
     const options = { capture: true, passive: true } as const;
     el.addEventListener('pointerdown', down, options);
+    el.addEventListener('touchstart', touchStart, options);
     el.addEventListener('pointermove', move, options);
     el.addEventListener('pointerup', up, options);
     el.addEventListener('pointercancel', up, options);
     el.addEventListener('contextmenu', menu, { capture: true });
     return () => {
       el.removeEventListener('pointerdown', down, options);
+      el.removeEventListener('touchstart', touchStart, options);
       el.removeEventListener('pointermove', move, options);
       el.removeEventListener('pointerup', up, options);
       el.removeEventListener('pointercancel', up, options);

@@ -6,6 +6,7 @@ import {
   RGBAFormat,
   UnsignedByteType,
 } from 'three';
+import { shared } from './dispose';
 
 // The stone the armies are cut from, close up: one small tile, worked out on
 // the CPU the first time a piece is drawn (a few milliseconds), that holds in
@@ -120,7 +121,7 @@ let map: DataTexture | null = null;
 /** The stone's tile, made once and shared by every piece (never disposed). */
 export const grainMap = (): DataTexture => {
   if (map) return map;
-  map = new DataTexture(grainTexels(), SIZE, SIZE, RGBAFormat, UnsignedByteType);
+  map = shared(new DataTexture(grainTexels(), SIZE, SIZE, RGBAFormat, UnsignedByteType));
   map.wrapS = map.wrapT = RepeatWrapping;
   map.magFilter = LinearFilter;
   map.minFilter = LinearMipmapLinearFilter;

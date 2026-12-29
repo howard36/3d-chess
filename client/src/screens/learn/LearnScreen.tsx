@@ -49,16 +49,18 @@ const LessonView = ({ lesson, back }: { lesson: Lesson; back: string | null }) =
   const navigate = (to: string, options: { replace?: boolean } = {}) =>
     routerNavigate(to, back ? { ...options, state: { back } } : options);
   const leave = () => routerNavigate(back ?? '/');
-  // The lesson's step and the position the player is trying moves in, set
-  // afresh for each lesson, each step and each start over (a fresh board,
-  // epoch: it plays only the moves made after it mounts). Reset while
-  // rendering, so no frame shows the last lesson's position under this one's
-  // words.
+  // The lesson's step, the position the player is trying moves in and the
+  // promotion moves offered there, set afresh for each lesson, each step and
+  // each start over (a fresh board, epoch: it plays only the moves made after
+  // it mounts). Reset while rendering, so no frame shows the last lesson's
+  // position under this one's words, nor its promotion dialog, whose moves
+  // only its own position can play.
   const begin = (stepIndex: number, epoch: number) => ({
     lesson: lesson.id,
     stepIndex,
     epoch,
     practice: startPractice(lesson.steps[stepIndex]),
+    promotion: null as Move[] | null,
   });
   const [run, setRun] = React.useState(() => begin(0, 0));
   if (run.lesson !== lesson.id) setRun(begin(0, run.epoch + 1));
@@ -69,7 +71,10 @@ const LessonView = ({ lesson, back }: { lesson: Lesson; back: string | null }) =
   const setStepIndex = (i: number) => setRun(begin(i, run.epoch + 1));
   const startOver = () => setRun(begin(stepIndex, run.epoch + 1));
   const play = (move: Move) => setRun((r) => ({ ...r, practice: practise(r.practice, move) }));
-  const [promotion, setPromotion] = React.useState<Move[] | null>(null);
+  const promotion = current ? run.promotion : null;
+  const setPromotion = (choices: Move[] | null) => setRun((r) => ({ ...r, promotion: choices }));
+  // Everything behind the dialog is out of the keyboard's reach, as in a game
+  const behindDialog = !!promotion;
 
   const index = LESSONS.indexOf(lesson);
   const nextLesson = LESSONS[index + 1];
@@ -94,7 +99,7 @@ const LessonView = ({ lesson, back }: { lesson: Lesson; back: string | null }) =
 
   return (
     <main className="learn" data-testid="learn" data-card={beside ? 'beside' : 'below'}>
-      <div className="learn-stage">
+      <div className="learn-stage" inert={behindDialog}>
         <ChunkBoundary canvas onFail={() => setNoBoard(true)}>
           <React.Suspense fallback={null}>
             <LearnCanvas
@@ -102,13 +107,13 @@ const LessonView = ({ lesson, back }: { lesson: Lesson; back: string | null }) =
               boardKey={`${run.lesson}-${run.epoch}`}
               onMove={play}
               onChoosePromotion={setPromotion}
-              disabled={!!promotion}
+              disabled={behindDialog}
             />
           </React.Suspense>
         </ChunkBoundary>
       </div>
       {/* Home where the lobby has it */}
-      <header className="lobby-top">
+      <header className="lobby-top" inert={behindDialog}>
         <button className="button-link" onClick={leave}>
           <Arrow to="left" />
           <span className="caps">{back ? 'Game' : 'Home'}</span>
@@ -116,6 +121,7 @@ const LessonView = ({ lesson, back }: { lesson: Lesson; back: string | null }) =
       </header>
       <section
         className="learn-card hud-glass"
+        inert={behindDialog}
         aria-labelledby="learn-title"
         data-lesson={lesson.id}
         data-steps={lesson.steps.length > 1 || undefined}

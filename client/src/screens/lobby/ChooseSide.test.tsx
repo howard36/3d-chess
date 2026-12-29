@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -62,6 +64,12 @@ const created = (color: 'white' | 'black', gameId = 'ABC123'): WebSocketMessage 
 });
 
 const settle = () => act(() => view!.onSettled!());
+
+/**
+ * Lets the page move on, if it is going to: it does in a promise's callback
+ * (ready), so a check made before this that it has stayed could never fail.
+ */
+const letItMoveOn = () => act(async () => {});
 
 const white = () => screen.getByRole('button', { name: 'White' });
 const random = () => screen.getByRole('button', { name: 'Random' });
@@ -209,6 +217,7 @@ describe('choosing a side', () => {
     // The answer first: the role is kept at once, the page stays for the moment
     rerender(at(fakeSocket([created('black')], send)));
     expect(getStoredRole('ABC123')).toBe('black');
+    await letItMoveOn();
     expect(screen.getByTestId('choose-side')).toBeInTheDocument();
 
     settle();
@@ -322,6 +331,7 @@ describe('choosing a side', () => {
     expect(screen.queryByText(/Couldn't start a game/)).not.toBeInTheDocument();
     rerender(at(fakeSocket([...refused, created('black')], send)));
     expect(getStoredRole('ABC123')).toBe('black');
+    await letItMoveOn();
     expect(screen.queryByText(/game page/)).not.toBeInTheDocument();
     settle();
     expect(await screen.findByText('game page ABC123 by REPLACE')).toBeInTheDocument();
@@ -443,6 +453,7 @@ describe('against the computer', () => {
     const ended = () =>
       Object.assign(new Event('animationend', { bubbles: true }), { animationName: 'lobby-out' });
     fireEvent(level('Easy'), ended());
+    await letItMoveOn();
     expect(screen.queryByText(/^game page/)).toBeNull();
     // As they go, the game's page opens on the computer's arrival (jsdom has
     // no AnimationEvent to carry the animation's name)
@@ -468,6 +479,38 @@ describe('against the computer', () => {
     await userEvent.tab();
     expect(level('Easy')).toHaveFocus();
     expect(level('Easy')).not.toHaveAttribute('data-quiet-focus');
+  });
+
+  it('takes no press on a level that has just come up under the side’s: the pick, doubled', () => {
+    // The page's own stylesheet says what a press can reach
+    const style = document.createElement('style');
+    style.textContent = readFileSync(join(process.cwd(), 'src/index.css'), 'utf8');
+    document.head.append(style);
+    vi.useFakeTimers();
+    try {
+      render(computerAt(fakeSocket()));
+      fireEvent.click(white());
+      settle();
+      const takesPress = () => getComputedStyle(level('Easy')).pointerEvents === 'auto';
+      expect(level('Easy')).toHaveFocus();
+      expect(takesPress()).toBe(false);
+      act(() => vi.advanceTimersByTime(300));
+      expect(takesPress()).toBe(false);
+      // Soon enough for a player who has read them
+      act(() => vi.advanceTimersByTime(100));
+      expect(takesPress()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      style.remove();
+    }
+  });
+
+  it('takes a key on a level at once', async () => {
+    render(computerAt(fakeSocket()));
+    await userEvent.click(white());
+    settle();
+    await userEvent.keyboard('{Enter}');
+    expect(level('Easy')).toHaveAttribute('data-chosen');
   });
 
   it('leaves the side to the coin, then asks for the level', async () => {

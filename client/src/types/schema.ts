@@ -180,6 +180,10 @@ export interface Move {
   from: string;
   to: string;
   promotion?: Promotion;
+  /**
+   * How many moves had been played on the board it was made on. When given, the move is refused if the game no longer has that many: a take-back was granted while it was on its way.
+   */
+  ply?: number;
 }
 export interface MoveMade {
   type: "move_made";

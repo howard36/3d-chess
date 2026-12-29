@@ -6,6 +6,8 @@ import { RICH_FIELD, richField } from './skyStars';
 import { bandFrame, bandLight } from './skyMilkyWay';
 import { figureInView, traceables } from './skyEvents';
 import { angleBetween, DEG, elevationOf, placeStar } from './skyPlace';
+import { updateTowerOutline } from './mask';
+import { eyeAt } from './testKit';
 import { LEVEL_COLORS, PALETTE, SKY_DETAIL } from './palette';
 
 // The sky's detail: where its figures stand, that its hidden puzzles are
@@ -74,6 +76,21 @@ describe('the charted figures', () => {
       expect(along.getX(v)).toBeGreaterThanOrEqual(0);
       expect(along.getX(v)).toBeLessThanOrEqual(1);
     }
+    // Numbered by length, 0 where a figure's first line starts to 1 where its
+    // last one ends, so a trace's light runs along them at an even pace
+    for (const { id } of entries) {
+      const own = Array.from({ length: pos.count }, (_, v) => v).filter(
+        (v) => figure.getX(v) === id,
+      );
+      const ends = own.map((v) => new Vector3().fromBufferAttribute(pos, v));
+      const steps = ends.map((p, k) => (k % 2 ? p.distanceTo(ends[k - 1]) : 0));
+      const total = steps.reduce((a, b) => a + b);
+      let run = 0;
+      own.forEach((v, k) => {
+        run += steps[k];
+        expect(along.getX(v)).toBeCloseTo(run / total, 5);
+      });
+    }
     // Every end that is a star's (not a mark's, such as the castling arc's)
     const starEnds = entries.flatMap((e) =>
       e.plan.c.lines.flat().filter((i) => i < e.plan.c.stars.length),
@@ -88,16 +105,25 @@ describe('the charted figures', () => {
   });
 
   it('lets a trace light only a figure wholly in frame and clear of the tower', () => {
-    const camera = new PerspectiveCamera(36, 1.6, 0.1, 1000);
-    camera.position.set(0, 0, 0);
+    const aspect = 16 / 9;
     const [knight] = traceables(majorEntries(SKY_PLAN));
-    const at = knight.points[0].clone().normalize();
-    camera.lookAt(at.multiplyScalar(10));
-    camera.updateMatrixWorld();
-    expect(figureInView(camera, 1.6, knight.points)).toBe(true);
-    camera.lookAt(new Vector3(-at.x, at.y, -at.z));
-    camera.updateMatrixWorld();
-    expect(figureInView(camera, 1.6, knight.points)).toBe(false);
+    // The game's lowest view, turned about the tower this many degrees from
+    // the side that has the knight right behind it
+    const lit = (turn: number) => {
+      const camera = new PerspectiveCamera(36, aspect, 0.1, 1000);
+      camera.position.set(...eyeAt(SKY_PLAN[0].azimuth + 180 + turn, -14, 16));
+      camera.lookAt(0, 0, 0);
+      updateTowerOutline(camera, aspect);
+      return figureInView(camera, aspect, knight.points);
+    };
+    expect(lit(0)).toBe(false);
+    for (const side of [-1, 1]) {
+      expect(lit(side * 24)).toBe(true);
+      // Its near stars still in frame, the far ones past the edge
+      expect(lit(side * 30)).toBe(false);
+    }
+    // Behind the camera
+    expect(lit(180)).toBe(false);
   });
 });
 

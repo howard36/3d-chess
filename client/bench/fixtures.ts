@@ -117,9 +117,10 @@ export function playGame(
 
 /**
  * The endless game: both sides shuffle a knight out and back (Ab1-Aa3,
- * Ed5-Ee3, Aa3-Ab1, Ee3-Ed5, ...). The rules have no repetition or
- * fifty-move draw, so this is a legal game of any length: the adversarial
- * case for anything that replays the whole record.
+ * Ed5-Ee3, Aa3-Ab1, Ee3-Ed5, ...). The game would call it a draw by
+ * repetition at ply 8, but a replay runs through the whole record: the
+ * adversarial case for anything that does (longGame.ts has a long game that
+ * the rules allow).
  */
 export function shuffleRecords(plies: number): MoveRecord[] {
   const cycle: MoveRecord[] = [

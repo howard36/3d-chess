@@ -15,6 +15,7 @@ import { noRaycast } from './noRaycast';
 import { Jolt, Lift, PIECE_LIFT, Topple } from './pieceMotion';
 import { layout, PIECE_SCALE } from './scene/palette';
 import { PieceBody } from './scene/pieces';
+import { shared } from './scene/dispose';
 
 export type PieceMeshProps = JSX.IntrinsicElements['group'] & {
   type: PieceType;
@@ -60,7 +61,7 @@ const PIECE_TYPES = new Set<string>(Object.values(PieceType));
 /** Opts an object's whole subtree out of raycasting (three skips its children). */
 const skipSubtree = () => false as const;
 // Never drawn (the proxy is invisible), but Mesh.raycast needs a material
-const proxyMaterial = new MeshBasicMaterial();
+const proxyMaterial = shared(new MeshBasicMaterial());
 // The proxy takes in the body at its highest, held
 const EXTRA = PIECE_LIFT.selected;
 // Until a body has been measured (or when it draws nothing): a generic piece
@@ -138,9 +139,9 @@ const proxyGeometry = (body: NonNullable<ReturnType<typeof measureBody>>) => {
 
 // --- The piece --------------------------------------------------------------------
 
-// Memoized: a piece is up to 13 meshes, and the board re-renders on every
-// selection change and incoming message. Board passes referentially stable
-// position arrays and handlers so the shallow comparison actually skips.
+// Memoized: the board re-renders on every selection change and incoming
+// message. Board passes referentially stable position arrays and handlers so
+// the shallow comparison actually skips.
 export const PieceMesh: React.FC<PieceMeshProps> = React.memo(function PieceMesh({
   type,
   color,

@@ -1,4 +1,6 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BufferGeometry } from 'three';
 import { PieceType } from '../../engine/pieces';
 import { pieceSet } from '../pieces';
 import { PART_ID, WELL_ID, wholePiece, bakedSet, preloadBakedSet } from './occlusion';
@@ -59,6 +61,35 @@ describe('baked occlusion', () => {
     expect(mean(wall)).toBeGreaterThan(0.85);
   });
 
+  it('draws every piece with its precomputed occlusion, none worked out in the browser', async () => {
+    // A piece that leaves its stored occlusion unused bakes its own, the same
+    // bytes, only slower: store a value no bake gives, and look for it
+    const STORED = 2;
+    vi.resetModules();
+    vi.doMock('./occlusionData', async (importOriginal) => {
+      const original = await importOriginal<typeof import('./occlusionData')>();
+      const decodeOcclusion: typeof original.decodeOcclusion = (data) => {
+        const decoded = original.decodeOcclusion(data);
+        for (const type of Object.values(PieceType))
+          decoded[type]?.forEach((ao) => ao.fill(STORED));
+        return decoded;
+      };
+      return { ...original, decodeOcclusion };
+    });
+    try {
+      const { loadPieceData } = await import('../pieces/pieceData');
+      await loadPieceData();
+      const fresh = await import('./occlusion');
+      const workedOut = Object.values(PieceType).filter((type) => {
+        const uv = fresh.wholePiece(type).getAttribute('uv');
+        return Array.from({ length: uv.count }, (_, i) => uv.getX(i)).some((ao) => ao !== STORED);
+      });
+      expect(workedOut).toEqual([]);
+    } finally {
+      vi.doUnmock('./occlusionData');
+    }
+  });
+
   it('bakes into copies, never the shared set', () => {
     expect(bakedSet()[PieceType.Pawn].body).not.toBe(pieceSet()[PieceType.Pawn].body);
     expect(pieceSet()[PieceType.Pawn].body.getAttribute('uv')).not.toBe(
@@ -81,19 +112,36 @@ describe('before the set’s data has loaded (the lobby)', () => {
 
 describe('preloadBakedSet', () => {
   afterEach(() => {
-    vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
   it('builds the set one piece per task, on timers where there is no idle callback (Safari, iOS)', async () => {
-    vi.useFakeTimers();
+    // A set nothing has drawn from yet: a piece is baked once, then kept
+    vi.resetModules();
+    const fresh = await import('./occlusion');
+    const source = (await import('../pieces')).pieceSet();
+    const { loadPieceData } = await import('../pieces/pieceData');
+    const tasks: (() => void)[] = [];
+    const timer = vi.fn((run: () => void) => tasks.push(run));
     vi.stubGlobal('requestIdleCallback', undefined);
-    const timer = vi.spyOn(window, 'setTimeout');
-    preloadBakedSet();
+    vi.stubGlobal('setTimeout', timer);
+    const clone = vi.spyOn(BufferGeometry.prototype, 'clone');
+    fresh.preloadBakedSet();
+    await loadPieceData();
     // One task per piece, each asking for the next, and the last finding
     // none: the king's, then the others' once their data is in
-    for (let i = 0; i < 20 && vi.getTimerCount() > 0; i++) await vi.runOnlyPendingTimersAsync();
-    expect(timer).toHaveBeenCalledTimes(Object.values(PieceType).length + 2);
+    const types = Object.values(PieceType);
+    const baked: PieceType[][] = [];
+    for (let i = 0; i < 20 && tasks.length > 0; i++) {
+      clone.mockClear();
+      tasks.shift()!();
+      // Baking a piece copies its parts
+      const copied = new Set(clone.mock.contexts);
+      baked.push(types.filter((type) => copied.has(source[type].body)));
+    }
+    expect(baked.filter((task) => task.length > 0)).toEqual(types.map((type) => [type]));
+    expect(timer).toHaveBeenCalledTimes(types.length + 2);
   });
 
   it('uses the idle callback where there is one', () => {
