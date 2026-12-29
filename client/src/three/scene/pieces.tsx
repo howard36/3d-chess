@@ -5,8 +5,7 @@ import type { Mesh } from 'three';
 import { PieceType } from '../../engine/pieces';
 import { prefersReducedMotion } from '../motion';
 import { FOOT_HEIGHT, pieceTop } from '../pieces';
-import { BOARD_LOOK, SQUARES } from './boardLook';
-import { LAYER, sheetOrder } from './layers';
+import { lyingOrder } from './layers';
 import { ON_FLOOR, useGlide } from '../pieceMotion';
 import { noRaycast } from '../noRaycast';
 
@@ -14,8 +13,10 @@ import type { PieceBodyProps, PieceColor } from '../types';
 import { bakedSet, preloadBakedSet, wholePiece } from './occlusion';
 import { FRAME, LEVEL_COLORS, PALETTE, PIECE_SCALE } from './palette';
 import { smooth, toward } from './ease';
-import { LEVEL_FOCUS_MS, STEP_BACK } from './focus';
-import { BENEATH, overlayMaterial } from './overlay';
+import { FOCUS_LIGHT, LEVEL_FOCUS_MS, OPEN } from './focus';
+import { BENEATH } from './overlay';
+import { SQUARES } from './squares';
+import { setVeil, VEIL_GLSL, veilUniforms } from './veil';
 import { SelectionLight, selectState, stepSelection } from './selection';
 import { useIntro } from '../intro/clock';
 import { introDone, pieceForm, pieceRing } from '../intro/timeline';
@@ -89,10 +90,12 @@ const glazeVertex = /* glsl */ `
   varying float vUp;
   varying vec3 vView;
   varying vec3 vLocal;
+  varying vec3 vWorld;
   varying float vAo;
   varying float vPart;
   void main() {
     vLocal = position;
+    vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
     vAo = uv.x;
     vPart = uv.y;
     // View space, where the studio stands (environment.ts); a piece is only
@@ -191,6 +194,7 @@ const glazeFragment = /* glsl */ `
   varying float vUp;
   varying vec3 vView;
   varying vec3 vLocal;
+  varying vec3 vWorld;
   varying float vAo;
   varying float vPart;
   float hash(vec3 p) {
@@ -374,6 +378,8 @@ const glazeFragment = /* glsl */ `
     col = mix(col, uBand * 1.5 + 0.1, clamp(formed * 0.8, 0.0, 1.0));
     // The burning edge: a thin line of white light
     col = mix(uBurn, col, burn);
+    // Seen through the boards before it (veil.ts)
+    col = veiled(col, vWorld);
     // (never a pixel that is not a number: the bloom would spread it)
     if (!(dot(col, col) < 1e4)) col = uBase;
     gl_FragColor = vec4(col, 1.0);
@@ -553,10 +559,11 @@ export const bodyMaterial = (
       uTop: { value: pieceTop(bakedSet(), type) },
       uCut: { value: -1 },
       uForm: { value: 1 },
+      ...veilUniforms(),
     },
     defines: { ...GLAZE_DEFINES[variant] },
     vertexShader: glazeVertex,
-    fragmentShader: glazeFocus + glazeStone + STUDIO_GLSL + glazeFragment,
+    fragmentShader: glazeFocus + glazeStone + STUDIO_GLSL + VEIL_GLSL + glazeFragment,
   });
 };
 
@@ -605,10 +612,8 @@ const poolFragment = /* glsl */ `
 const poolPlane = new PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2);
 
 export const poolMaterial = (level: number) =>
-  overlayMaterial({
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
+  new ShaderMaterial({
+    ...BENEATH,
     uniforms: {
       uColor: { value: colorAtLevel(level, new Color()) },
       uPool: { value: 0 },
@@ -617,113 +622,61 @@ export const poolMaterial = (level: number) =>
     fragmentShader: poolFragment,
   });
 
-// --- A piece's footing ------------------------------------------------------------------------
+// --- The light a piece stands in --------------------------------------------------------------
 
-// A board covers the ones behind it but never their pieces (layers.ts), so a
-// piece seen through a board has to tell that it stands on another. Where a
-// nearer board covers its square, the middle of the square shows through all
-// the same, in its own level's shade, softly, gone before its edge: its whole
-// square, ruled round, tells the square more surely, but a row of them is a
-// second checker over the first, the very thing the boards are solid for.
-// And every piece stands in a small pool of its level's light, a breath of it
-// on an open square and more on a covered one.
+// A breath of light on the board round a piece's foot, the same round every
+// piece: it only lightens the square it falls on (squares.ts), as much on a
+// dark square as on a light one, so it is never a colour laid over another.
+// It lies on the piece's own board: the boards before that one cover it
+// (lyingOrder), as they cover its squares.
 
-/** How much of a covered square shows through at its middle. */
-const WINDOW = 0.7;
-/** How bright the pool is (linear light, of its level's colour), and its share on an open square. */
-const POOL = 0.1;
-const POOL_OPEN = 0.4;
-
-const footingVertex = /* glsl */ `
+const footlightVertex = /* glsl */ `
+  uniform float uFloor;
   varying vec2 vAt;
-  varying float vCovered;
+  varying vec2 vCell;
   varying float vStands;
-  varying float vLight;
   void main() {
     vec3 at = modelMatrix[3].xyz;
     vec4 w = modelMatrix * vec4(position, 1.0);
-    // Along the board's own sides, whatever way the piece is turned
     vAt = (w.xz - at.xz) / ${FRAME.pitch.toFixed(4)};
-    // Whether a board lies between its square and the eye (eased in at that
-    // board's edge), and how far it is off its own (gliding between levels,
-    // it stands on none)
-    vCovered = 0.0;
-    float off = 1e3;
-    float level = 0.0;
-    for (int k = 0; k < ${FRAME.levelY.length}; k++) {
-      float h = ${FRAME.levelY[0].toFixed(4)} + ${(FRAME.levelY[1] - FRAME.levelY[0]).toFixed(4)} * float(k);
-      if (abs(at.y - h) < off) {
-        off = abs(at.y - h);
-        level = float(k);
-      }
-      float d = at.y - cameraPosition.y;
-      float t = (h - cameraPosition.y) / (abs(d) < 1e-4 ? 1e-4 : d);
-      vec2 q = abs(cameraPosition.xz + (at.xz - cameraPosition.xz) * t);
-      if (t > 0.0 && t < 1.0 && abs(h - at.y) > 0.1)
-        vCovered = max(vCovered, 1.0 - smoothstep(0.1, 0.45, max(q.x, q.y) - ${FRAME.half.toFixed(4)}));
-    }
-    vStands = 1.0 - smoothstep(0.06, 0.3, off);
-    vec2 square = floor((at.xz * vec2(1.0, -1.0) + ${FRAME.half.toFixed(4)}) / ${FRAME.pitch.toFixed(4)});
-    vLight = mod(square.x + square.y + level, 2.0);
+    vCell = (w.xz * vec2(1.0, -1.0) + ${FRAME.half.toFixed(4)}) / ${FRAME.pitch.toFixed(4)};
+    // Gliding between levels it stands on none
+    vStands = 1.0 - smoothstep(0.06, 0.3, abs(at.y - uFloor));
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 
-const footingFragment = /* glsl */ `
-  uniform vec3 uColor;
+const footlightFragment = /* glsl */ `
   uniform vec3 uLight;
   uniform vec3 uDark;
+  uniform float uLevel;
   uniform float uShow;
-  uniform float uOpen;
   varying vec2 vAt;
-  varying float vCovered;
+  varying vec2 vCell;
   varying float vStands;
-  varying float vLight;
-  vec4 over(vec4 dst, vec3 c, float a) {
-    return vec4(c * a + dst.rgb * (1.0 - a), a + dst.a * (1.0 - a));
-  }
   void main() {
-    ${
-      BOARD_LOOK.wholeSquares
-        ? `
-    float side = max(abs(vAt.x), abs(vAt.y));
-    float w = max(fwidth(side), 1e-4);
-    float shape = 1.0 - smoothstep(0.5, 0.5 + w, side);`
-        : `
-    // A square with round, soft corners, inside the circle its edges touch
-    float shape = 1.0 - smoothstep(0.15, 1.0, length(max(abs(vAt) - 0.14, 0.0)) / 0.3);`
-    }
-    float window = vCovered * vStands * uShow * uOpen * shape;
-    vec4 c = vec4(mix(uDark, uLight, vLight), 1.0) * window * ${WINDOW.toFixed(2)};
     float r = length(vAt);
-    float pool = exp(-r * r / 0.09) * (1.0 - smoothstep(0.36, 0.5, r));
-    c = over(c, uColor * ${POOL.toFixed(3)}, pool * mix(${POOL_OPEN.toFixed(2)}, 1.0, vCovered) * vStands * uShow);
-    ${BOARD_LOOK.wholeSquares ? 'c = over(c, uColor, smoothstep(0.494 - 1.5 * w, 0.494 - 0.5 * w, side) * window * 0.35);' : ''}
-    if (c.a < 0.002) discard;
-    gl_FragColor = vec4(c.rgb / c.a, c.a);
+    float a = exp(-r * r / 0.09) * (1.0 - smoothstep(0.36, 0.5, r)) * vStands * uShow;
+    if (a < 0.002) discard;
+    vec2 cell = floor(vCell);
+    gl_FragColor = vec4(mix(uDark, uLight, mod(cell.x + cell.y + uLevel, 2.0)), a);
     #include <colorspace_fragment>
   }`;
 
-/**
- * As wide as a square (piece units): the patch and the pool stay in the circle
- * its edges touch, so they fit however the piece is turned, and no wider, as a
- * frame that moves a piece redraws its rect (damage.ts). A whole square needs
- * its corners' room.
- */
-const FOOTING_SIZE = (BOARD_LOOK.wholeSquares ? 1.42 : 1) / PIECE_SCALE;
-const footingPlane = new PlaneGeometry(FOOTING_SIZE, FOOTING_SIZE).rotateX(-Math.PI / 2);
+/** A square's width, which the light keeps within (piece units). */
+const footlightPlane = new PlaneGeometry(1 / PIECE_SCALE, 1 / PIECE_SCALE).rotateX(-Math.PI / 2);
 
-const footingMaterial = () =>
+const footlightMaterial = () =>
   new ShaderMaterial({
     ...BENEATH,
     uniforms: {
-      uColor: { value: new Color() },
       uLight: { value: new Color() },
       uDark: { value: new Color() },
+      uLevel: { value: 0 },
+      uFloor: { value: 0 },
       uShow: { value: 1 },
-      uOpen: { value: 1 },
     },
-    vertexShader: footingVertex,
-    fragmentShader: footingFragment,
+    vertexShader: footlightVertex,
+    fragmentShader: footlightFragment,
   });
 
 // --- The ring of light under a piece as it forms (the game's entrance) ------------------------
@@ -756,7 +709,8 @@ const ringPlane = new PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2);
 const FormRing = ({ level, progress }: { level: number; progress: { current: number } }) => {
   const material = useMemo(
     () =>
-      overlayMaterial({
+      new ShaderMaterial({
+        ...BENEATH,
         blending: AdditiveBlending,
         uniforms: { uColor: { value: colorAtLevel(level, new Color()) }, uRing: { value: 0 } },
         vertexShader: poolVertex,
@@ -765,15 +719,18 @@ const FormRing = ({ level, progress }: { level: number; progress: { current: num
     [level],
   );
   useRetireOnUnmount(material);
-  useFrame(() => {
+  const ring = useRef<Mesh>(null);
+  useFrame(({ camera }) => {
     material.uniforms.uRing.value = progress.current;
+    if (ring.current)
+      ring.current.renderOrder = lyingOrder('form', FRAME.levelY[level], camera.position.y);
   });
   return (
     <mesh
+      ref={ring}
       geometry={ringPlane}
       material={material}
       position={[0, 0.006, 0]}
-      renderOrder={LAYER.shadow}
       raycast={noRaycast}
     />
   );
@@ -810,9 +767,10 @@ export const PieceBody = (props: PieceBodyProps) => {
     steadyWarm.has(gl) && introDone(intro.plan, intro.t) ? 'steady' : 'form',
   );
   const body = usePieceMaterial(color, type, 0, glaze.current);
-  const footing = useMemo(footingMaterial, []);
-  useRetireOnUnmount(footing);
-  const ground = useRef<Mesh>(null);
+  const footlight = useMemo(footlightMaterial, []);
+  useRetireOnUnmount(footlight);
+  const footlightMesh = useRef<Mesh>(null);
+  const poolMesh = useRef<Mesh>(null);
   const floorMaterial = useMemo(() => poolMaterial(level), [level]);
   useEffect(() => () => floorMaterial.dispose(), [floorMaterial]);
   const top = pieceTop(bakedSet(), type);
@@ -873,21 +831,25 @@ export const PieceBody = (props: PieceBodyProps) => {
       : level;
     colorAtLevel(l, f.uColor.value);
     colorAtLevel(l, u.uBand.value);
-    const g = footing.uniforms;
-    colorAtLevel(l, g.uColor.value);
-    const square = SQUARES[Math.round(l)];
-    g.uLight.value.copy(square.light);
-    g.uDark.value.copy(square.dark);
-    g.uShow.value = u.uForm.value * (1 - STEP_BACK * u.uHaze.value);
-    // (the pointer on another level opens every other board: no windows then)
-    g.uOpen.value = 1 - u.uHaze.value;
-    // The nearer level's squares over the farther's, as their boards lie
-    if (ground.current)
-      ground.current.renderOrder = sheetOrder(
-        FRAME.levelY[level],
-        camera.position.y,
-        LAYER.footing,
-      );
+    // The light on the board, brighter with its squares where the pointer is
+    // and stepping back with them where it isn't (plates.tsx)
+    const g = footlight.uniforms;
+    const z = Math.round(l);
+    const bright = 1 + FOCUS_LIGHT * u.uFocus.value;
+    g.uLight.value.copy(SQUARES[z].lightLit).multiplyScalar(bright);
+    g.uDark.value.copy(SQUARES[z].darkLit).multiplyScalar(bright);
+    g.uLevel.value = z;
+    g.uFloor.value = FRAME.levelY[z];
+    g.uShow.value = u.uForm.value * (1 - OPEN * u.uHaze.value);
+    const eye = camera.position.y;
+    // (gliding, it stands between the levels it crosses)
+    const below = Math.floor(l);
+    const y0 = FRAME.levelY[below];
+    setVeil(body, gl, y0 + (l - below) * ((FRAME.levelY[below + 1] ?? y0) - y0), eye);
+    if (footlightMesh.current)
+      footlightMesh.current.renderOrder = lyingOrder('footlight', FRAME.levelY[z], eye);
+    if (poolMesh.current)
+      poolMesh.current.renderOrder = lyingOrder('hover', FRAME.levelY[level], eye);
     // Held, its motes drift; for a player who asked for less motion it stands
     // still once it is up (a few frames, for what reads it a frame late)
     if (showing && !(still && selected && held.current.since > STILL_MS)) moving = true;
@@ -902,19 +864,18 @@ export const PieceBody = (props: PieceBodyProps) => {
     <>
       <group userData={ON_FLOOR}>
         <mesh
-          ref={ground}
-          geometry={footingPlane}
-          material={footing}
+          ref={footlightMesh}
+          geometry={footlightPlane}
+          material={footlight}
           position={[0, 0.004, 0]}
-          renderOrder={LAYER.footing}
           raycast={noRaycast}
         />
         {awake && (
           <mesh
+            ref={poolMesh}
             geometry={poolPlane}
             material={floorMaterial}
             position={[0, 0.005, 0]}
-            renderOrder={LAYER.shadow}
             raycast={noRaycast}
           />
         )}

@@ -4,16 +4,16 @@ import { Color, CustomBlending, Mesh, ShaderMaterial, Vector3 } from 'three';
 import type { Object3D } from 'three';
 import { PieceType } from '../../engine/pieces';
 import { BACKDROP_END } from './backdropCache';
-import { SQUARES } from './boardLook';
-import { LAYER, sheetOrder } from './layers';
-import { FRAME, LEVEL_COLORS } from './palette';
+import { LAYER, lyingOrder, sheetOrder } from './layers';
+import { FRAME } from './palette';
 import { PieceBody } from './pieces';
 import { Levels } from './plates';
+import { lightness, SQUARES } from './squares';
 
 // Five checkers seen through one another add up to a plaid, so a board covers
 // the ones behind it. The order they are drawn in is what decides it: garden,
-// boards from the farthest to the nearest, each piece's own square and the
-// light on it, and the pieces whole over all of them.
+// boards from the farthest to the nearest, each with the light lying on it,
+// and the pieces whole over all of them.
 
 const meshes = (root: Object3D) => {
   const out: Mesh[] = [];
@@ -44,10 +44,10 @@ describe('the boards', () => {
     for (const eye of [-30, FRAME.levelY[0], 0, FRAME.levelY[3] + 0.4, 9, 400]) {
       for (const y of FRAME.levelY) {
         expect(sheetOrder(y, eye)).toBeGreaterThan(BACKDROP_END + 1);
-        expect(sheetOrder(y, eye)).toBeLessThan(LAYER.footing);
+        expect(sheetOrder(y, eye)).toBeLessThanOrEqual(LAYER.plate);
       }
     }
-    expect(LAYER.footing).toBeLessThan(0);
+    expect(LAYER.plate).toBeLessThan(0);
   });
 
   it.each([
@@ -97,42 +97,70 @@ describe('the boards', () => {
   });
 });
 
-describe('a piece’s footing', () => {
-  it('is its own level’s square and light, over every board and under every piece', async () => {
+describe('the light round a piece’s foot', () => {
+  const LYING = ['footlight', 'hover', 'check', 'form'] as const;
+
+  it('lies on its own board: over it, and under every nearer one', () => {
+    for (const eye of [-9, -2, FRAME.levelY[1] + 0.2, FRAME.levelY[3] - 0.1, 6, 30])
+      for (const what of LYING)
+        for (const y of FRAME.levelY) {
+          const at = lyingOrder(what, y, eye);
+          expect(at).toBeGreaterThan(sheetOrder(y, eye));
+          expect(at).toBeLessThan(0);
+          for (const other of FRAME.levelY)
+            if (Math.abs(other - eye) < Math.abs(y - eye) - 1e-6)
+              expect(at).toBeLessThan(sheetOrder(other, eye));
+        }
+  });
+
+  it('is drawn there, beneath the pieces, on whichever level the piece stands', async () => {
+    const eye = 7;
     for (const level of [0, 3]) {
       const r = await ReactThreeTestRenderer.create(
         <PieceBody
           type={PieceType.Rook}
           color="black"
           level={level}
-          hovered={false}
+          hovered
           inCheck={false}
           selected={false}
         />,
+        { camera: { position: [0, eye, 12] } },
       );
       await ReactThreeTestRenderer.act(async () => {
-        await r.advanceFrames(3, 0.016);
+        await r.advanceFrames(20, 0.016);
       });
-      const [footing] = meshes(r.scene.instance as unknown as Object3D).filter(
-        (m) => 'uOpen' in (shaderOf(m).uniforms ?? {}),
-      );
-      const u = shaderOf(footing).uniforms;
-      expect(u.uColor.value.getHexString()).toBe(new Color(LEVEL_COLORS[level]).getHexString());
-      expect(u.uLight.value.equals(SQUARES[level].light)).toBe(true);
-      expect(u.uDark.value.equals(SQUARES[level].dark)).toBe(true);
-      expect(u.uShow.value).toBe(1);
-      expect(shaderOf(footing).transparent).toBe(false);
-      expect(shaderOf(footing).depthWrite).toBe(false);
-      expect(footing.renderOrder).toBeLessThan(0);
-      for (const eye of [-5, 0, 9])
-        for (const y of FRAME.levelY)
-          expect(footing.renderOrder).toBeGreaterThan(sheetOrder(y, eye));
+      const lights = meshes(r.scene.instance as unknown as Object3D).filter((m) => {
+        const u = shaderOf(m).uniforms ?? {};
+        return 'uFloor' in u || 'uPool' in u;
+      });
+      expect(lights).toHaveLength(2);
+      const y = FRAME.levelY[level];
+      expect(lights.map((m) => m.renderOrder)).toEqual([
+        lyingOrder('footlight', y, eye),
+        lyingOrder('hover', y, eye),
+      ]);
+      for (const m of lights) {
+        expect(shaderOf(m).transparent).toBe(false);
+        expect(shaderOf(m).depthWrite).toBe(false);
+      }
+      expect(shaderOf(lights[0]).uniforms.uLight.value.equals(SQUARES[level].lightLit)).toBe(true);
     }
   });
 
-  it('lies as its board does: a nearer level’s over a farther one’s', () => {
-    const eye = FRAME.levelY[4] + 4;
-    const orders = FRAME.levelY.map((y) => sheetOrder(y, eye, LAYER.footing));
-    expect([...orders].sort((a, b) => a - b)).toEqual(orders);
+  it('is only its square made lighter, by one step on every square of every board', () => {
+    const at = (c: Color) => new Vector3(c.r, c.g, c.b);
+    const steps = SQUARES.flatMap((s) =>
+      [
+        [s.light, s.lightLit],
+        [s.dark, s.darkLit],
+      ].map(([plain, lit]) => {
+        // The square's own colour, brighter
+        expect(at(lit).normalize().distanceTo(at(plain).normalize())).toBeLessThan(1e-6);
+        return lightness(at(lit).dot(LUMA)) - lightness(at(plain).dot(LUMA));
+      }),
+    );
+    for (const step of steps) expect(step).toBeCloseTo(steps[0], 5);
+    expect(steps[0]).toBeGreaterThan(0);
   });
 });

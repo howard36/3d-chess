@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { AdditiveBlending, Color, DoubleSide, PlaneGeometry } from 'three';
+import { AdditiveBlending, Color, DoubleSide, PlaneGeometry, ShaderMaterial } from 'three';
 import type { Mesh } from 'three';
 import type { IUniform } from 'three';
 import { prefersReducedMotion } from '../motion';
 import { noRaycast } from '../noRaycast';
 import type { Vec3 } from '../types';
 import { clamp01, easeOutCubic } from './ease';
-import { overlayMaterial } from './overlay';
+import { lyingOrder } from './layers';
+import { BENEATH } from './overlay';
 import { PALETTE } from './palette';
 import { useRetireOnUnmount } from './programs';
 
@@ -16,7 +17,8 @@ import { useRetireOnUnmount } from './programs';
 // in with the check's strike (as strongly as the check pulse), and at mate it
 // sinks back into the glass as the king falls. It lies flat on the glass and
 // keeps within his own square, clear of the squares his escape moves are
-// marked on and of the pieces beside him: only he looks attacked.
+// marked on and of the pieces beside him: only he looks attacked. A board
+// before his covers it (layers.ts): he and his crown show through every one.
 
 /** How far out the light reaches (a square is 1 across). */
 const REACH = 0.47;
@@ -67,7 +69,8 @@ const useLife = (mated: boolean, strength: number) => {
 const pool = new PlaneGeometry(2 * REACH, 2 * REACH).rotateX(-Math.PI / 2).translate(0, 0.004, 0);
 
 export const checkLightMaterial = (life: Uniforms) =>
-  overlayMaterial({
+  new ShaderMaterial({
+    ...BENEATH,
     side: DoubleSide,
     blending: AdditiveBlending,
     uniforms: { ...life, uColor: { value: new Color(PALETTE.check) } },
@@ -109,8 +112,10 @@ export const CheckLight = ({
   useRetireOnUnmount(material);
   // Once it has sunk into the glass at mate it is gone
   const mesh = useRef<Mesh>(null);
-  useFrame(() => {
-    if (mesh.current) mesh.current.visible = life.uSettle.value < 1;
+  useFrame(({ camera }) => {
+    if (!mesh.current) return;
+    mesh.current.visible = life.uSettle.value < 1;
+    mesh.current.renderOrder = lyingOrder('check', floor[1], camera.position.y);
   });
   return (
     <mesh

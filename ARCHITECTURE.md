@@ -733,10 +733,11 @@ the base, the sky at the top, as every gradient of them in the interface runs sk
 left to right and top to bottom; one Okhsv saturation, so all five look equally vivid), with
 the 3D checker on it (dark where x + y + z is even, so a bishop keeps its colour through the
 levels) in a light and a dark shade of the level's colour, divided by hairlines of it. A
-board covers most of what lies behind it, so one checker reads at a time, but never a piece:
-porcelain and charcoal Staunton pieces (see Piece set) show whole through every board, each
-with a thin band of its level's colour round its foot, on a patch of its own square that
-shows through any board before it. Far out, a colossal chessboard drawn in faint light
+board covers most of what lies behind it, so one checker reads at a time, but only a little
+of a piece: porcelain and charcoal Staunton pieces (see Piece set) stay plain to see through
+every board, tinted and ruled by each just enough to show that they stand beneath it, each
+with a thin band of its level's colour round its foot and a breath of light on its own
+square. Far out, a colossal chessboard drawn in faint light
 carries twelve giant pieces outlined in white neon, which sink into the tower's shade as
 they near it on screen, so nothing competes with the board; overhead are stars and chess
 constellations for a camera that looks up (see The garden). The garden changes only with the
@@ -785,8 +786,8 @@ programs, so they link none. The marks look the same from every angle, and a des
 takes the pointer and the click on its circle alone (`MARK_RADIUS`), so a square's empty
 corners reach a circle beneath. While the pointer is on a level (a square of it, a piece or
 a destination), the other levels step back: their glass opens up, so the level shows whole
-through the ones in front of it (`OPEN` in `three/scene/plates.tsx`), their lines, edges and
-marks give up a share of their light (60%, `STEP_BACK` in `three/scene/focus.ts`), and their
+through the ones in front of it (`OPEN` in `three/scene/focus.ts`), their lines, edges and
+marks give up a share of their light (60%, `STEP_BACK` there too), and their
 pieces take a light haze (both armies lose the same share of their contrast against the
 night) while the level's own pieces stand forward a little. Holding a piece steps nothing
 back: its moves to other levels count as much as those on its own. A piece under the pointer
@@ -883,8 +884,9 @@ How the code is split:
   (`pieces.tsx`), the marks of play (`markers.tsx`, `line.tsx`, `selection.tsx`,
   `checkLight.tsx`) and the capture and mate (`fx.tsx`). `three/intro/` times the entrance. `palette.ts` holds the colours, the
   layout and the sizes they share. Every see-through part writes no depth and draws in a
-  fixed order (`layers.ts`): the boards and the pieces' footing beneath the pieces, the rest
-  over them, so the glass never hides or tints a piece, a marker or a label.
+  fixed order (`layers.ts`): the boards and the light lying on them beneath the pieces, the
+  rest over them, so the glass never hides or tints a marker or a label; a piece draws the
+  boards before it over itself, faintly (`veil.ts`).
   Board, PieceMesh and GameCanvas import these parts directly; unit tests stand them in
   with `vi.mock`.
 
@@ -921,21 +923,28 @@ of dark stone under a low moon.
   `environmentData.test.ts` fails while it is stale).
 - **The boards** (`scene/plates.tsx`): a checker in two shades of the level's colour, about
   as light on one level as on another, in a lit edge, and nothing else. Each covers nine
-  tenths of what lies behind it (`boardLook.ts`). They are drawn before the pieces, from the
+  tenths of what lies behind it (`COVER` in `squares.ts`). They are drawn before the pieces, from the
   farthest to the nearest (`sheetOrder` in `scene/layers.ts`, by their height from the
   eye's), in three.js's opaque list (`BENEATH` in `scene/overlay.ts`), so a near board
-  covers a far one's squares and no board ever covers a piece. An edge gives up half its
+  covers a far one's squares, and the pieces go over them all. An edge gives up half its
   light behind each board in front of it (`EDGE_HELD`), which tells the nearer board from
   the farther where they cross, down to a third of it (`EDGE_LEFT`), so every board keeps
   its outline however many cover it.
-- **A piece's footing** (`footing` in `scene/pieces.tsx`): where a nearer board covers the
-  square a piece stands on, the middle of that square shows through it all the same, in its own
-  level's shade, fading out before its edge, so a piece seen through a board doesn't seem to
-  stand on it. (The whole square, ruled round, tells it more surely but lays a second checker
-  over the nearer one.) On it, and faintly on an open square, lies a small pool of the level's
-  light. Drawn over every board and beneath every piece, the nearer level's over the farther's
-  (`sheetOrder`). It goes out while the piece glides between levels, and the square with it
-  while the pointer is on another level, which opens the boards themselves.
+- **The boards before a piece** (`scene/veil.ts`): drawn over every board, a piece would seem
+  to float in front of the ones above it, on no square at all. So its shader finds where the
+  line of sight to each of its pixels crosses the boards between, and lays their squares'
+  tint and hairlines over it: 28% of it behind one board, 44% behind two and 57% behind four
+  (`VEIL`, `LET`), far less than the 90% a board covers of the squares behind it. A board
+  that opens up while the pointer is on another level opens for the pieces too, and one
+  covers nothing until the entrance has built it (`boardsSeen`, which `plates.tsx` keeps).
+- **The light a piece stands in** (`footlight` in `scene/pieces.tsx`): the middle of its
+  square a little lighter, in the square's own colour, by the same step in lightness (`LIT`
+  in `squares.ts`) on a dark square as on a light one, so no piece seems to glow more than
+  another. It lies on its own board and is drawn straight after it (`lyingOrder` in
+  `layers.ts`), as are the light under the pointer's piece and the red under a king in
+  check, so the boards above cover it as they cover the square. (Drawn over them, to tell a
+  piece's square through a board, it lit the wrong board in the wrong colour.) It goes out
+  while the piece glides between levels.
 - **The garden** (`scene/court.tsx`, `scene/courtPaving.ts`, `scene/skyColor.ts`,
   `scene/horizonRuins.ts`): a palace court's paving; a low, dim moon at the left of either seat's
   opening view (well clear of the turn pill, whose white disc it could be taken for), over a ruined arcade and banks of mist, lighting the edges that face it. All

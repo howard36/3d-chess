@@ -24,6 +24,7 @@ import { bodyMaterial } from './pieces';
 import { gardenBoost } from './stage';
 import { MATE_TUNING } from '../../lib/mate';
 import { useRetireOnUnmount } from './programs';
+import { setVeil } from './veil';
 
 // Motion in light, kept brief. A captured piece is hit as the attacker
 // reaches it: its outline, drawn in light as the garden's sculptures are,
@@ -140,6 +141,7 @@ export const CaptureFx = ({
   const tip = useRef<Group>(null);
   const ringMesh = useRef<Mesh>(null);
   const camera = useThree((s) => s.camera);
+  const gl = useThree((s) => s.gl);
   // Which way it goes: on along the attacker's way, or (for a blow from
   // straight above or below) to the right as seen from the camera
   const away = useMemo(() => {
@@ -161,6 +163,7 @@ export const CaptureFx = ({
       const burn = Math.min(k / 0.65, 1);
       body.uniforms.uCut.value = hit ? burn * 1.05 : -1;
       if (whole.current) whole.current.visible = burn < 1;
+      setVeil(body, gl, floor[1], camera.position.y);
       // Knocked over: falling faster as it goes, sliding away
       const kk = Math.min(Math.max(since, 0) / KNOCK.ms, 1);
       if (tip.current) tip.current.rotation.x = -KNOCK.angle * (0.3 * kk + 0.7 * kk * kk);

@@ -2,9 +2,11 @@
  * Draw order of the tower. The garden (Stage) draws first, below it all
  * (backdropCache.tsx's BACKDROP_END). Then, beneath the pieces (overlay.ts's
  * BENEATH), the boards from the farthest to the nearest, each covering most of
- * the ones behind it, so one checker reads at a time; and over them all each
- * piece's own square and the light under it (footing). Then the pieces, which
- * are opaque and stand whole in front of every board, wherever they are.
+ * the ones behind it, so one checker reads at a time. The light a piece throws
+ * lies on its own board and is drawn with it (lyingOrder), so the boards before
+ * that one cover the light as they cover the board. Then the pieces, which
+ * are opaque, each drawing over itself, faintly, the boards that stand before
+ * it (veil.ts).
  * Everything after them is transparent, writes no depth, and is drawn in this
  * order, so:
  *
@@ -19,7 +21,6 @@
 export const LAYER = {
   /** The nearest board; the ones behind it lie less than one below (sheetOrder). */
   plate: -20,
-  footing: -10,
   plateEdge: 2,
   shadow: 3,
   marker: 4,
@@ -28,11 +29,20 @@ export const LAYER = {
 } as const;
 
 /**
- * Where what lies on the board at height `y` draws within a `layer` beneath the
- * pieces (the board itself, the squares shown through the ones before it): the
- * farther from the eye's height, the earlier.
+ * Where the board at height `y` draws among the boards: the farther from the
+ * eye's height, the earlier.
  */
-export const sheetOrder = (y: number, eye: number, layer: number = LAYER.plate) => {
+export const sheetOrder = (y: number, eye: number) => {
   const d = Math.abs(y - eye);
-  return layer - d / (1 + d);
+  return LAYER.plate - d / (1 + d);
 };
+
+/** What lies on a board, from the bottom up. */
+const LYING = { footlight: 1, hover: 2, check: 3, form: 4 } as const;
+
+/**
+ * Where light lying on the board at height `y` draws: straight after that
+ * board, before any nearer one.
+ */
+export const lyingOrder = (what: keyof typeof LYING, y: number, eye: number) =>
+  sheetOrder(y, eye) + LYING[what] * 1e-4;
