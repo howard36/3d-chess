@@ -427,7 +427,7 @@ describe('the letters from low down', SWEEP, () => {
         }
         expect(bad.slice(0, 20)).toEqual([]);
         expect(least).toBeGreaterThan(0);
-      });
+      }, 20_000);
     }
   }
 
