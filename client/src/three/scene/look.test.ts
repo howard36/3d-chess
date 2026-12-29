@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import source from './look.ts?raw';
 
 const STORED = '3dchess:look';
 /** The module as a page loads it. */
@@ -58,6 +59,11 @@ describe('the look', () => {
       const again = await load();
       expect(again.getLook()).toEqual(again.LOOK);
     }
+  });
+
+  it('imports nothing: the tutorial’s card reads it before three.js has loaded', () => {
+    expect(source).toContain('export const setLook');
+    expect(source).not.toMatch(/^\s*import\b|\bimport\(|\bfrom\s+'/m);
   });
 
   it('still changes where nothing can be kept', async () => {
