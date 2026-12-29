@@ -1,3 +1,4 @@
+import { analysePosition, assessPosition, chooseMove, recheckPosition } from './choose';
 import { kpkWins } from './kpk';
 import {
   BLACK,
@@ -121,12 +122,16 @@ it('solves king and pawn against king as the engine’s own moves do, for either
   const states = reference(sq('Cd4'), sq('De4'), sq('Ee4'));
   expect(states.length).toBeGreaterThan(50_000);
   let wins = 0;
+  // Compared in plain code: over 100,000 calls to expect() take seconds
+  const wrong: object[] = [];
   for (const s of states) {
-    expect(kpkWins(s.p, WHITE_SIDE, s.wk, s.bk, !s.black)).toBe(s.win);
+    const asWhite = kpkWins(s.p, WHITE_SIDE, s.wk, s.bk, !s.black);
     // Black's pawn: the same position turned through the centre of the cube
-    expect(kpkWins(turn(s.p), BLACK_SIDE, turn(s.wk), turn(s.bk), !s.black)).toBe(s.win);
+    const asBlack = kpkWins(turn(s.p), BLACK_SIDE, turn(s.wk), turn(s.bk), !s.black);
+    if (asWhite !== s.win || asBlack !== s.win) wrong.push({ ...s, asWhite, asBlack });
     if (s.win) wins++;
   }
+  expect(wrong.slice(0, 5)).toEqual([]);
   // Both answers come up, many times
   expect(wins).toBeGreaterThan(10_000);
   expect(states.length - wins).toBeGreaterThan(5_000);
@@ -136,6 +141,34 @@ it('calls the reported position a draw, and a win with the defending king elsewh
   expect(kpkWins(sq('De4'), WHITE_SIDE, sq('Cd4'), sq('Ee4'), true)).toBe(false);
   expect(kpkWins(sq('De4'), WHITE_SIDE, sq('Cd4'), sq('Aa1'), true)).toBe(true);
   expect(kpkWins(sq('De4'), WHITE_SIDE, sq('Cd4'), sq('Ee3'), true)).toBe(true);
+});
+
+it('scores a race to promote by whose move it is and whose pawn it is', () => {
+  // One move deep the search sees no pawn promote: only a win it knows scores far above a pawn up
+  const score = (pieces: [string, number][], side: number) =>
+    new Searcher(setup(pieces, side)).search({
+      maxDepth: 1,
+      timeMs: 1e9,
+      margin: 0,
+      endgames: true,
+    }).score;
+  // White's pawn is three moves from Ec5. A king four moves away catches it only by moving first
+  const race = (king: string): [string, number][] => [
+    ['Aa1', KING],
+    ['Dc3', PAWN],
+    [king, KING | BLACK],
+  ];
+  expect(score(race('Aa3'), WHITE_SIDE)).toBeGreaterThan(500);
+  expect(score(race('Aa3'), BLACK_SIDE)).toBe(0);
+  // Three moves away, it catches the pawn either way
+  expect(score(race('Ba3'), WHITE_SIDE)).toBe(0);
+  // Black's pawn is two moves from Ac1, White's king four: lost, even moving first
+  const lost: [string, number][] = [
+    ['Ea3', KING],
+    ['Bc2', PAWN | BLACK],
+    ['Ee5', KING | BLACK],
+  ];
+  expect(score(lost, WHITE_SIDE)).toBeLessThan(-500);
 });
 
 it('finds the lone pawn only in king and pawn against king', () => {
@@ -185,17 +218,19 @@ it('finds the lone pawn only in king and pawn against king', () => {
   ).toBe(-1);
 });
 
+/** A drawn ending, White to move. */
+const drawn = () =>
+  setup(
+    [
+      ['Cd4', KING],
+      ['De4', PAWN],
+      ['Ee4', KING | BLACK],
+    ],
+    WHITE_SIDE,
+  );
+
 it('scores a drawn ending a draw with `endgames`, and a won one as a win', () => {
   const limits = { maxDepth: 40, timeMs: 1e9, maxNodes: 60_000, margin: 0, quiescence: 64 };
-  const drawn = () =>
-    setup(
-      [
-        ['Cd4', KING],
-        ['De4', PAWN],
-        ['Ee4', KING | BLACK],
-      ],
-      WHITE_SIDE,
-    );
   // Without it, the search sees a pawn up however deep it looks
   expect(new Searcher(drawn()).search(limits).score).toBeGreaterThan(200);
   expect(new Searcher(drawn()).search({ ...limits, endgames: true }).score).toBe(0);
@@ -218,6 +253,19 @@ it('scores a drawn ending a draw with `endgames`, and a won one as a win', () =>
     WHITE_SIDE,
   );
   expect(new Searcher(won).search({ ...limits, endgames: true }).score).toBeGreaterThan(700);
+});
+
+it('is known to the review, to Hard and to the computer weighing up a draw offer', () => {
+  // Each makes its position from the game's moves: a game that has come to the drawn ending
+  const game = vi.spyOn(Position, 'fromRecords').mockImplementation(drawn);
+  const scores = {
+    review: analysePosition([]).score,
+    recheck: recheckPosition([], 9).score,
+    hard: chooseMove([], 'hard', 1)!.score,
+    drawOffer: assessPosition([]),
+  };
+  game.mockRestore();
+  expect(scores).toEqual({ review: 0, recheck: 0, hard: 0, drawOffer: 0 });
 });
 
 function nameOf(c: number): string {

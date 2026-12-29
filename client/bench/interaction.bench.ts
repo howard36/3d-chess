@@ -142,7 +142,7 @@ const outlineOf = (mesh: Mesh, camera: PerspectiveCamera, width: number, height:
   return out;
 };
 
-/** A finger's tap: project every actionable target, weigh what the tap meant. */
+/** A finger's tap that hit nothing: project every actionable target, weigh what the tap meant. */
 const assist = (
   scene: Scene,
   camera: PerspectiveCamera,
@@ -178,9 +178,10 @@ emit('interaction', {
       'to `resolveHover` (`three/hover.ts`) to find the cell under the pointer. Rays through a grid ' +
       'of points across a 1280×800 canvas from the opening camera; stand-in 16-segment proxies.',
     [TAP]:
-      'On a touch screen, every tap projects every actionable target’s outline to the screen ' +
-      'and weighs what the tap meant (`useTouchIntent.ts` + `tapIntent.ts`: a convex hull and ' +
-      'a distance per target). Phone canvas 390×844.',
+      'On a touch screen, a tap that hits nothing the player can act on projects every ' +
+      'actionable target’s outline to the screen and weighs what the tap meant ' +
+      '(`useTouchIntent.ts` + `tapIntent.ts`: a convex hull and a distance per target). ' +
+      'Phone canvas 390×844.',
     [LABELS]:
       '`labelAnchors` (`three/scene/labelAnchors.ts`) runs in `useFrame` on every rendered frame ' +
       'to place the 15 file, rank and level labels with hysteresis. Each iteration is one frame of ' +

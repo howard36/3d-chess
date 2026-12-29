@@ -2,7 +2,7 @@ import { MATE_HOLD_MS } from '../lib/mate';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WebSocketMessage } from '../types/messages';
+import type { GameState, MoveRecord, WebSocketMessage } from '../types/messages';
 import { Board } from '../engine';
 import { fromZXY } from '../engine/coords';
 import { fakeSocket, gameScreenAt } from './testSupport';
@@ -38,6 +38,22 @@ const mated: WebSocketMessage[] = [
 ];
 
 const result = () => screen.queryByRole('dialog', { name: 'You win' });
+
+/** A page with the game at `moves` loses its connection; the rejoin is answered with `rejoined`. */
+const drop = (moves: MoveRecord[], rejoined: Partial<GameState>) => {
+  const state = (over: Partial<GameState>): WebSocketMessage => ({
+    type: 'game_state',
+    color: 'white',
+    started: true,
+    moves,
+    ...over,
+  });
+  const log = [state({})];
+  const { rerender } = render(screenFor(log));
+  rerender(gameScreenAt(fakeSocket(log, undefined, { status: 'reconnecting' })));
+  const session = { sessionId: 2, sessionStartIndex: log.length };
+  rerender(gameScreenAt(fakeSocket([...log, state(rejoined)], undefined, session)));
+};
 
 beforeEach(() => {
   localStorage.clear();
@@ -99,6 +115,24 @@ describe('the result card after a mate', () => {
     expect(screen.getByRole('button', { name: 'Rematch' })).toBeInTheDocument();
   });
 
+  it('stays put away when the connection drops and comes back', () => {
+    // Every rejoin is answered with the whole game again, in a new message
+    const rejoined = (): WebSocketMessage => ({
+      type: 'game_state',
+      color: 'white',
+      started: true,
+      moves: records.map((r) => ({ ...r })),
+    });
+    const log = [rejoined()];
+    const { rerender } = render(screenFor(log));
+    act(() => screen.getByRole('button', { name: 'Close' }).click());
+    rerender(gameScreenAt(fakeSocket(log, undefined, { status: 'reconnecting' })));
+    const session = { sessionId: 2, sessionStartIndex: log.length };
+    rerender(gameScreenAt(fakeSocket([...log, rejoined()], undefined, session)));
+    expect(result()).not.toBeInTheDocument();
+    expect(document.querySelector('[data-intro]')).not.toHaveAttribute('inert');
+  });
+
   it('closes with Escape too', () => {
     render(screenFor([{ type: 'game_state', color: 'white', started: true, moves: records }]));
     act(() => {
@@ -116,7 +150,30 @@ describe('the result card after a mate', () => {
   });
 
   it('shows at once when a finished game is reopened', () => {
-    render(screenFor([{ type: 'game_state', color: 'white', started: true, moves: records }]));
+    // The page draws before the server has answered its rejoin
+    localStorage.setItem('3dchess:role:ABC123', 'white');
+    const { rerender } = render(screenFor([]));
+    rerender(
+      screenFor([{ type: 'game_state', color: 'white', started: true, moves: [...records] }]),
+    );
+    expect(result()).toBeInTheDocument();
+  });
+
+  it.each([1, 2])(
+    'waits for the king to fall when the mate comes in a reconnect, last of %i new moves',
+    (missed) => {
+      drop(records.slice(0, -missed), { moves: records });
+      expect(result()).not.toBeInTheDocument();
+      act(() => kingFell());
+      act(() => vi.advanceTimersByTime(MATE_HOLD_MS - 50));
+      expect(result()).not.toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(100));
+      expect(result()).toBeInTheDocument();
+    },
+  );
+
+  it('stays up when the connection drops and comes back after the end', () => {
+    drop(records, {});
     expect(result()).toBeInTheDocument();
   });
 });
@@ -146,6 +203,19 @@ describe('the result card after a stalemate', () => {
     act(() => vi.advanceTimersByTime(150));
     expect(draw()).toHaveAccessibleDescription('by stalemate');
     stalemate.mockRestore();
+  });
+});
+
+describe('the result card after the players end the game while the connection is down', () => {
+  it.each([
+    ['You win', { result: 'resignation', winner: 'white' }],
+    ['Draw', { result: 'agreement' }],
+  ] as const)('follows a moment after the reconnect: %s', (name, ending) => {
+    drop(records.slice(0, -1), { ending });
+    const card = () => screen.queryByRole('dialog', { name });
+    expect(card()).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(650));
+    expect(card()).toBeInTheDocument();
   });
 });
 

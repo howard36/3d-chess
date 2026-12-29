@@ -13,6 +13,7 @@ import {
 } from 'three';
 import type { Mesh, Points } from 'three';
 import { LAYER } from './layers';
+import { shared } from './dispose';
 import { noRaycast } from '../noRaycast';
 import { PIECE_LIFT } from '../pieceMotion';
 import { dotTexture, rng } from './textures';
@@ -154,14 +155,9 @@ export const stepSelection = (
 
 // Unit height: each piece scales it to its own
 const COLUMN_BOTTOM = RING_RADIUS * 0.96;
-const columnGeometry = new CylinderGeometry(
-  COLUMN_BOTTOM * 0.86,
-  COLUMN_BOTTOM,
-  1,
-  32,
-  1,
-  true,
-).translate(0, 0.5, 0);
+const columnGeometry = shared(
+  new CylinderGeometry(COLUMN_BOTTOM * 0.86, COLUMN_BOTTOM, 1, 32, 1, true).translate(0, 0.5, 0),
+);
 
 /**
  * The column's height (piece units): the held piece's lift, then a share of
@@ -264,7 +260,7 @@ const floorFragment = /* glsl */ `
 
 // Wide enough for the click's ring at its widest (piece units)
 const PULSE_REACH = 1.62;
-const floorPlane = new PlaneGeometry(1.2, 1.2).rotateX(-Math.PI / 2);
+const floorPlane = shared(new PlaneGeometry(1.2, 1.2).rotateX(-Math.PI / 2));
 
 // --- The motes ------------------------------------------------------------------------------
 
@@ -308,7 +304,7 @@ export const selectionMaterials = (color: Color) => {
     vertexShader: floorVertex,
     fragmentShader: floorFragment,
   });
-  moteMap ??= dotTexture(0.85, 32);
+  moteMap ??= shared(dotTexture(0.85, 32));
   const moteMaterial = new PointsMaterial({
     size: 0.12,
     map: moteMap,

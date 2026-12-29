@@ -1,4 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameSocket } from '../hooks/useGameSocket';
@@ -90,6 +91,31 @@ describe('GameScreen: a rematch against a friend', () => {
     expect(screen.getByRole('button', { name: 'Review' })).toBeInTheDocument();
   });
 
+  it('says an offer and a refusal to a screen reader while the result card is up', () => {
+    const { rerender } = render(pageFor(fakeSocket([over()])));
+    // There, and empty, before the offer: a live region is said as it changes
+    const region = screen.getByTestId('rematch-announcer');
+    expect(region).toBeEmptyDOMElement();
+    // Not in the page behind the card, which no screen reader reaches
+    expect(region.closest('[inert]')).toBeNull();
+    // ...but the card's own, for a browser that shows only an open modal
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-owns', region.id);
+
+    rerender(pageFor(fakeSocket([over(), { type: 'rematch_offered', by: 'black' }])));
+    expect(region).toHaveTextContent('Rematch offered.');
+    rerender(pageFor(fakeSocket([over({ by: 'white', declined: true })])));
+    expect(region).toHaveTextContent('Rematch declined.');
+    // The card put away, it is the same region, not another with the same words
+    act(() => screen.getByRole('button', { name: 'Close' }).click());
+    expect(screen.getByTestId('rematch-announcer')).toBe(region);
+    expect(region.closest('[inert]')).toBeNull();
+  });
+
+  it('leaves the rematch unsaid under the notice of another tab taking the seat', () => {
+    render(pageFor(fakeSocket([over({ by: 'black' })], () => true, { status: 'replaced' })));
+    expect(screen.getByTestId('rematch-announcer').closest('[inert]')).not.toBeNull();
+  });
+
   it('turns to the review once its own offer is declined', () => {
     render(pageFor(fakeSocket([over({ by: 'white', declined: true })])));
     expect(screen.getByTestId('rematch-declined')).toHaveTextContent('Rematch declined');
@@ -114,6 +140,25 @@ describe('GameScreen: a rematch against a friend', () => {
   it("offers one again after declining the opponent's", () => {
     render(pageFor(fakeSocket([over({ by: 'black', declined: true })])));
     expect(go()).toHaveAccessibleName('Rematch');
+  });
+
+  it.each([
+    // The offer's side, and the button in focus that goes when it is declined
+    ['black', 'Decline'],
+    ['white', 'Review'],
+  ] as const)('closes with Escape once %s\'s offer is declined and "%s" gone', async (by, name) => {
+    const { rerender } = render(pageFor(fakeSocket([over({ by })])));
+    const card = screen.getByRole('dialog');
+    const button = screen.getByRole('button', { name });
+    act(() => button.focus());
+    if (name === 'Decline') await userEvent.keyboard('{Enter}');
+    const decliner = by === 'white' ? 'black' : 'white';
+    rerender(pageFor(fakeSocket([over({ by }), { type: 'rematch_declined', by: decliner }])));
+    expect(button).not.toBeInTheDocument();
+    // On the card, where an Enter still held presses nothing
+    expect(card).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(card).not.toBeInTheDocument();
   });
 
   it('sends nothing while the connection is down', () => {

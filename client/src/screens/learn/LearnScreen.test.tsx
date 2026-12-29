@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import LearnScreen from './LearnScreen';
 import type { LearnCanvasProps } from './LearnCanvas';
 import { toZXY } from '../../engine/coords';
@@ -41,6 +41,11 @@ vi.mock('./LearnCanvas', () => ({
 }));
 
 const Where = () => <output data-testid="where">{useLocation().pathname}</output>;
+/** The browser's Back button. */
+const BrowserBack = () => {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>browser back</button>;
+};
 
 const renderAt = async (at: string, state?: unknown) => {
   render(
@@ -52,6 +57,7 @@ const renderAt = async (at: string, state?: unknown) => {
         <Route path="/game/:id" element={<p>the game</p>} />
       </Routes>
       <Where />
+      <BrowserBack />
     </MemoryRouter>,
   );
   await screen.findByTestId('board');
@@ -209,6 +215,35 @@ test('leaves the pawn unpromoted when the choice is cancelled', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(board()).toHaveAttribute('data-focus', 'Dc5');
   expect(count()).toBe('1');
+});
+
+test('takes the promotion choice away with its lesson, whose board alone can play it', async () => {
+  await renderAt('/learn/knight');
+  await userEvent.click(screen.getByRole('button', { name: 'Next: Pawn' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Promote' }));
+  await userEvent.click(screen.getByRole('button', { name: 'ring Ec5' }));
+  expect(screen.getByRole('dialog', { name: 'Promote to' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'browser back' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Knight' })).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(board()).toHaveAttribute('data-disabled', 'false');
+});
+
+test('keeps the page behind the promotion choice out of reach until it closes', async () => {
+  await renderAt('/learn/pawn');
+  await userEvent.click(screen.getByRole('button', { name: 'Promote' }));
+  const behind = [
+    board(),
+    screen.getByRole('button', { name: /Home/ }),
+    screen.getByRole('button', { name: 'Next: Play a game' }),
+  ];
+  const outOfReach = () => behind.map((e) => e.closest('[inert]') !== null);
+  expect(outOfReach()).toEqual([false, false, false]);
+  await userEvent.click(screen.getByRole('button', { name: 'ring Ec5' }));
+  expect(outOfReach()).toEqual([true, true, true]);
+  expect(screen.getByRole('dialog').closest('[inert]')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(outOfReach()).toEqual([false, false, false]);
 });
 
 test('sends an unknown lesson to the first', async () => {

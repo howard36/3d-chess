@@ -527,4 +527,31 @@ describe('Jolt', () => {
       expect(group().position.length()).toBe(0);
     }
   });
+
+  it('calls off a hop still waiting when its mate is gone, and lets one in the air land', async () => {
+    const tree = (cheerAt?: number) => (
+      <Jolt check={false} refused={0} cheerAt={cheerAt}>
+        <mesh />
+      </Jolt>
+    );
+    const renderer = await ReactThreeTestRenderer.create(tree(100));
+    const y = () =>
+      ((renderer.scene as ReactThreeTestInstance).children[0].instance as unknown as Group).position
+        .y;
+    const frames = (n: number) => act(async () => renderer.advanceFrames(n, 0.01));
+    // 50 ms before its turn
+    await frames(5);
+    await renderer.update(tree());
+    await frames(5 + JOLT.cheerMs / 20);
+    expect(y()).toBe(0);
+    // At the top of the hop
+    await renderer.update(tree(100));
+    await frames(10 + JOLT.cheerMs / 20);
+    expect(y()).toBeCloseTo(JOLT.cheerHeight, 2);
+    await renderer.update(tree());
+    await frames(5);
+    expect(y()).toBeGreaterThan(0);
+    await frames(JOLT.cheerMs / 20);
+    expect(y()).toBe(0);
+  });
 });

@@ -453,8 +453,3 @@
     height: 30px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .learn * {
-    transition: none !important;
-  }
-}

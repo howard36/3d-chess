@@ -110,6 +110,21 @@ test.each(['/games', '/game/', '/game/ABC123/moves', '/new/x'])(
   },
 );
 
+// As the browser gives the address of a link pasted with a space or a closing
+// quote mark after it
+test.each(['/game/ABC123%20', '/game/ABC123%E2%80%9D'])(
+  "a game's address with an encoded character in it (%s) says there is no such game",
+  async (path) => {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('heading', { name: 'No game here' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play a friend' })).toBeInTheDocument();
+  },
+);
+
 test('jumping from one game page to another keeps each game its own seat', async () => {
   // Game A: this page joined it live and got Black. Game B: this browser is White there.
   setStoredRole('GAMEB0', 'white');
@@ -193,4 +208,27 @@ test('a new game goes from the start screen through the side choice to its invit
   expect(screen.getByTestId('lobby-canvas')).toBe(stage);
   await new Promise((r) => setTimeout(r, 20));
   expect(server.messages).toHaveLength(1);
+});
+
+test.each([
+  ['/computer', '/new', 'Choose difficulty'],
+  ['/new', '/computer', 'You play White'],
+])('jumping from %s, a side picked, to %s offers the sides afresh', async (from, to, picked) => {
+  render(
+    <MemoryRouter initialEntries={[from]}>
+      <App />
+      <Navigator />
+    </MemoryRouter>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'White' }));
+  expect(await screen.findByRole('heading', { name: picked })).toBeInTheDocument();
+  const stage = await screen.findByTestId('lobby-canvas');
+
+  act(() => go(to));
+  expect(screen.getByRole('heading', { name: 'Choose your side' })).toBeInTheDocument();
+  for (const name of ['White', 'Random', 'Black']) {
+    expect(screen.getByRole('button', { name })).toBeEnabled();
+  }
+  // On the same stage, which would play its entrance again if it were remounted
+  expect(screen.getByTestId('lobby-canvas')).toBe(stage);
 });

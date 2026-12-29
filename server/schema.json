@@ -255,7 +255,12 @@
         "type": { "const": "move" },
         "from": { "type": "string", "pattern": "^[A-E][a-e][1-5]$" },
         "to": { "type": "string", "pattern": "^[A-E][a-e][1-5]$" },
-        "promotion": { "$ref": "#/definitions/promotion" }
+        "promotion": { "$ref": "#/definitions/promotion" },
+        "ply": {
+          "description": "How many moves had been played on the board it was made on. When given, the move is refused if the game no longer has that many: a take-back was granted while it was on its way.",
+          "type": "integer",
+          "minimum": 0
+        }
       },
       "required": ["type", "from", "to"],
       "additionalProperties": false

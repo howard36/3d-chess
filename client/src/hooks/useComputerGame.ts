@@ -185,8 +185,9 @@ export function useComputerGame(
       live = false;
       if (timer !== undefined) window.clearTimeout(timer);
       // A thought dropped before its answer (an offer, a take-back): its
-      // worker would finish it before the next question (up to Hard's 1.8 s),
-      // so it goes with it, and a fresh computer takes the next
+      // worker would finish it before the next question (up to Hard's budget
+      // of positions, levels.ts), so it goes with it, and a fresh computer
+      // takes the next
       if (!settled) {
         computerRef.current?.dispose();
         computerRef.current = null;

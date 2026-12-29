@@ -103,6 +103,8 @@ const GameScreen: React.FC<GameScreenProps> = ({
   const ask = (message: WebSocketMessage) => {
     if (askedAt.current.get(message.type) === gameSocket.messages.length) return;
     askedAt.current.set(message.type, gameSocket.messages.length);
+    if (message.type === 'request_takeback' || message.type === 'accept_takeback')
+      setTakebackSent({ sessionId: gameSocket.sessionId, index: gameSocket.messages.length });
     gameSocket.send(message);
   };
   // Render mirror of the persisted role; localStorage is the source of truth
@@ -129,6 +131,9 @@ const GameScreen: React.FC<GameScreenProps> = ({
   // no longer ours. A drop before the answer frees it: the session changes,
   // and the move was never delivered (useGameSocket drops queued moves).
   const [moveSent, setMoveSent] = React.useState<{ sessionId: number; index: number } | null>(null);
+  // The same for the last take-back asked for or granted: its moves may be off
+  // the server's board already, and the opponent may have played on from there
+  const [takebackSent, setTakebackSent] = React.useState<typeof moveSent>(null);
 
   React.useEffect(() => {
     // Re-sync when the route's gameId changes (a different game's page)
@@ -184,14 +189,24 @@ const GameScreen: React.FC<GameScreenProps> = ({
   const rematch = selectRematch(messages);
 
   // The mate plays out (the king topples) before the result covers the
-  // board, while the pulse runs on behind it — when the mate was just played
-  // (or the game resigned or agreed drawn), not when a finished game is reopened.
-  const lastWord = [...messages]
-    .reverse()
-    .find(
-      (m) => m.type === 'move_made' || m.type === 'game_ended' || m.type === 'game_state',
-    )?.type;
-  const endedLive = lastWord === 'move_made' || lastWord === 'game_ended';
+  // board, while the pulse runs on behind it — when the page had the game
+  // under way as its end came (a move, a resignation, an agreed draw, or a
+  // reconnect's snapshot holding one), not when a finished game is reopened.
+  // Judged once, as each end comes, from what the page showed before it.
+  const seenRef = React.useRef<{ started: boolean; gameOver: GameOver | null; live: boolean }>({
+    started: false,
+    gameOver: null,
+    live: false,
+  });
+  const seen = seenRef.current;
+  if (seen.started !== seat.started || seen.gameOver !== gameOver) {
+    seenRef.current = {
+      started: seat.started,
+      gameOver,
+      live: seen.started && !seen.gameOver,
+    };
+  }
+  const endedLive = seenRef.current.live;
   const showEndModal = useEndCard(gameOver, endedLive);
 
   const awaitingMove =
@@ -200,11 +215,23 @@ const GameScreen: React.FC<GameScreenProps> = ({
     !messages
       .slice(moveSent.index)
       .some((m) => m.type === 'move_made' || m.type === 'error' || m.type === 'game_state');
+  // (An opponent's own request crossing this one is not its answer)
+  const awaitingTakeback =
+    takebackSent !== null &&
+    takebackSent.sessionId === sessionId &&
+    !messages
+      .slice(takebackSent.index)
+      .some(
+        (m) =>
+          (m.type === 'takeback_requested' && m.by === color) ||
+          m.type === 'error' ||
+          m.type === 'game_state',
+      );
 
   // The board takes no input while disconnected (a frozen snapshot), until
   // the new connection's rejoin is answered (the snapshot may be stale, and a
   // move made against it could be recorded but unplayable), while a move
-  // awaits its echo, or when the record is broken.
+  // awaits its echo or a take-back its answer, or when the record is broken.
   // Nor once the game is over: after a resignation or an agreed draw the
   // pieces still have moves, which the server would refuse.
   const boardDisabled =
@@ -212,6 +239,7 @@ const GameScreen: React.FC<GameScreenProps> = ({
     !sessionReady ||
     replayFailedAt !== null ||
     awaitingMove ||
+    awaitingTakeback ||
     gameOver !== null;
   // Set the moment a move is sent, cleared once it is no longer awaited (its
   // echo, a refusal or error, or a new connection)
@@ -321,7 +349,13 @@ const GameScreen: React.FC<GameScreenProps> = ({
     // Marked in flight at once: boardDisabled only follows on the next
     // render, and a second call before it must not send the move again.
     moveInFlight.current = true;
-    gameSocket.send(moveToMessage(move));
+    // While the player's own request to take back a move stands, the opponent
+    // may grant it before this move arrives, and it would be recorded on the
+    // board taken back to: the ply lets the server refuse it. Only then, so
+    // every other move is one that a server without the field still takes
+    // (the page deploys some minutes before the server).
+    const ply = takebackRequest.standing === color ? history.moveRecords.length : undefined;
+    gameSocket.send({ ...moveToMessage(move), ply });
     setMoveSent({ sessionId, index: messages.length });
   };
 
@@ -648,58 +682,61 @@ const GameScreen: React.FC<GameScreenProps> = ({
   };
 
   return (
-    <div className="lobby-page" inert={replaced}>
-      <header className="lobby-top">
-        <button className="button-link" onClick={() => navigate('/')}>
-          <Arrow to="left" />
-          <span className="caps">Home</span>
-        </button>
-      </header>
-      {/* The story's line: the side this page plays, or the invitation */}
-      {hosting && storedRole && (
-        // Continues the side choice's last heading, so it does not rise again
-        <div className="lobby-heading" data-still="">
-          <h1>You play {sideName(storedRole)}</h1>
-          <p className="lobby-heading-wait">
-            <span className="hud-dot" aria-hidden />
-            <span className="caps">Waiting for your friend…</span>
+    <>
+      <div className="lobby-page" inert={replaced}>
+        <header className="lobby-top">
+          <button className="button-link" onClick={() => navigate('/')}>
+            <Arrow to="left" />
+            <span className="caps">Home</span>
+          </button>
+        </header>
+        {/* The story's line: the side this page plays, or the invitation */}
+        {hosting && storedRole && (
+          // Continues the side choice's last heading, so it does not rise again
+          <div className="lobby-heading" data-still="">
+            <h1>You play {sideName(storedRole)}</h1>
+            <p className="lobby-heading-wait">
+              <span className="hud-dot" aria-hidden />
+              <span className="caps">Waiting for your friend…</span>
+            </p>
+          </div>
+        )}
+        {guest && (invitation.state === 'open' || invitation.state === 'joining') && (
+          <div className="lobby-heading">
+            <h1 id="invitation-title">
+              You're invited to play {/* The stone and its side's name kept together on one line */}
+              <span className="lobby-nowrap">
+                <Stone color={invitation.seat} />
+                {sideName(invitation.seat)}
+              </span>
+            </h1>
+          </div>
+        )}
+        {hosting && storedRole ? (
+          <InviteCard link={shareLink} seat={storedRole} />
+        ) : guest ? (
+          <InvitationCard
+            invitation={invitation}
+            connection={status}
+            onAccept={acceptInvitation}
+            newGamePath={newGamePath}
+          />
+        ) : (
+          // A stored seat, rejoining: a moment
+          <p className="lobby-foot" role="status">
+            Returning to your game…
           </p>
+        )}
+        <div className="lobby-status" role="status">
+          {reconnectingBanner}
         </div>
-      )}
-      {guest && (invitation.state === 'open' || invitation.state === 'joining') && (
-        <div className="lobby-heading">
-          <h1 id="invitation-title">
-            You're invited to play {/* The stone and its side's name kept together on one line */}
-            <span className="lobby-nowrap">
-              <Stone color={invitation.seat} />
-              {sideName(invitation.seat)}
-            </span>
-          </h1>
-        </div>
-      )}
-      {hosting && storedRole ? (
-        <InviteCard link={shareLink} seat={storedRole} />
-      ) : guest ? (
-        <InvitationCard
-          invitation={invitation}
-          connection={status}
-          onAccept={acceptInvitation}
-          newGamePath={newGamePath}
-        />
-      ) : (
-        // A stored seat, rejoining: a moment
-        <p className="lobby-foot" role="status">
-          Returning to your game…
-        </p>
-      )}
-      <div className="lobby-status" role="status">
-        {reconnectingBanner}
+        {shownError && !['invalid_game', 'game_full'].includes(shownError.error.code) && (
+          <div className="lobby-errors">{errorBanner}</div>
+        )}
       </div>
-      {shownError && !['invalid_game', 'game_full'].includes(shownError.error.code) && (
-        <div className="lobby-errors">{errorBanner}</div>
-      )}
+      {/* Beside the page, not in it: inert would take "Play here" out of reach too */}
       {replacedNotice}
-    </div>
+    </>
   );
 };
 

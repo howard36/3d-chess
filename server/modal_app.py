@@ -288,10 +288,18 @@ def record_move(store, gid: str | None, color: str | None, move: Move) -> dict:
     resignation or an agreed draw), and that it is `color`'s turn. Move
     legality is deliberately not checked (see ARCHITECTURE.md). A standing draw
     offer lapses with the move: it was made at the previous ply.
+
+    A take-back granted on the requester's own turn leaves it their turn, two
+    moves earlier, so a move they sent before hearing of it passes the turn
+    check: the `ply` it was made at tells that its board is gone.
     """
     record = _live_record(store, gid, absent=ErrorCode.invalid_move)
     if _turn(record) != color:
         raise GameError(ErrorCode.wrong_turn, "Not your turn")
+    if move.ply is not None and move.ply != len(record["moves"]):
+        raise GameError(
+            ErrorCode.invalid_move, "Take-back accepted first: your move was not played"
+        )
     move_dict = {"by": color, "from": move.from_, "to": move.to}
     if move.promotion is not None:
         move_dict["promotion"] = move.promotion.value

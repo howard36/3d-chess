@@ -83,6 +83,27 @@ describe('the notation of a move', () => {
     expect(notationWords(notate(board, move('Bc3', 'Cc3')))).toBe('Pawn Bc3 to Cc3');
   });
 
+  it.each([
+    ['level', 'Bc3', 'Dc3'],
+    ['file', 'Cb3', 'Cd3'],
+    ['rank', 'Cc2', 'Cc4'],
+  ])('tells apart two pieces of a kind whose squares differ by their %s alone', (_, one, other) => {
+    const board = boardWith({ [one]: [PieceType.Rook, W], [other]: [PieceType.Rook, W] });
+    expect(notate(board, move(one, 'Cc3')).from).toBe(one);
+    expect(notate(board, move(other, 'Cc3')).from).toBe(other);
+  });
+
+  it('does not count a piece that reaches only a square beside the destination', () => {
+    // The other rooks reach Dc3, Cd3 and Cc4: Cc3 but for its level, its file or its rank
+    const board = boardWith({
+      Cc1: [PieceType.Rook, W],
+      Da3: [PieceType.Rook, W],
+      Cd5: [PieceType.Rook, W],
+      Ca4: [PieceType.Rook, W],
+    });
+    expect(notate(board, move('Cc1', 'Cc3')).from).toBeNull();
+  });
+
   it('does not count a piece that could not go there without leaving its king in check', () => {
     // Two knights reach Ac3; the one on Ab1 is pinned to the king by the rook
     const pieces = { Ab1: [PieceType.Knight, W], Aa2: [PieceType.Knight, W] } as const;

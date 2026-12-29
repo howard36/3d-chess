@@ -1,21 +1,28 @@
+// @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
 
 // A search that throws is answered with its error, stack and all, so the
 // page's log says what failed and where (computer.ts makes it the Error it
 // rejects with), whichever engine's stack it has
 
-const thrown = vi.hoisted(() => ({ stack: null as string | null, value: null as string | null }));
+const thrown = vi.hoisted(() => ({
+  fails: false,
+  stack: null as string | null,
+  value: null as string | null,
+}));
 
+// Each search answers with its name and all it was asked with
 vi.mock('./choose', () => ({
-  chooseMove: () => {
+  chooseMove: (...asked: unknown[]) => {
+    if (!thrown.fails) return ['move', ...asked];
     if (thrown.value !== null) throw thrown.value;
     const e = new Error('no move');
     if (thrown.stack !== null) e.stack = thrown.stack;
     throw e;
   },
-  assessPosition: () => 12,
-  analysePosition: () => 'analysis',
-  recheckPosition: (_: unknown, depth: number) => `deeper ${depth}`,
+  assessPosition: (...asked: unknown[]) => ['assess', ...asked],
+  analysePosition: (...asked: unknown[]) => ['analyse', ...asked],
+  recheckPosition: (...asked: unknown[]) => ['recheck', ...asked],
 }));
 
 const ask = async (request: object = {}) => {
@@ -30,12 +37,25 @@ const ask = async (request: object = {}) => {
   post.mockRestore();
   return reply;
 };
-const fail = () => ask();
+const fail = async () => {
+  thrown.fails = true;
+  const reply = await ask();
+  thrown.fails = false;
+  return reply;
+};
 
-it('answers each kind of request', async () => {
-  expect(await ask({ assess: true })).toEqual({ id: 7, score: 12 });
-  expect(await ask({ analyse: true })).toEqual({ id: 7, analysis: 'analysis' });
-  expect(await ask({ analyse: true, depth: 6 })).toEqual({ id: 7, analysis: 'deeper 6' });
+it('answers each kind of request, a move at the level, by the seed and in the game asked for', async () => {
+  const records = [{ from: 'Bc2', to: 'Cc2' }];
+  expect(await ask({ records, difficulty: 'hard', seed: 42, game: 5 })).toEqual({
+    id: 7,
+    move: ['move', records, 'hard', 42, { game: 5 }],
+  });
+  expect(await ask({ records, assess: true })).toEqual({ id: 7, score: ['assess', records] });
+  expect(await ask({ records, analyse: true })).toEqual({ id: 7, analysis: ['analyse', records] });
+  expect(await ask({ records, analyse: true, depth: 6 })).toEqual({
+    id: 7,
+    analysis: ['recheck', records, 6],
+  });
 });
 
 it('answers a throw that is not an Error with what was thrown', async () => {

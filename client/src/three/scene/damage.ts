@@ -311,6 +311,9 @@ const unite = (a: Rect | null, b: Rect | null): Rect | null => {
   };
 };
 
+const alike = (a: Rect | null, b: Rect | null) =>
+  a !== null && b !== null && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
 /**
  * The part of the screen this frame must redraw: the rect of every drawn
  * object of `root` (but those in `skip`) whose signature differs from the
@@ -359,7 +362,9 @@ export const damage = (
           if (!whole && changed) {
             if (entry.unbounded || last?.unbounded) whole = true;
             else {
-              add(last ? last.rect : null);
+              // (one changed where it stands, by a uniform, gives one rect, not
+              // two alike: passes() merges in the cube of their number)
+              if (last && !alike(last.rect, entry.rect)) add(last.rect);
               add(entry.rect);
             }
           }

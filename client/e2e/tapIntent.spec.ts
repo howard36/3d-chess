@@ -54,8 +54,8 @@ async function phoneGame(browser: Browser, gameId: string, moves: string[], safa
         ws.send(JSON.stringify({ type: 'presence', color: 'black', online: true }));
       } else if (message.type === 'move') {
         sent.push(`${message.from}-${message.to}`);
-        const { from, to } = message;
-        ws.send(JSON.stringify({ type: 'move_made', by: 'white', from, to }));
+        const { from, to, promotion } = message;
+        ws.send(JSON.stringify({ type: 'move_made', by: 'white', from, to, promotion }));
       }
     });
   });
@@ -204,6 +204,21 @@ test('a tap on a mark beside another plays it at once', async ({ browser }) => {
   await context.close();
 });
 
+test('a finger promotes a pawn: the tap that asks for the piece leaves the dialog up', async ({
+  browser,
+}) => {
+  // White's pawn one capture from a promotion (promotion.spec.ts)
+  const approach = ['Ba2-Ca2', 'De5-Ce5', 'Ca2-Ca3', 'Ce5-Be5', 'Ca3-Da4', 'Be5-Ae5'];
+  const { context, page, cdp } = await phoneGame(browser, 'TAPPROMOTE', approach);
+  const { marks } = await pickUp(page, cdp, 'Da4');
+  await tap(cdp, marks.Ea5);
+  // The browser's click for that tap has landed on the dialog by the next one
+  const dialog = page.getByRole('dialog', { name: 'Promote to' });
+  await dialog.getByRole('button', { name: 'Unicorn' }).tap({ timeout: 15_000 });
+  await expect(page.getByTestId('move-announcer')).toHaveAttribute('data-last-move', 'Da4-Ea5=U');
+  await context.close();
+});
+
 test("a finger's near miss picks up the piece it was meant for, in Safari too, rolling as it lifts", async ({
   browser,
 }) => {
@@ -212,6 +227,40 @@ test("a finger's near miss picks up the piece it was meant for, in Safari too, r
   // Beside the knight, clear of its body, and rolling 8 px as it lifts
   const knight = pieces.Cb2;
   await tap(cdp, [knight[0] - 14, knight[1] + 6], 8);
+  await expect.poll(async () => Object.keys((await sceneOf(page)).marks).length).toBe(14);
+  await context.close();
+});
+
+test('a tap is heard after a pinch whose first finger was never reported up', async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await phoneGame(browser, 'TAPLOST', MIDGAME);
+  // The first finger's lift, swallowed before any of the page's listeners
+  // (as touchCamera.spec.ts loses it, for the camera)
+  await page.evaluate(() => {
+    let lost: number | null = null;
+    window.addEventListener('pointerdown', (e) => void (lost ??= e.pointerId), true);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      window.addEventListener(
+        type,
+        (e) => {
+          if (e.pointerId === lost) e.stopImmediatePropagation();
+        },
+        true,
+      );
+    }
+  });
+  // The second finger lands on the knight: no tap, which would pick it up
+  // (and the tap below put it down again)
+  const [x, y] = (await sceneOf(page)).pieces.Cb2;
+  const first = { x: 20, y, id: 1 };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] });
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [first, { x, y, id: 2 }],
+  });
+  await touch(cdp, 'touchEnd');
+  await tap(cdp, [x, y]);
   await expect.poll(async () => Object.keys((await sceneOf(page)).marks).length).toBe(14);
   await context.close();
 });

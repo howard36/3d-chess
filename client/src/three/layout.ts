@@ -74,8 +74,9 @@ export const TOWER_DEFAULTS = {
  * diagonals look natural, seen from a low, slightly turned camera that looks
  * between the levels rather than down through them. Rank 1 is nearest
  * White; Black walks around the tower (files and ranks flip, levels stay).
- * The orbit is limited so the camera never dips under the bottom platform;
- * it may rise to look straight down the stack.
+ * The orbit goes down to `minElevation` (the game's reaches below the horizon
+ * and the bottom platform: scene/palette.ts) and may rise to look straight
+ * down the stack.
  *
  * A cell's click box is a thin slab on its square (`hitHeight`): a taller
  * box is entered by rays aimed at the square behind it, so a click on one

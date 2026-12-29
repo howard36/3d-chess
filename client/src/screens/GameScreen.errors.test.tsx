@@ -77,12 +77,12 @@ describe('the error banner', () => {
   });
 
   it("does not carry the side choice's refusals onto the game's page", () => {
-    // The creator's first try was refused, the second made the game; the
-    // socket's log comes along from /new
+    // The socket's log comes along from /new. The refusal is last in it: an
+    // answer after it (the game made) would end it for any page
     setStoredRole('ABC123', 'white');
     const fromSideChoice: WebSocketMessage[] = [
-      { type: 'error', code: 'already_in_game', message: 'Already in a game' },
       { type: 'game_created', gameId: 'ABC123', color: 'white' },
+      { type: 'error', code: 'already_in_game', message: 'Already in a game' },
     ];
     const { rerender } = render(gameScreenAt(fakeSocket(fromSideChoice)));
     expect(screen.getByTestId('invite-card')).toBeInTheDocument();

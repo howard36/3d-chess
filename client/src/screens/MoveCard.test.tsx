@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Board } from '../engine';
 import MoveCard from './MoveCard';
@@ -20,5 +21,24 @@ describe('MoveCard’s field', () => {
     expect(screen.getByTestId('move-card')).toHaveAttribute('data-hidden', '');
     rerender(card(true));
     expect(screen.getByTestId('move-card')).not.toHaveAttribute('data-hidden');
+  });
+
+  it('stops sending the player to the latest move once the board shows it', async () => {
+    const board = Board.setupStartingPosition();
+    const at = (reviewing: boolean) => (
+      <MoveCard
+        board={board}
+        color="white"
+        canMove={false}
+        yourTurn={false}
+        reviewing={reviewing}
+        onMove={() => {}}
+      />
+    );
+    const { rerender } = render(at(true));
+    await userEvent.type(screen.getByRole('textbox'), 'Bb1-Cb1{Enter}');
+    expect(screen.getByText('Go to the latest move first.')).toBeInTheDocument();
+    rerender(at(false));
+    expect(screen.queryByText('Go to the latest move first.')).not.toBeInTheDocument();
   });
 });

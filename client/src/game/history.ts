@@ -111,18 +111,12 @@ const locateRecord = (messages: WebSocketMessage[]) => {
 };
 
 /**
- * Whether `prev` was built from exactly this record. The socket log is
- * append-only and never copies messages, so the snapshot and each move
- * record can be compared by identity.
+ * Whether two entries of the record are the same move. A message of the log
+ * is itself from one derive to the next; a reconnect's snapshot brings every
+ * move again as a new object, compared by what it says.
  */
-const sameRecord = (
-  prev: GameHistory,
-  snapshot: GameState | undefined,
-  moveRecords: MoveRecord[],
-) =>
-  prev.snapshot === snapshot &&
-  prev.moveRecords.length === moveRecords.length &&
-  prev.moveRecords.every((r, i) => r === moveRecords[i]);
+const sameMove = (a: MoveRecord, b: MoveRecord) =>
+  a === b || (a.by === b.by && a.from === b.from && a.to === b.to && a.promotion === b.promotion);
 
 /**
  * How the game stands after the last move. A mate ends it even on the move
@@ -153,24 +147,27 @@ const saidUnplayable = new WeakSet<MoveRecord>();
  * move record has not changed — a presence or error message must not rebuild
  * the board, both because the replay is wasted work and because consumers key
  * off the board's identity (the 3D board clears its selection when the
- * position it was made against is replaced).
+ * position it was made against is replaced). A reconnect's snapshot of the
+ * same moves gives a new history around the same board and game end, whose
+ * identity the result card keys off (once put away, it stays away).
  */
 export function deriveHistory(
   messages: WebSocketMessage[],
   prev?: GameHistory | null,
 ): GameHistory {
   const { snapshot, moveRecords } = locateRecord(messages);
-  if (prev && sameRecord(prev, snapshot, moveRecords)) return prev;
+  const carriesOn =
+    !!prev &&
+    prev.moveRecords.length <= moveRecords.length &&
+    prev.moveRecords.every((r, i) => sameMove(r, moveRecords[i]));
+  if (carriesOn && prev.moveRecords.length === moveRecords.length) {
+    return prev.snapshot === snapshot ? prev : { ...prev, snapshot };
+  }
 
   // Replay from the starting position, or carry on from `prev` when this
   // record only adds moves to the one it was made from (a move landing):
   // its boards are never touched, and new moves give new boards
-  const extending =
-    prev &&
-    prev.snapshot === snapshot &&
-    prev.replayFailedAt === null &&
-    prev.moveRecords.length < moveRecords.length &&
-    prev.moveRecords.every((r, i) => r === moveRecords[i]);
+  const extending = carriesOn && prev.replayFailedAt === null;
   let board = extending ? prev.board : Board.setupStartingPosition();
   let lastMove = extending ? prev.lastMove : undefined;
   const captured: Record<Turn, PieceType[]> = extending
