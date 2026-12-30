@@ -143,7 +143,18 @@ for (const [width, height] of CARD_SIZES) {
             const b = el.getBoundingClientRect();
             spill = Math.max(spill, b.right - card.right, card.left - b.left);
           }
+          // The step's name on the line of the lesson's, whatever their sizes
+          const line = (el: Element) => {
+            const mark = el.appendChild(document.createElement('span'));
+            mark.style.display = 'inline-block';
+            const { bottom } = mark.getBoundingClientRect();
+            mark.remove();
+            return bottom;
+          };
+          const name = document.querySelector('.learn-step-name');
+          const slant = name ? line(name) - line(document.querySelector('.learn-head h1')!) : 0;
           return {
+            slant: Math.round(slant * 10) / 10,
             spill: Math.round(spill),
             room: Math.round(foot - words),
             scrolls: body.scrollHeight - body.clientHeight > 1,
@@ -152,33 +163,13 @@ for (const [width, height] of CARD_SIZES) {
         });
         const at = `${width}x${height} ${lesson || 'setup'}${steps ? ` step ${i + 1}` : ''}`;
         if (found.room < 10) problems.push(`${at}: ${found.room} px over the foot`);
+        if (Math.abs(found.slant) > 0.5)
+          problems.push(`${at}: a step's name ${found.slant} px off`);
         if (found.scrolls) problems.push(`${at}: the lesson scrolls`);
         if (found.out) problems.push(`${at}: the card leaves the window`);
         if (found.spill > 0) problems.push(`${at}: ${found.spill} px past the card's side`);
       }
     }
-    // The look's sliders, in the same card
-    await page.getByRole('button', { name: 'Look', exact: true }).click();
-    const boards = page.getByRole('slider', { name: 'Board transparency' });
-    await boards.fill('65');
-    await expect(page.getByRole('button', { name: 'Reset' })).toBeVisible();
-    const look = await page.evaluate(() => {
-      const card = document.querySelector('.learn-look')!.getBoundingClientRect();
-      const rows = document.querySelector('.learn-sliders')!;
-      let spill = 0;
-      for (const el of Array.from(
-        document.querySelectorAll('.learn-slider > *, .learn-look .learn-foot > *'),
-      )) {
-        const b = el.getBoundingClientRect();
-        spill = Math.max(spill, b.right - card.right, card.left - b.left, b.bottom - card.bottom);
-      }
-      return {
-        spill: Math.round(spill),
-        scrolls: rows.scrollHeight - rows.clientHeight > 1,
-        out: card.top < 56 || card.bottom > innerHeight,
-      };
-    });
-    expect(look).toEqual({ spill: 0, scrolls: false, out: false });
     expect(problems).toEqual([]);
   });
 }

@@ -1,5 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
-import { useThree } from '@react-three/fiber';
+import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { Color, CustomBlending, Mesh, ShaderMaterial, Vector3 } from 'three';
 import type { Object3D } from 'three';
@@ -9,9 +8,8 @@ import { LAYER, lyingOrder, sheetOrder } from './layers';
 import { FRAME } from './palette';
 import { PieceBody } from './pieces';
 import { Levels } from './plates';
-import { LOOK, lookUniforms, setLook } from './look';
 
-// A board lets through a share of the squares behind it (look.ts), so the
+// A board lets through a share of the squares behind it (squares.ts), so the
 // order they are drawn in decides which leads: garden, boards from the
 // farthest to the nearest, each with the light lying on it, and the pieces
 // over all of them.
@@ -35,7 +33,7 @@ const mountLevels = async (focusLevel: number | null, eye: number) => {
   });
   const all = meshes(r.scene.instance as unknown as Object3D);
   const sheets = all
-    .filter((m) => 'uCover' in (shaderOf(m).uniforms ?? {}))
+    .filter((m) => 'uCells' in (shaderOf(m).uniforms ?? {}))
     .sort((a, b) => shaderOf(a).uniforms.uLevel.value - shaderOf(b).uniforms.uLevel.value);
   return { sheets, edges: all.filter((m) => Array.isArray(m.material)) };
 };
@@ -78,35 +76,6 @@ describe('the boards', () => {
     expect(sheetOrder(FRAME.levelY[4], eye)).toBeLessThan(sheetOrder(FRAME.levelY[3], eye));
   });
 
-  it('read one look between them, and ask for a frame when it changes', async () => {
-    const { sheets } = await mountLevels(null, 6);
-    for (const m of sheets) {
-      expect(shaderOf(m).uniforms.uCover).toBe(lookUniforms.uCover);
-      expect(shaderOf(m).uniforms.uBright).toBe(lookUniforms.uBright);
-      expect(shaderOf(m).uniforms.uChecker).toBe(lookUniforms.uChecker);
-      expect(shaderOf(m).uniforms.uLine).toBe(lookUniforms.uLine);
-    }
-    const invalidate = vi.fn();
-    const Probe = () => {
-      const get = useThree((s) => s.get);
-      get().invalidate = invalidate;
-      return null;
-    };
-    const r = await ReactThreeTestRenderer.create(
-      <>
-        <Probe />
-        <Levels focusLevel={null} />
-      </>,
-    );
-    invalidate.mockClear();
-    setLook({ boards: 0.6 });
-    expect(invalidate).toHaveBeenCalled();
-    await r.unmount();
-    invalidate.mockClear();
-    setLook(LOOK);
-    expect(invalidate).not.toHaveBeenCalled();
-  });
-
   it('opens the others while the pointer is on one', async () => {
     const { sheets } = await mountLevels(2, 6);
     expect(sheets.map((m) => shaderOf(m).uniforms.uFocus.value)).toEqual([0, 0, 1, 0, 0]);
@@ -122,7 +91,10 @@ describe('the boards', () => {
         return new Vector3(c.r, c.g, c.b).dot(LUMA);
       });
     const [light, dark] = [of('uLight'), of('uDark')];
-    light.forEach((l, z) => expect(l / dark[z]).toBeCloseTo(light[0] / dark[0], 3));
+    // (within a tenth: SQUARES turns their light down in display values)
+    light.forEach((l, z) =>
+      expect(Math.abs(l / dark[z] / (light[0] / dark[0]) - 1)).toBeLessThan(0.1),
+    );
     expect(light[0]).toBeGreaterThan(4 * dark[0]);
     expect(Math.max(...light) / Math.min(...light)).toBeLessThan(1.5);
   });

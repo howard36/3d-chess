@@ -1,11 +1,27 @@
 import { Color } from 'three';
 import { LEVEL_COLORS } from './palette';
 
-// What the boards' squares are made of, shared by the boards (plates.tsx) and
-// the light the pieces throw on them (pieces.tsx).
+// What the boards are made of, shared by the boards (plates.tsx) and what of
+// them crosses the pieces behind them (veil.ts).
 
-/** The hairlines' width (squares). */
+/**
+ * The share of what lies behind it that a board hides: enough that the nearest
+ * checker leads where boards overlap (five clear ones add up to a plaid),
+ * little enough that the squares of the ones beneath read plainly.
+ */
+export const COVER = 0.3;
+
+/** The hairlines between the squares: how strongly they show, and their width (squares). */
+export const LINE = 0.6;
 export const LINE_WIDTH = 0.011;
+
+/**
+ * What a board gives off of its squares' light. The part they all share (a
+ * dark square's) says nothing and adds up from board to board, so it is kept
+ * low; what the light squares give off beyond it is the checker.
+ */
+const SHARED = 0.5;
+const CHECKER = 0.8;
 
 /** How much of its level's colour a square carries, the rest a cool slate. */
 const TINT = 0.85;
@@ -33,7 +49,9 @@ const squareColor = (z: number, value: number) => {
  * (sRGB-encoded): the boards are laid over one another in those values, as
  * everything see-through is (post/pipeline.ts).
  */
-export const SQUARES = LEVEL_COLORS.map((_, z) => ({
-  light: squareColor(z, LIGHT).convertLinearToSRGB(),
-  dark: squareColor(z, DARK).convertLinearToSRGB(),
-}));
+export const SQUARES = LEVEL_COLORS.map((_, z) => {
+  const dark = squareColor(z, DARK).convertLinearToSRGB();
+  const beyond = squareColor(z, LIGHT).convertLinearToSRGB().sub(dark).multiplyScalar(CHECKER);
+  dark.multiplyScalar(SHARED);
+  return { light: beyond.add(dark), dark };
+});

@@ -16,8 +16,7 @@ import { GRID_SIZE } from '../layout';
 import { FOCUS_COVER, FOCUS_LIGHT, LEVEL_FOCUS_MS, OPEN, STEP_BACK, useLevelFocus } from './focus';
 import { LAYER, sheetOrder } from './layers';
 import { BENEATH } from './overlay';
-import { lookUniforms, onLook } from './look';
-import { LINE_WIDTH, SQUARES } from './squares';
+import { COVER, LINE, LINE_WIDTH, SQUARES } from './squares';
 import { boardsSeen } from './veil';
 import { noRaycast } from '../noRaycast';
 import { GRID_LINES } from './gridLines';
@@ -35,7 +34,7 @@ import { retireMaterial } from './programs';
 // taking the brighter of the two (never summed), so no crossing shows a dot.
 //
 // The boards are drawn from the farthest to the nearest, and each lets
-// through a share of what lies behind it (look.ts): the squares of the boards
+// through a share of what lies behind it (COVER): the squares of the boards
 // beneath show, empty ones too, each board fainter than the one before it, so
 // the nearest checker leads and five of them never add up to one plaid. The
 // pieces, drawn after them all, show through more than the squares do
@@ -80,14 +79,10 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uColor;
   uniform vec3 uLight;
   uniform vec3 uDark;
-  uniform float uCover;
-  uniform float uBright;
-  uniform float uChecker;
   uniform float uCells;
   uniform float uLevel;
   uniform float uReach;
   uniform float uFill;
-  uniform float uLine;
   uniform float uWidth;
   uniform float uFocus;
   uniform float uDim;
@@ -125,8 +120,8 @@ const fragmentShader = /* glsl */ `
     }
     // The board's own light, the same however much of what lies behind it the
     // board hides: a clearer board shows more of the ones behind it, never less of itself
-    vec3 square = (uDark * uBright + (uLight - uDark) * light * uChecker) * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * uFocus);
-    vec4 c = vec4(square, mix(uCover, 1.0, ${FOCUS_COVER.toFixed(2)} * uFocus)) * (1.0 - OPEN * uDim) * inside * flood;
+    vec3 square = mix(uDark, uLight, light) * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * uFocus);
+    vec4 c = vec4(square, mix(${COVER.toFixed(2)}, 1.0, ${FOCUS_COVER.toFixed(2)} * uFocus)) * (1.0 - OPEN * uDim) * inside * flood;
     c = over(c, mix(uColor, vec3(1.0), 0.6), 0.09 * floodFront * inside);
 
     // Hairlines between the squares, running out to the edge of the light
@@ -160,7 +155,7 @@ const fragmentShader = /* glsl */ `
       glow = 1.0 + 0.7 * (1.0 - buildPhase(uBuild, 0.55, 1.0));
     }
     // The brighter of the two where they cross: an even line, never a dot
-    float line = max(lines.x, lines.y) * uLine;
+    float line = max(lines.x, lines.y) * ${LINE.toFixed(2)};
     line *= (1.0 + 0.4 * uFocus) * (1.0 - STEP_BACK * uDim) * glow;
     c = over(c, uColor, min(line, 1.0));
     c = over(c, vec3(1.0), min(hot, 1.0) * 0.85);
@@ -456,16 +451,12 @@ export const Levels = ({
             uColor: { value: tint.clone().convertLinearToSRGB() },
             uLight: { value: SQUARES[z].light },
             uDark: { value: SQUARES[z].dark },
-            uCover: lookUniforms.uCover,
-            uBright: lookUniforms.uBright,
-            uChecker: lookUniforms.uChecker,
             uCells: { value: GRID_SIZE },
             uLevel: { value: z },
             uReach: { value: MARGIN / FRAME.pitch },
             // Under the inner half of the edge's light, and inside its
             // rounded corners: the glass's square corner never shows past them
             uFill: { value: (MARGIN + FILL) / FRAME.pitch },
-            uLine: lookUniforms.uLine,
             uWidth: { value: LINE_WIDTH },
             uFocus: { value: 0 },
             uDim: { value: 0 },
@@ -550,10 +541,6 @@ export const Levels = ({
     },
     { ms: LEVEL_FOCUS_MS, key: materials },
   );
-
-  // A frame for a change of the look (its uniforms are in every material)
-  const invalidate = useThree((s) => s.invalidate);
-  useEffect(() => onLook(() => invalidate()), [invalidate]);
 
   // The entrance: each level's build, read from the intro clock every frame
   // (the entrance requests the frames while it plays)
