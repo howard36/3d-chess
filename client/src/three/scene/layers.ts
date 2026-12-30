@@ -2,7 +2,7 @@
  * Draw order of the tower. The garden (Stage) draws first, below it all
  * (backdropCache.tsx's BACKDROP_END). Then, beneath the pieces (overlay.ts's
  * BENEATH), the boards from the farthest to the nearest, each covering a share
- * of the ones behind it (look.ts), so the nearest checker leads. Light lying on
+ * of the ones behind it (squares.ts), so the nearest checker leads. Light lying on
  * a board (under the pointer's piece, under a king in check) is drawn with it
  * (lyingOrder), so the boards before that one cover it as they cover the board.
  * Then the pieces, which are opaque, each drawing over itself the boards that

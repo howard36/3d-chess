@@ -4,16 +4,21 @@ import { GRID_SIZE } from '../layout';
 import { FOCUS_LIGHT, OPEN, STEP_BACK } from './focus';
 import { GRID_LINES } from './gridLines';
 import { FRAME, LEVEL_COLORS, MARGIN } from './palette';
-import { lookUniforms } from './look';
-import { LINE_WIDTH, SQUARES } from './squares';
+import { LINE, LINE_WIDTH, SQUARES } from './squares';
 
 // The boards before a piece, seen over it. A board is drawn beneath every
 // piece (layers.ts), so nothing of it would ever cross one, and a piece under
 // it would seem to float in front of it. So each piece draws over itself, a
 // little, the boards that lie between it and the eye: their squares' tint and
-// their hairlines, just where they cross it. How much of it a board takes is
-// the look's own number (look.ts, `pieces`), apart from what a board takes of
-// the squares behind it (`boards`): a piece reads through more than they do.
+// their hairlines, just where they cross it.
+
+/**
+ * The share of a piece behind it that a board covers: more than of the squares
+ * (COVER, squares.ts), as a piece reads at half its light, and what is hard to
+ * see is the square it stands on. (Past 0.6, a white one turns the grey of a
+ * black one.)
+ */
+const VEIL = 0.5;
 
 /**
  * Each further board takes less, so a piece deep in the tower still stands
@@ -31,11 +36,6 @@ const colors = (list: Color[]) =>
  * (world space) seen through the boards before it.
  */
 export const VEIL_GLSL = /* glsl */ `
-  uniform float uVeil;
-  uniform float uCover;
-  uniform float uBright;
-  uniform float uChecker;
-  uniform float uLine;
   uniform int uVeils;
   uniform int uVeilFrom;
   uniform int uVeilStep;
@@ -52,10 +52,6 @@ export const VEIL_GLSL = /* glsl */ `
     vec3 ry = dFdy(at);
     float down = abs(ray.y) < 1e-4 ? 1e-4 : ray.y;
     vec4 dd = vec4(rx.xz - ray.xz * rx.y / down, ry.xz - ray.xz * ry.y / down);
-    // Where a board hides less of a piece than of the squares behind it, it
-    // shows less over the piece too: nothing of it where it hides nothing.
-    // (By the root: in proportion, a black piece would sink into the squares.)
-    float shows = sqrt(min(1.0, uVeil / max(uCover, 0.01)));
     vec4 veil = vec4(0.0);
     for (int i = 0; i < uVeils; i++) {
       int k = uVeilFrom + i * uVeilStep;
@@ -68,14 +64,13 @@ export const VEIL_GLSL = /* glsl */ `
         float built = uBoards[k].z;
         vec2 sq = floor(clamp(cell, 0.0, ${(GRID_SIZE - 0.001).toFixed(3)}));
         float light = mod(sq.x + sq.y + float(k), 2.0);
-        vec3 board = (BOARD_DARK[k] * uBright + (BOARD_LIGHT[k] - BOARD_DARK[k]) * light * uChecker)
-          * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * focus);
+        vec3 board = mix(BOARD_DARK[k], BOARD_LIGHT[k], light) * (1.0 + ${FOCUS_LIGHT.toFixed(2)} * focus);
         float there = (1.0 - ${OPEN.toFixed(2)} * dim) * built;
-        veil = vec4(board * shows, uVeil) * there + veil * (1.0 - uVeil * there);
+        veil = vec4(board, ${VEIL.toFixed(2)}) * there + veil * (1.0 - ${VEIL.toFixed(2)} * there);
         vec2 nearest = floor(cell + 0.5);
         vec2 lines = gridLinesAt(cell, ${LINE_WIDTH.toFixed(4)}, dd * t / ${FRAME.pitch.toFixed(4)})
           * step(0.5, nearest) * step(nearest, vec2(${(GRID_SIZE - 0.5).toFixed(1)}));
-        veil = mix(veil, vec4(BOARD_LINE[k], 1.0), max(lines.x, lines.y) * uLine * shows
+        veil = mix(veil, vec4(BOARD_LINE[k], 1.0), max(lines.x, lines.y) * ${LINE.toFixed(2)}
           * (1.0 + 0.4 * focus) * (1.0 - ${STEP_BACK.toFixed(2)} * dim) * built);
       }
     }
@@ -104,11 +99,6 @@ export const boardsSeen = (gl: WebGLRenderer | object) => {
 
 /** The uniforms of `veiled`, seen through no board until `setVeil`. */
 export const veilUniforms = (): Record<string, IUniform> => ({
-  uVeil: lookUniforms.uVeil,
-  uCover: lookUniforms.uCover,
-  uBright: lookUniforms.uBright,
-  uChecker: lookUniforms.uChecker,
-  uLine: lookUniforms.uLine,
   uVeils: { value: 0 },
   uVeilFrom: { value: 0 },
   uVeilStep: { value: 1 },

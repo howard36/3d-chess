@@ -214,7 +214,8 @@ export function Army() {
 export function LevelsIcon() {
   return (
     <svg viewBox="0 0 22 22" width="22" height="22" aria-hidden>
-      {[5, 11, 17].map((y) => (
+      {/* Its foot on the pieces' line beside it (glyphs.ts: y = 21 of 24) */}
+      {[4.5, 10.5, 16.5].map((y) => (
         <path
           key={y}
           d={`M3 ${y + 2} L8 ${y - 2} H19 L14 ${y + 2} Z`}

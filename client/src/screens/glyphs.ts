@@ -5,14 +5,16 @@ import { PieceType } from '../engine/pieces';
 // tutorial share them (PieceGlyph), and the move record its icons
 // (MoveText). Every piece stands on y = 21, as tall as its 3D piece
 // with the differences softened (king 19.2 > queen > unicorn > bishop >
-// knight > rook > pawn 14.4), so a row of them reads like the set; what tells
+// knight > rook > pawn 14.4), so a row of them reads like the set, on a plinth
+// thick enough to show between its own dark edges at 20 px (a thinner one
+// vanished, and the king and queen seemed to hang above the row); what tells
 // them apart at 20 px is the outline of each one's head.
 export const GLYPHS: Record<PieceType, string> = {
   [PieceType.King]:
-    'M11 1.8h2v2h2v2h-2v2h-2v-2H9v-2h2zM7.6 9c2-1.3 6.8-1.3 8.8 0l-1.2 7.2H8.8zM7.6 16.8h8.8l1 2.4H6.6zM6 19.6h12V21H6z',
+    'M11 1.8h2v2h2v2h-2v2h-2v-2H9v-2h2zM7.6 9c2-1.3 6.8-1.3 8.8 0l-1.2 7.2H8.8zM7.6 16.8h8.8l.75 1.8H6.85zM6 19h12v2H6z',
   // The king's body under a coronet of points and a pearl
   [PieceType.Queen]:
-    'M12 2.4a1.05 1.05 0 1 1 0 2.1a1.05 1.05 0 1 1 0-2.1zM6.4 5.3L9.1 7.9L12 5.1L14.9 7.9L17.6 5.3L15.2 16.1H8.8zM7.6 16.8h8.8l1 2.4H6.6zM6 19.6h12V21H6z',
+    'M12 2.4a1.05 1.05 0 1 1 0 2.1a1.05 1.05 0 1 1 0-2.1zM6.4 5.3L9.1 7.9L12 5.1L14.9 7.9L17.6 5.3L15.2 16.1H8.8zM7.6 16.8h8.8l.75 1.8H6.85zM6 19h12v2H6z',
   [PieceType.Rook]:
     'M6.4 5.4h2.5v2h2v-2h2.2v2h2v-2h2.5v3.8l-1.9 1.5v5.3l1.9 2.3V21H6.4v-2.7l1.9-2.3v-5.3l-1.9-1.5z',
   // A full, round mitre with the 3D piece's slanted cut taken out of its
